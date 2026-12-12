@@ -37,15 +37,18 @@ function renderTop() {
       <span class="soon" title="${esc(t('nav.soon'))}">${esc(t('nav.deals'))}</span>
     </nav>
     <span class="grow"></span>
-    ${store.profiles().list.length > 1 ? `<span class="chip prof-chip" title="${esc(t('prof.active'))}">${icon('user')}${esc(profileName(activeProfile()))}</span>` : ''}
     <label class="field lang">${icon('globe')}<select id="lang" aria-label="${esc(t('language'))}">
       ${LANGS.map(([code, name]) => `<option value="${code}"${code === getLang() ? ' selected' : ''}>${esc(name)}</option>`).join('')}
     </select></label>
-    <details class="dd menu-dd"><summary class="rb" aria-label="${esc(t('menu'))}">${icon('menu')}</summary>
+    <details class="dd acc-dd"><summary class="rb acc-btn${driveAccount() ? ' on' : ''}" title="${esc(t('acc.title'))}" aria-label="${esc(t('acc.title'))}">${icon('user')}${store.profiles().list.length > 1 ? `<span class="acc-name">${esc(profileName(activeProfile()))}</span>` : ''}</summary>
       <div class="pop menu">
-        <div class="steam-box" id="prof-box"></div>
         <div class="steam-box" id="google-box"></div>
         <hr>
+        <div class="steam-box" id="prof-box"></div>
+      </div>
+    </details>
+    <details class="dd menu-dd"><summary class="rb" aria-label="${esc(t('menu'))}">${icon('menu')}</summary>
+      <div class="pop menu">
         <div class="steam-box" id="steam-box"></div>
         <hr>
         <div class="steam-box" id="family-box"></div>
@@ -105,7 +108,7 @@ function renderProfileBox() {
   };
   const save = () => {
     const name = q('#prof-name').value.trim();
-    if (profEdit === 'rename') { store.setProfiles(renameProfile(reg, cur.id, name)); profEdit = null; renderTop(); top.querySelector('.menu-dd').open = true; return; }
+    if (profEdit === 'rename') { store.setProfiles(renameProfile(reg, cur.id, name)); profEdit = null; renderTop(); top.querySelector('.acc-dd').open = true; return; }
     if (!name) return;
     const id = newProfileId();
     // A new list starts in the same language as this one.
@@ -143,7 +146,7 @@ function renderGoogleBox() {
   if (q('#gd-out')) q('#gd-out').onclick = () => { signOut(); renderGoogleBox(); };
   if (q('#gd-sync')) q('#gd-sync').onclick = () => syncDrive();
 }
-onDriveState(() => renderGoogleBox());
+onDriveState(() => { renderGoogleBox(); top.querySelector('.acc-btn')?.classList.toggle('on', Boolean(driveAccount())); });
 
 const fmtTime = ms => new Date(ms).toLocaleString(getLang() === 'uk' ? 'uk-UA' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 

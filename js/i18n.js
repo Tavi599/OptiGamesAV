@@ -36,6 +36,7 @@ export const DICT = {
   'prof.save': ['Save', 'Зберегти'],
   'prof.cancel': ['Cancel', 'Скасувати'],
   'prof.hint': ['Each list has its own games, Steam profile and settings. Download a backup before deleting a list.', 'У кожного списку свої ігри, профіль Steam і налаштування. Перед видаленням списку завантаж резервну копію.'],
+  'acc.title': ['Account and lists', 'Акаунт і списки'],
   'gd.title': ['Google account', 'Акаунт Google'],
   'gd.signIn': ['Sign in with Google', 'Увійти через Google'],
   'gd.resume': ['Continue sync', 'Продовжити синхронізацію'],

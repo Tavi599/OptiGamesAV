@@ -219,6 +219,7 @@ textarea.inp{resize:vertical; min-height:80px}
 @media (display-mode: standalone), (display-mode: window-controls-overlay){ .histnav{display:flex} }
 
 /* Lists on this device */
-.prof-chip{display:inline-flex; align-items:center; gap:6px; max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:default}
-.prof-chip svg{width:16px; height:16px; flex:none}
-@media (max-width:640px){ .prof-chip{display:none} }
+.acc-btn{display:inline-flex; align-items:center; gap:6px; width:auto; min-width:40px; padding:0 10px}
+.acc-btn.on{color:var(--accent); border-color:var(--accent)}
+.acc-name{max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; font-weight:700}
+@media (max-width:640px){ .acc-name{display:none} }
