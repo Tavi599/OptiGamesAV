@@ -159,10 +159,21 @@ export function hasMark(entry, mark) {
 
 // Merge rule for sync and restore: the newer edit wins; on a tie the incoming
 // copy wins. Deleted marks take part like any other edit.
+// Data from Steam (hours, store data) is dated by `metaAt`, not `updated`, so
+// the copy that lost on `updated` still gives its fresher Steam data.
+const STEAM_FIELDS = ['steam', 'playtimeMinutes', 'lastPlayed', 'metaAt'];
 export function mergeEntry(local, incoming) {
   if (!local) return incoming;
   if (!incoming) return local;
-  return (incoming.updated || 0) >= (local.updated || 0) ? incoming : local;
+  const inWins = (incoming.updated || 0) >= (local.updated || 0);
+  const win = inWins ? incoming : local;
+  const lose = inWins ? local : incoming;
+  if (win.deleted || lose.deleted || (lose.metaAt || 0) <= (win.metaAt || 0)) return win;
+  const out = { ...win };
+  for (const k of STEAM_FIELDS) out[k] = lose[k];
+  // An automatic status follows the fresher Steam data too.
+  if (win.statusAuto && lose.statusAuto) out.status = lose.status;
+  return out;
 }
 
 // Backup file: { app, version, exported, entries: [...], collections: [...] }

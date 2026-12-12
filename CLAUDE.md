@@ -27,7 +27,7 @@ recommendations and deals. What it is and how to use it — `README.md`; the pla
 - Score: 1–10 in steps of 0.5, never above 10 (`clampScore`).
 - Google Drive sync (`gdrive.js`): one file `optigames-list.json` in the account's appDataFolder (scope `drive.appdata`), format = backup + `settings.steamProfile` (`cloud.js`). Merge = `mergeEntry`. `GOOGLE_CLIENT_ID` in `config.js` is public. The access token (~1 h) sits in the list's settings; never sync `familyToken` or `googleToken`.
 - Lists on one device: registry `ogav.profiles.v1`; list `main` uses the original keys `ogav.entries.v1`/`ogav.settings.v1`, any other list `ogav.p.<id>.entries.v1`/`.settings.v1` (`profiles.js`). Switching a list reloads the page.
-- Deleted entries stay as `{ id, deleted, updated }` marks; merge rule: newer `updated` wins, tie → incoming.
+- Deleted entries stay as `{ id, deleted, updated }` marks; merge rule: newer `updated` wins, tie → incoming; Steam fields (`steam`, `playtimeMinutes`, `lastPlayed`, `metaAt`) come from the copy with the newer `metaAt`. Games added by Steam sync get `updated: 0`, so any edit by the person wins over a fresh import on another device.
 
 ## Before committing
 
