@@ -2,7 +2,7 @@
 // person wants, with how today's discount compares to the last 6 months and 2 years.
 import { t, getLang, genreName } from './i18n.js';
 import { esc, safeUrl, coverUrls, steamStoreUrl } from './logic.js';
-import { dealRow, sortDeals, filterDeals, dealGenres, fmtUah, DEAL_SORTS, DEAL_SHOW, DEAL_FROM, DEAL_CUTS, DEAL_REVIEWS } from './deals.js';
+import { dealRow, sortDeals, filterDeals, dealGenres, fmtUah, DEAL_SORTS, DEAL_SHOW, DEAL_FROM, DEAL_CUTS, DEAL_REVIEWS, DEAL_UA } from './deals.js';
 import { candidates, refreshDeals, moreDeals, dealsState, onDeals, SALE_MAX_PAGES } from './dealsync.js';
 import { icon, coverImg, toast } from './ui.js';
 import { store } from './store.js';
@@ -10,7 +10,7 @@ import { openGame } from './panel.js';
 import { reviewTone } from './views.js';
 
 // Filters live for the session only.
-const ui = { show: 'all', from: 'all', sort: 'record', minCut: 0, genre: '', minReview: 0 };
+const ui = { show: 'all', from: 'all', sort: 'record', minCut: 0, genre: '', minReview: 0, ua: '' };
 let mountedRoot = null;
 let started = false;
 
@@ -56,7 +56,7 @@ function tile(r) {
       <div class="cover">${coverImg(covers, r.title)}
         <span class="cut">−${r.pct}%</span>
         ${r.reviewPercent ? `<span class="review rv-${reviewTone(r.reviewPercent)}">${r.reviewPercent}%</span>` : ''}
-        ${r.record ? `<span class="badges"><span class="badge rec-badge">${esc(t('deals.recordShort.' + r.record))}</span></span>` : ''}
+        ${r.record || r.uaOfficial ? `<span class="badges">${r.record ? `<span class="badge rec-badge">${esc(t('deals.recordShort.' + r.record))}</span>` : ''}${r.uaOfficial ? `<span class="badge mark-uaOfficial" title="${esc(t(r.uaAudio ? 'card.uaAudio' : 'mark.uaOfficial'))}">UA</span>` : ''}</span>` : ''}
       </div>
       <span class="tile-name"><span>${esc(r.title)}</span></span>
     </a>
@@ -131,6 +131,9 @@ export function renderDeals(root) {
     <label class="field"><select id="deal-review" aria-label="${esc(t('deals.reviewLabel'))}">
       ${DEAL_REVIEWS.map(v => `<option value="${v}"${v === ui.minReview ? ' selected' : ''}>${esc(v ? t('deals.reviewFrom', { n: v }) : t('deals.reviewAny'))}</option>`).join('')}
     </select></label>
+    <label class="field"><select id="deal-ua" aria-label="${esc(t('deals.uaLabel'))}">
+      ${DEAL_UA.map(v => `<option value="${v}"${v === ui.ua ? ' selected' : ''}>${esc(t('deals.ua.' + (v || 'any')))}</option>`).join('')}
+    </select></label>
     <label class="field"><select id="deal-genre" aria-label="${esc(t('deals.genreLabel'))}">
       <option value="">${esc(t('deals.genreAny'))}</option>
       ${genres.map(g => `<option value="${esc(g.genre)}"${g.genre === ui.genre ? ' selected' : ''}>${esc(genreName(g.genre))} (${g.count})</option>`).join('')}
@@ -147,6 +150,7 @@ export function renderDeals(root) {
   root.querySelector('#deal-sort').onchange = e => { ui.sort = e.target.value; renderDeals(root); };
   root.querySelector('#deal-cut').onchange = e => { ui.minCut = Number(e.target.value) || 0; renderDeals(root); };
   root.querySelector('#deal-review').onchange = e => { ui.minReview = Number(e.target.value) || 0; renderDeals(root); };
+  root.querySelector('#deal-ua').onchange = e => { ui.ua = e.target.value; renderDeals(root); };
   root.querySelector('#deal-genre').onchange = e => { ui.genre = e.target.value; renderDeals(root); };
   const more = root.querySelector('#deal-more');
   if (more) more.onclick = () => moreDeals().then(n => { if (n === 0) toast(t('deals.noMore')); });
