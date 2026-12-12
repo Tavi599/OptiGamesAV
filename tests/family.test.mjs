@@ -18,6 +18,13 @@ test('token: the whole Steam answer or the bare token is accepted', () => {
   assert.equal(tokenFromInput(`${ME}%7C%7C${TOKEN}`), TOKEN);
   assert.equal(tokenFromInput(`${ME}||${TOKEN}`), TOKEN);
   assert.equal(tokenFromInput('hello'), '');
+  // Real Steam tokens: header with spaces → "eyAi…", not "eyJ…".
+  const steamHeader = Buffer.from('{ "typ": "JWT", "alg": "EdDSA" }').toString('base64url');
+  const real = `${steamHeader}.${b64url({ iss: 'r:0F', sub: ME, aud: ['web:store'], exp: 1765600000 })}.c2lnbmF0dXJlLXNpZ25hdHVyZQ`;
+  assert.ok(real.startsWith('eyAi'));
+  assert.equal(tokenFromInput(`${ME}%7C%7C${real}`), real);
+  assert.equal(tokenFromInput(`steamLoginSecure\t${ME}%7C%7C${real}\tstore.steampowered.com`), real);
+  assert.deepEqual(tokenInfo(real), { steamId: ME, exp: 1765600000 * 1000 });
   assert.equal(tokenFromInput('{"success":1,"data":{}}'), '');
 });
 
