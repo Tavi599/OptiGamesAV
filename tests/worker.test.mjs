@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseProfile, parseItems, parseOwned, parseVanity, parseIds, allowedOrigin, itemsUrl, TAG_GENRES } from '../worker/steam-core.mjs';
+import { parseProfile, parseItems, parseOwned, mergeRecent, parseVanity, parseIds, allowedOrigin, itemsUrl, TAG_GENRES } from '../worker/steam-core.mjs';
 import { GENRES } from '../js/schema.js';
 
 const fixture = name => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
@@ -54,4 +54,17 @@ test('every mapped Steam tag points to a known genre', () => {
 test('worker/dist/worker.js is up to date (run node tools/bundle-worker.mjs)', async () => {
   const { bundle } = await import('../tools/bundle-worker.mjs');
   assert.equal(readFileSync(new URL('../worker/dist/worker.js', import.meta.url), 'utf8'), bundle());
+});
+
+test('mergeRecent adds played free games that GetOwnedGames left out', () => {
+  const owned = [{ appId: 620, name: 'Portal 2', playtimeMinutes: 900, lastPlayed: 1 }];
+  const recent = { response: { total_count: 2, games: [
+    { appid: 620, name: 'Portal 2', playtime_2weeks: 5, playtime_forever: 905 },
+    { appid: 570, name: 'Dota 2', playtime_2weeks: 300, playtime_forever: 50000 },
+  ] } };
+  const out = mergeRecent(owned, recent, 1234);
+  assert.equal(out.length, 2);
+  assert.deepEqual(out[0], owned[0]);
+  assert.deepEqual(out[1], { appId: 570, name: 'Dota 2', playtimeMinutes: 50000, lastPlayed: 1234 });
+  assert.equal(mergeRecent(owned, null, 1), owned);
 });
