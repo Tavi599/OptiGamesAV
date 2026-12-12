@@ -8,6 +8,9 @@
 //   GET /uafiles?appid=620
 //       → { files: [{ id, title, kind: 'guide'|'workshop', url, updated }] }
 //       Ukrainian fan translations among the game's Steam guides and Workshop items.
+//   GET /kuli
+//       → { apps: { [appId]: { text, url } } }
+//       Fan Ukrainian translations listed by the KULI catalog's Steam curator.
 //   POST /family   body: { "token": "<the person's Steam web token>" }
 //       → { steamId, familyName, games: [{ appId, name, playtimeMinutes, lastPlayed }] }
 //       The token travels in the body (never in the URL, so it is not in
@@ -16,7 +19,7 @@
 // Secrets / variables (Cloudflare dashboard → Worker → Settings → Variables):
 //   STEAM_KEY        Steam Web API key (secret)
 //   ALLOWED_ORIGINS  comma-separated, e.g. https://tavi599.github.io,http://localhost:8765
-import { tokenInfo, familyGroupUrl, sharedAppsUrl, parseFamilyGroup, parseSharedApps, parseProfile, vanityUrl, ownedGamesUrl, recentGamesUrl, mergeRecent, itemsUrl, parseVanity, parseOwned, parseItems, parseIds, allowedOrigin, uaSearchUrls, parseUaFiles } from './steam-core.mjs';
+import { tokenInfo, familyGroupUrl, sharedAppsUrl, parseFamilyGroup, parseSharedApps, parseProfile, vanityUrl, ownedGamesUrl, recentGamesUrl, mergeRecent, itemsUrl, parseVanity, parseOwned, parseItems, parseIds, allowedOrigin, uaSearchUrls, parseUaFiles, kuliPageUrl, parseKuliPage, kuliFanMap, KULI_PAGE, KULI_MAX_PAGES } from './steam-core.mjs';
 
 const OWNED_TTL = 300;          // seconds: library and hours change while playing
 const ITEM_TTL = 24 * 3600;     // seconds: store data changes rarely
@@ -63,6 +66,27 @@ async function uaFiles(env, appId) {
   const files = parseUaFiles(answers, appId);
   await cache.put(uaKey(appId), new Response(JSON.stringify(files), { headers: { 'cache-control': `max-age=${ITEM_TTL}` } })).catch(() => {});
   return files;
+}
+
+const KULI_KEY = new Request('https://optigames-cache/kuli/v1');
+async function kuli() {
+  const cache = caches.default;
+  const hit = await cache.match(KULI_KEY).catch(() => null);
+  if (hit) return hit.json();
+  const page = async start => {
+    const res = await fetch(kuliPageUrl(start), { headers: { accept: 'application/json' } });
+    if (!res.ok) throw Object.assign(new Error(`store ${res.status}`), { status: res.status });
+    return parseKuliPage(await res.json());
+  };
+  const first = await page(0);
+  if (!first) throw Object.assign(new Error('store'), { status: 502 });
+  const pages = Math.min(KULI_MAX_PAGES, Math.ceil(first.total / KULI_PAGE));
+  const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => page((i + 1) * KULI_PAGE).catch(() => null)));
+  const apps = kuliFanMap([first, ...rest].flatMap(p => p?.recs || []));
+  // A partial answer is cached for an hour only, a full one for a day.
+  const ttl = rest.every(Boolean) ? ITEM_TTL : 3600;
+  await cache.put(KULI_KEY, new Response(JSON.stringify(apps), { headers: { 'cache-control': `max-age=${ttl}` } })).catch(() => {});
+  return apps;
 }
 
 async function owned(env, profileParam) {
@@ -125,6 +149,7 @@ export default {
         if (!ids.length) return reply({ error: 'no_ids' }, 400, origin);
         return reply({ items: await items(ids) }, 200, origin, 3600);
       }
+      if (url.pathname === '/kuli') return reply({ apps: await kuli() }, 200, origin, 3600);
       if (url.pathname === '/uafiles') {
         const appId = Number(url.searchParams.get('appid'));
         if (!Number.isInteger(appId) || appId <= 0) return reply({ error: 'no_ids' }, 400, origin);

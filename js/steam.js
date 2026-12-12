@@ -2,7 +2,7 @@
 // in steamsync.js and applies it to the store. Runs on start, every
 // SYNC_EVERY while the app is open, and when the tab comes back after a while.
 import { PROXY_URL, SYNC_EVERY } from './config.js';
-import { planSync, planFamilySync, idsNeedingItems, tokenInfo, uaCheckQueue, uaCheckPatch } from './steamsync.js';
+import { planSync, planFamilySync, idsNeedingItems, tokenInfo, uaCheckQueue, uaCheckPatch, kuliPatches } from './steamsync.js';
 import { store } from './store.js';
 
 const BATCH = 100;
@@ -143,6 +143,7 @@ export async function uaScan() {
   if (scanning || !proxyReady()) return;
   scanning = true;
   try {
+    await kuliSync();
     const queue = uaCheckQueue(store.all(), Date.now(), UA_SCAN_LIMIT);
     for (let i = 0; i < queue.length; i += UA_SCAN_PARALLEL) {
       const part = queue.slice(i, i + UA_SCAN_PARALLEL);
@@ -155,4 +156,18 @@ export async function uaScan() {
   } finally {
     scanning = false;
   }
+}
+
+// KULI catalog (its Steam curator) through the proxy: at most every KULI_EVERY.
+const KULI_EVERY = 12 * 3600 * 1000;
+let kuliAt = 0;
+async function kuliSync() {
+  if (Date.now() - kuliAt < KULI_EVERY) return;
+  try {
+    const { apps } = await getJson('/kuli');
+    if (!apps || typeof apps !== 'object') return;
+    kuliAt = Date.now();
+    const meta = kuliPatches(store.all(), apps);
+    if (meta.length) store.applySteam({ meta });
+  } catch { /* the proxy or Steam is down: next sync tries again */ }
 }

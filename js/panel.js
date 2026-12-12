@@ -59,14 +59,23 @@ export function openGame(id) {
         () => { if (ua.appId === asked) ua.state = 'error'; }).then(drawUa);
     }
     const head = `<span class="lbl">${esc(t('card.uaSteam'))}</span>`;
-    if (ua.state !== 'done') { box.innerHTML = `${head}<p class="hint">${esc(t(ua.state === 'error' ? 'card.uaSteam.error' : 'card.uaSteam.loading'))}</p>`; return; }
-    if (!ua.files.length) { box.innerHTML = `${head}<p class="hint">${esc(t('card.uaSteam.none'))}</p>`; return; }
-    box.innerHTML = head + `<ul class="ua-list">${ua.files.map((f, i) => {
+    const kuli = (existing && store.get(existing.id)?.steam?.kuli) || null;
+    const kuliRow = kuli ? `<ul class="ua-list"><li><b>KULI</b> <span>${esc(kuli.text)}</span>
+        ${kuli.url ? `<a href="${esc(safeUrl(kuli.url))}" target="_blank" rel="noopener noreferrer">${esc(t('card.uaKuli.link'))}</a>` : ''}
+        ${draft.uaFanTranslation ? '' : `<button type="button" class="linkbtn" id="ua-kuli">${esc(t('card.uaSteam.use'))}</button>`}</li></ul>` : '';
+    const bindKuli = () => {
+      const b = box.querySelector('#ua-kuli');
+      if (b) b.onclick = () => { commit({ uaFanTranslation: true, uaFanTranslationUrl: safeUrl(kuli.url) || draft.uaFanTranslationUrl }); render(); };
+    };
+    if (ua.state !== 'done') { box.innerHTML = `${head}${kuliRow}<p class="hint">${esc(t(ua.state === 'error' ? 'card.uaSteam.error' : 'card.uaSteam.loading'))}</p>`; bindKuli(); return; }
+    if (!ua.files.length) { box.innerHTML = `${head}${kuliRow}${kuli ? '' : `<p class="hint">${esc(t('card.uaSteam.none'))}</p>`}`; bindKuli(); return; }
+    box.innerHTML = head + kuliRow + `<ul class="ua-list">${ua.files.map((f, i) => {
       const used = draft.uaFanTranslation && draft.uaFanTranslationUrl === f.url;
       return `<li><a href="${esc(safeUrl(f.url))}" target="_blank" rel="noopener noreferrer">${esc(f.title)}</a>
         <span class="muted small">${esc(t(f.kind === 'guide' ? 'card.uaSteam.guide' : 'card.uaSteam.workshop'))}</span>
         ${used ? `<span class="muted small">· ${esc(t('card.uaSteam.used'))}</span>` : `<button type="button" class="linkbtn" data-ua="${i}">${esc(t('card.uaSteam.use'))}</button>`}</li>`;
     }).join('')}</ul>`;
+    bindKuli();
     box.querySelectorAll('[data-ua]').forEach(b => {
       b.onclick = () => { commit({ uaFanTranslation: true, uaFanTranslationUrl: safeUrl(ua.files[Number(b.dataset.ua)].url) }); render(); };
     });

@@ -243,6 +243,62 @@ function parseUaFiles(answers, appId) {
   return [...seen.values()].sort((a, b) => b.rank - a.rank).slice(0, UA_MAX).map(({ rank, ...rest }) => rest);
 }
 
+// KULI (kuli.com.ua, catalog of Ukrainian game localizations) publishes its
+// list as a Steam curator. Its recommendations come from the Steam store's
+// curator page in pages of 100: HTML inside JSON, parsed here.
+const KULI_CURATOR = 44691570;
+const KULI_PAGE = 100;
+const KULI_MAX_PAGES = 30;   // ~3000 games; stays under 50 subrequests
+const kuliPageUrl = start =>
+  `https://store.steampowered.com/curator/${KULI_CURATOR}/ajaxgetfilteredrecommendations/` +
+  `?query=&start=${start}&count=${KULI_PAGE}&tagids=&sort=recent&types=0&l=ukrainian`;
+
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
+const decode = s => s.replace(/&(#\d+|#x[\da-f]+|\w+);/gi, (m, e) => {
+  if (ENTITIES[e.toLowerCase()]) return ENTITIES[e.toLowerCase()];
+  if (e[0] === '#') { const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1)); return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : ''; }
+  return m;
+});
+const textOf = html => decode(String(html).replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim();
+
+// The "read more" link of a review goes through Steam's link filter.
+function outLink(href) {
+  let url = decode(href || '');
+  try {
+    const u = new URL(url);
+    if (u.hostname === 'steamcommunity.com' && u.pathname.startsWith('/linkfilter')) url = u.searchParams.get('u') || u.searchParams.get('url') || '';
+    const v = new URL(url);
+    return v.protocol === 'https:' || v.protocol === 'http:' ? v.href : '';
+  } catch { return ''; }
+}
+
+// A fan (unofficial) translation, not an official one or a warning.
+const KULI_FAN_RE = /українізатор|неофіційн|фанатськ|машинн|unofficial|fan translation/i;
+
+function parseKuliPage(json) {
+  if (!json || !json.success || typeof json.results_html !== 'string') return null;
+  const out = [];
+  for (const block of json.results_html.split(/<div[^>]*class="recommendation"[^>]*>/).slice(1)) {
+    const appId = Number(block.match(/data-ds-appid="(\d+)"/)?.[1]);
+    if (!Number.isInteger(appId) || appId <= 0) continue;
+    const verdict = block.match(/class=['"]color_(\w+)['"]/)?.[1] || '';
+    const text = textOf(block.match(/class="recommendation_desc">([\s\S]*?)<\/div>/)?.[1] || '');
+    const url = outLink(block.match(/class="recommendation_readmore">\s*<a[^>]*href="([^"]*)"/)?.[1]);
+    out.push({ appId, verdict, text: text.slice(0, 300), url });
+  }
+  return { total: Number(json.total_count) || 0, recs: out };
+}
+
+// { [appId]: { text, url } } for fan translations only.
+function kuliFanMap(recs) {
+  const map = {};
+  for (const r of recs) {
+    if (r.verdict === 'not_recommended' || !KULI_FAN_RE.test(r.text)) continue;
+    map[r.appId] = { text: r.text, url: r.url };
+  }
+  return map;
+}
+
 // CORS: only the app's own origins may read the answers.
 function allowedOrigin(origin, list) {
   const allowed = String(list || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -259,6 +315,9 @@ function allowedOrigin(origin, list) {
 //   GET /uafiles?appid=620
 //       → { files: [{ id, title, kind: 'guide'|'workshop', url, updated }] }
 //       Ukrainian fan translations among the game's Steam guides and Workshop items.
+//   GET /kuli
+//       → { apps: { [appId]: { text, url } } }
+//       Fan Ukrainian translations listed by the KULI catalog's Steam curator.
 //   POST /family   body: { "token": "<the person's Steam web token>" }
 //       → { steamId, familyName, games: [{ appId, name, playtimeMinutes, lastPlayed }] }
 //       The token travels in the body (never in the URL, so it is not in
@@ -313,6 +372,27 @@ async function uaFiles(env, appId) {
   const files = parseUaFiles(answers, appId);
   await cache.put(uaKey(appId), new Response(JSON.stringify(files), { headers: { 'cache-control': `max-age=${ITEM_TTL}` } })).catch(() => {});
   return files;
+}
+
+const KULI_KEY = new Request('https://optigames-cache/kuli/v1');
+async function kuli() {
+  const cache = caches.default;
+  const hit = await cache.match(KULI_KEY).catch(() => null);
+  if (hit) return hit.json();
+  const page = async start => {
+    const res = await fetch(kuliPageUrl(start), { headers: { accept: 'application/json' } });
+    if (!res.ok) throw Object.assign(new Error(`store ${res.status}`), { status: res.status });
+    return parseKuliPage(await res.json());
+  };
+  const first = await page(0);
+  if (!first) throw Object.assign(new Error('store'), { status: 502 });
+  const pages = Math.min(KULI_MAX_PAGES, Math.ceil(first.total / KULI_PAGE));
+  const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => page((i + 1) * KULI_PAGE).catch(() => null)));
+  const apps = kuliFanMap([first, ...rest].flatMap(p => p?.recs || []));
+  // A partial answer is cached for an hour only, a full one for a day.
+  const ttl = rest.every(Boolean) ? ITEM_TTL : 3600;
+  await cache.put(KULI_KEY, new Response(JSON.stringify(apps), { headers: { 'cache-control': `max-age=${ttl}` } })).catch(() => {});
+  return apps;
 }
 
 async function owned(env, profileParam) {
@@ -375,6 +455,7 @@ export default {
         if (!ids.length) return reply({ error: 'no_ids' }, 400, origin);
         return reply({ items: await items(ids) }, 200, origin, 3600);
       }
+      if (url.pathname === '/kuli') return reply({ apps: await kuli() }, 200, origin, 3600);
       if (url.pathname === '/uafiles') {
         const appId = Number(url.searchParams.get('appid'));
         if (!Number.isInteger(appId) || appId <= 0) return reply({ error: 'no_ids' }, 400, origin);
