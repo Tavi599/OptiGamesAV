@@ -11,13 +11,15 @@ import { uaCheckPatch } from './steamsync.js';
 import { deckKey } from './filters.js';
 import { curatorUrl } from './ru.js';
 
+const ruLink = d => (!store.isRuDev(d.steamAppId, d) && !(d.steamAppId && store.ruSources(d.steamAppId).length) && d.ruMark !== 'yes'
+  ? `<button type="button" class="linkbtn ru-act" data-ru="yes">${esc(t('ru.markYes'))}</button>` : '');
+
 // "Game by Russian developers": what the trusted curators say and the person's own word.
 function ruBlock(d) {
   const sources = d.steamAppId ? store.ruSources(d.steamAppId) : [];
   const flagged = store.isRuDev(d.steamAppId, d);
-  if (!flagged && !sources.length && d.ruMark !== 'yes') {
-    return `<button type="button" class="linkbtn ru-act" data-ru="yes">${esc(t('ru.markYes'))}</button>`;
-  }
+  // Not flagged: only a red link at the very end of the card (ruLink).
+  if (!flagged && !sources.length && d.ruMark !== 'yes') return '';
   const list = sources.map(s => `<li><a href="${esc(curatorUrl(s.curator.id))}" target="_blank" rel="noopener noreferrer">${esc(s.curator.name)}</a>${s.text ? ` <span class="muted">${esc(s.text)}</span>` : ''}</li>`).join('');
   return `<div class="ru-box${flagged ? ' on' : ''}">
     <b>${esc(t('ru.title'))}</b>
@@ -191,6 +193,7 @@ export function openGame(id) {
 
       <label class="lbl" for="f-note">${esc(t('card.note'))}</label>
       <textarea class="inp" id="f-note" placeholder="${esc(t('card.note.ph'))}" maxlength="4000">${esc(draft.note)}</textarea>
+      ${existing ? ruLink(draft) : ''}
 
       <div class="panel-foot">
         ${existing ? `<button type="button" class="btn ghost danger" id="del">${icon('trash')}${esc(t('remove'))}</button>` : ''}
