@@ -427,3 +427,15 @@ label.check{display:flex; align-items:center; gap:8px; font-size:14px; cursor:po
 .grid.clean .badges,.grid.clean .review,.grid.clean .hours{display:none}
 .rb.on{color:var(--accent); border-color:var(--accent)}
 .deal-more{display:flex; justify-content:center; margin:28px 0 8px}
+
+/* Local accounts: sign-in / sign-up screen */
+body.gated .tabs{display:none}
+.auth{display:grid; gap:14px; max-width:420px; margin:48px auto; padding:28px; border:1px solid var(--line); border-radius:20px; background:var(--surface)}
+.auth h1{font-size:22px}
+.auth .err{color:var(--red); font-size:13px}
+.auth-field{display:grid; gap:6px; font-size:13px; color:var(--muted)}
+.auth-list{display:grid; gap:8px}
+.auth-acc{display:flex; align-items:center; gap:10px; padding:12px 14px; border:1px solid var(--line); border-radius:14px; background:var(--bg2); text-align:left; font-size:15px}
+.auth-acc:hover{border-color:var(--accent)}
+.auth-acc span:first-of-type{flex:1}
+.auth-note{border-top:1px solid var(--line); padding-top:12px}
