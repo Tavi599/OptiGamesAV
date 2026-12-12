@@ -236,8 +236,8 @@ export const DICT = {
   'mark.uaOfficial.short': ['UA', 'UA'],
   'mark.uaFanTranslation': ['Fan Ukrainian translation', 'Є українізатор'],
   'mark.uaFanTranslation.short': ['UA fan', 'Українізатор'],
-  'badge.uaFan.from': ['Fan translation found: {from}', 'Українізатор знайдено: {from}'],
-  'badge.uaFan.hand': ['marked by you', 'позначено вручну'],
+  'badge.uaFan.from': ['Fan translation: {from}', 'Українізатор: {from}'],
+  'badge.uaFan.hand': ['confirmed by you', 'підтверджено тобою'],
   // stores
   'source.steam': ['Steam', 'Steam'],
   'source.epic': ['Epic Games', 'Epic Games'],

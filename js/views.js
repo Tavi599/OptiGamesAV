@@ -48,8 +48,11 @@ function markTitle(e, m) {
     e.steam?.uaFan && !no.includes(uaFileId(e.steam.uaFan)) && 'Steam'].filter(Boolean);
   return t('badge.uaFan.from', { from: from.join(', ') });
 }
-const markBadges = e => MARKS.filter(m => hasMark(e, m))
-  .map(m => `<span class="badge mark-${m}" title="${esc(markTitle(e, m))}">${esc(t(`mark.${m}.short`))}</span>`).join('');
+// Fan translation: a small round "UA" badge, yellow while only found
+// automatically (KULI / Steam), green once the person confirmed it.
+const markBadges = e => MARKS.filter(m => hasMark(e, m)).map(m => (m === 'uaFanTranslation'
+  ? `<span class="badge mark-uaFanTranslation${e.uaFanTranslation ? ' ok' : ''}" title="${esc(markTitle(e, m))}">UA</span>`
+  : `<span class="badge mark-${m}" title="${esc(markTitle(e, m))}">${esc(t(`mark.${m}.short`))}</span>`)).join('');
 
 // Steam Deck category as a small coloured icon (nothing while Steam has not checked the game).
 const deckBadge = e => {
