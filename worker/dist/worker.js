@@ -214,10 +214,17 @@ const uaSearchUrls = (key, appId) => UA_SEARCHES.flatMap(({ text, language }) =>
   `&appid=${appId}&filetype=${filetype}&language=${language}&search_text=${encodeURIComponent(text)}` +
   '&return_short_description=true&return_vote_data=true'));
 
-// Text search also matches unrelated files, so keep only those that say
-// "Ukrainian" in the title, or "українізатор" in the description.
-const UA_TITLE_RE = /укр|ukrain|(?:^|[^a-z])ua(?:[^a-z]|$)/i;
-const UA_DESC_RE = /українізатор|ukrainian (?:translation|localization|localisation)/i;
+// Text search also matches unrelated files (e.g. hero guides written in
+// Ukrainian), so a file counts only if it is about a translation: it says
+// "українізатор", or it says Ukrainian AND translation / localization.
+const UA_FIX_RE = /українізатор|ukrainizer|ukrainization/i;
+const UA_LANG_RE = /укр|ukrain|(?:^|[^a-z])ua(?:[^a-z]|$)/i;
+const UA_TR_RE = /локаліз|локализ|переклад|перевод|translat|locali[sz]|субтитр|subtitle|озвуч|дубляж|dub|мовн|language/i;
+function isUaTranslation(title, desc = '') {
+  const t = String(title || ''), d = String(desc || '');
+  if (UA_FIX_RE.test(t) || UA_FIX_RE.test(d)) return true;
+  return UA_LANG_RE.test(t) && (UA_TR_RE.test(t) || UA_TR_RE.test(d));
+}
 const GUIDE_TYPES = [9, 10];   // EWorkshopFileType WebGuide, IntegratedGuide
 
 function parseUaFiles(answers, appId) {
@@ -229,7 +236,7 @@ function parseUaFiles(answers, appId) {
       if (f.result !== undefined && f.result !== 1) continue;
       if (f.consumer_appid && f.consumer_appid !== appId) continue;
       const title = String(f.title || '').trim();
-      if (!title || !(UA_TITLE_RE.test(title) || UA_DESC_RE.test(String(f.short_description || '')))) continue;
+      if (!title || !isUaTranslation(title, f.short_description)) continue;
       seen.set(id, {
         id,
         title: title.slice(0, 200),
@@ -361,7 +368,7 @@ async function items(ids) {
   return out;
 }
 
-const uaKey = appId => new Request(`https://optigames-cache/uafiles/${appId}`);
+const uaKey = appId => new Request(`https://optigames-cache/uafiles2/${appId}`);
 
 async function uaFiles(env, appId) {
   const cache = caches.default;

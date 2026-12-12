@@ -53,32 +53,56 @@ export function openGame(id) {
       const asked = ua.appId;
       uaFiles(asked).then(files => {
         const cur = existing && store.get(existing.id);
-        if (files && cur?.steam && cur.steamAppId === asked && cur.steam.uaFan !== (files[0]?.url || '')) store.applySteam({ meta: [uaCheckPatch(cur, files, Date.now())] });
+        if (files && cur?.steam && cur.steamAppId === asked) {
+          const m = uaCheckPatch(cur, files, Date.now());
+          if (m.patch.steam.uaFan !== cur.steam.uaFan) store.applySteam({ meta: [m] });
+        }
         if (ua.appId === asked) Object.assign(ua, { state: 'done', files: files || [] });
       },
         () => { if (ua.appId === asked) ua.state = 'error'; }).then(drawUa);
     }
     const head = `<span class="lbl">${esc(t('card.uaSteam'))}</span>`;
+    const no = draft.uaNotFan || [];
     const kuli = (existing && store.get(existing.id)?.steam?.kuli) || null;
-    const kuliRow = kuli ? `<ul class="ua-list"><li><b>KULI</b> <span>${esc(kuli.text)}</span>
+    const files = ua.files.filter(f => !no.includes(String(f.id)));
+    const useBtn = (url, attr) => (draft.uaFanTranslation && draft.uaFanTranslationUrl === url && url
+      ? `<span class="muted small">· ${esc(t('card.uaSteam.used'))}</span>`
+      : `<button type="button" class="linkbtn" ${attr}>${esc(t('card.uaSteam.use'))}</button>`);
+    const notBtn = id => `<button type="button" class="linkbtn muted" data-ua-not="${esc(id)}">${esc(t('card.uaSteam.not'))}</button>`;
+    const rows = [];
+    if (kuli && !no.includes('kuli')) rows.push(`<li><b>KULI</b> <span>${esc(kuli.text)}</span>
         ${kuli.url ? `<a href="${esc(safeUrl(kuli.url))}" target="_blank" rel="noopener noreferrer">${esc(t('card.uaKuli.link'))}</a>` : ''}
-        ${draft.uaFanTranslation ? '' : `<button type="button" class="linkbtn" id="ua-kuli">${esc(t('card.uaSteam.use'))}</button>`}</li></ul>` : '';
-    const bindKuli = () => {
-      const b = box.querySelector('#ua-kuli');
-      if (b) b.onclick = () => { commit({ uaFanTranslation: true, uaFanTranslationUrl: safeUrl(kuli.url) || draft.uaFanTranslationUrl }); render(); };
-    };
-    if (ua.state !== 'done') { box.innerHTML = `${head}${kuliRow}<p class="hint">${esc(t(ua.state === 'error' ? 'card.uaSteam.error' : 'card.uaSteam.loading'))}</p>`; bindKuli(); return; }
-    if (!ua.files.length) { box.innerHTML = `${head}${kuliRow}${kuli ? '' : `<p class="hint">${esc(t('card.uaSteam.none'))}</p>`}`; bindKuli(); return; }
-    box.innerHTML = head + kuliRow + `<ul class="ua-list">${ua.files.map((f, i) => {
-      const used = draft.uaFanTranslation && draft.uaFanTranslationUrl === f.url;
-      return `<li><a href="${esc(safeUrl(f.url))}" target="_blank" rel="noopener noreferrer">${esc(f.title)}</a>
+        ${useBtn(safeUrl(kuli.url), 'data-ua-kuli')} ${notBtn('kuli')}</li>`);
+    if (ua.state === 'done') files.forEach(f => rows.push(`<li><a href="${esc(safeUrl(f.url))}" target="_blank" rel="noopener noreferrer">${esc(f.title)}</a>
         <span class="muted small">${esc(t(f.kind === 'guide' ? 'card.uaSteam.guide' : 'card.uaSteam.workshop'))}</span>
-        ${used ? `<span class="muted small">· ${esc(t('card.uaSteam.used'))}</span>` : `<button type="button" class="linkbtn" data-ua="${i}">${esc(t('card.uaSteam.use'))}</button>`}</li>`;
-    }).join('')}</ul>`;
-    bindKuli();
+        ${useBtn(f.url, `data-ua="${esc(String(f.id))}"`)} ${notBtn(String(f.id))}</li>`));
+    const hint = ua.state === 'loading' ? 'card.uaSteam.loading' : ua.state === 'error' ? 'card.uaSteam.error' : rows.length ? '' : 'card.uaSteam.none';
+    box.innerHTML = head + (rows.length ? `<ul class="ua-list">${rows.join('')}</ul>` : '')
+      + (hint ? `<p class="hint">${esc(t(hint))}</p>` : '')
+      + (no.length ? `<button type="button" class="linkbtn" id="ua-undo">${esc(t('card.uaSteam.hidden', { n: no.length }))}</button>` : '');
+
+    // The person's choice is saved to the game; the automatic mark is redone at once.
+    const recheck = () => {
+      const cur = existing && store.get(existing.id);
+      if (cur?.steam && ua.state === 'done') store.applySteam({ meta: [uaCheckPatch(cur, ua.files, Date.now())] });
+    };
     box.querySelectorAll('[data-ua]').forEach(b => {
-      b.onclick = () => { commit({ uaFanTranslation: true, uaFanTranslationUrl: safeUrl(ua.files[Number(b.dataset.ua)].url) }); render(); };
+      b.onclick = () => { const f = ua.files.find(x => String(x.id) === b.dataset.ua); commit({ uaFanTranslation: true, uaFanTranslationUrl: safeUrl(f.url) }); render(); };
     });
+    const k = box.querySelector('[data-ua-kuli]');
+    if (k) k.onclick = () => { commit({ uaFanTranslation: true, uaFanTranslationUrl: safeUrl(kuli.url) || draft.uaFanTranslationUrl }); render(); };
+    box.querySelectorAll('[data-ua-not]').forEach(b => {
+      b.onclick = () => {
+        const id = b.dataset.uaNot;
+        const patch = { uaNotFan: [...no, id] };
+        // Marked by hand from this very file: take the mark off too.
+        const url = id === 'kuli' ? safeUrl(kuli?.url) : safeUrl(ua.files.find(x => String(x.id) === id)?.url);
+        if (draft.uaFanTranslation && url && draft.uaFanTranslationUrl === url) Object.assign(patch, { uaFanTranslation: false, uaFanTranslationUrl: '' });
+        commit(patch); recheck(); render();
+      };
+    });
+    const undo = box.querySelector('#ua-undo');
+    if (undo) undo.onclick = () => { commit({ uaNotFan: [] }); recheck(); render(); };
   }
 
   function render() {

@@ -62,7 +62,7 @@ test('GET /uafiles: constant subrequests, cached, 502 when Steam is down', async
   assert.equal((await get('?appid=7')).status, 502);
 });
 
-import { uaCheckQueue, uaCheckPatch, planSync, UA_CHECK_EVERY } from '../js/steamsync.js';
+import { uaCheckQueue, uaCheckPatch, planSync, UA_CHECK_EVERY, UA_RULES_SINCE } from '../js/steamsync.js';
 import { sanitize, hasMark } from '../js/logic.js';
 
 const game = (appId, steam) => sanitize({ id: `steam:${appId}`, title: `G${appId}`, source: 'steam', steamAppId: appId, updated: 1, steam });
@@ -78,7 +78,7 @@ test('fan translation from Steam counts for the mark and its filter', () => {
 });
 
 test('uaCheckQueue: never checked first, fresh checks skipped', () => {
-  const now = 100 * UA_CHECK_EVERY;
+  const now = UA_RULES_SINCE + 100 * UA_CHECK_EVERY;
   const list = [game(1, { uaFanAt: now - 1 }), game(2, { uaFanAt: now - 2 * UA_CHECK_EVERY }), game(3, {}),
     { id: 'other:x', title: 'X', source: 'other', updated: 1 }, { id: 'steam:4', deleted: true, updated: 1 }];
   assert.deepEqual(uaCheckQueue(list, now, 10).map(e => e.id), ['steam:3', 'steam:2']);
@@ -151,4 +151,28 @@ test('Ukrainian filter: official and fan complement each other', () => {
   assert.deepEqual(pick('all'), [1, 2, 3, 4]);
   assert.ok(isFiltered({ ua: 'fan' }));
   assert.ok(!isFiltered({ ua: 'all' }));
+});
+
+import { isUaTranslation } from '../worker/steam-core.mjs';
+
+test('guides written in Ukrainian are not translations', () => {
+  for (const t of ['7.40b (Лідер) Перша українська керрі ліна', 'Medusa Gorgona- Ukrainian guides №1', '7.31b (Підтримка) UKRAINIAN RUBICK', 'Українська збірка на АА Сапорта'])
+    assert.equal(isUaTranslation(t, 'Гайд на героя'), false, t);
+  for (const t of ['Українізатор для Portal 2', 'Ukrainian localization', 'UA translation [v1.2]', 'Українська локалізація', 'Українські субтитри'])
+    assert.equal(isUaTranslation(t), true, t);
+  assert.equal(isUaTranslation('Text pack', 'Повний українізатор тексту'), true);
+  assert.equal(isUaTranslation('Ukrainian pack', 'Ukrainian language for the game'), true);
+});
+
+test('"not a translation": rejected files are skipped and stop counting', () => {
+  const URL2 = 'https://steamcommunity.com/sharedfiles/filedetails/?id=2';
+  const e = sanitize({ ...game(30, { uaFan: URL1, uaFanAt: 5, kuli: { text: 'Українізатор', url: '' } }), uaNotFan: ['1', 'kuli', 'evil<'] });
+  assert.deepEqual(e.uaNotFan, ['1', 'kuli']);
+  assert.ok(!hasMark(e, 'uaFanTranslation'));
+  const p = uaCheckPatch(e, [{ id: '1', url: URL1 }, { id: '2', url: URL2 }], 9);
+  assert.equal(p.patch.steam.uaFan, URL2);
+  assert.ok(hasMark(sanitize({ ...e, steam: p.patch.steam }), 'uaFanTranslation'));
+  assert.equal(uaCheckPatch(e, [{ id: '1', url: URL1 }], 9).patch.steam.uaFan, '');
+  // A check made before the stricter rules is redone.
+  assert.equal(uaCheckQueue([game(31, { uaFanAt: UA_RULES_SINCE - 1 })], UA_RULES_SINCE + 1000, 5).length, 1);
 });
