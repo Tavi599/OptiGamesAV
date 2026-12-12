@@ -71,3 +71,35 @@ test('no key → clear error; unknown path → 404', async () => {
   assert.equal(res.status, 500);
   assert.equal((await get('/nope')).status, 404);
 });
+
+test('family: token goes in the POST body, two Steam calls, no cache, own games left out', async () => {
+  const b64url = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const me = '76561198297845645';
+  const token = `${b64url({ alg: 'EdDSA' })}.${b64url({ sub: me, exp: 4102444800 })}.sig`;
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    calls.push(String(url));
+    if (url.includes('GetFamilyGroupForUser')) return Response.json({ response: { family_groupid: '777', family_group: { name: 'Home' } } });
+    if (url.includes('GetSharedLibraryApps')) return Response.json({ response: { apps: [
+      { appid: 1091500, name: 'Cyberpunk 2077', owner_steamids: ['76561198000000001'], app_type: 1 },
+      { appid: 620, name: 'Portal 2', owner_steamids: [me], app_type: 1 },
+    ] } });
+    return prevFetch(url);
+  };
+  const post = body => worker.fetch(new Request('https://proxy.example/family', {
+    method: 'POST', body, headers: { origin: 'https://tavi599.github.io' } }), env);
+  const res = await post(JSON.stringify({ token }));
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('cache-control'), null);
+  const body = await res.json();
+  assert.deepEqual(body, { steamId: me, familyName: 'Home', games: [{ appId: 1091500, name: 'Cyberpunk 2077', playtimeMinutes: 0, lastPlayed: 0 }] });
+  assert.equal(calls.length, 2);
+  assert.ok(!calls.some(c => c.includes('test-key')));
+
+  assert.equal((await post('{"token":"nope"}')).status, 400);
+  globalThis.fetch = async () => new Response('', { status: 401 });
+  const expired = await post(JSON.stringify({ token }));
+  assert.equal(expired.status, 401);
+  assert.equal((await expired.json()).error, 'token_expired');
+  assert.equal((await get('/family')).status, 405);
+});

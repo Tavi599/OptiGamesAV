@@ -65,6 +65,6 @@ test('mergeRecent adds played free games that GetOwnedGames left out', () => {
   const out = mergeRecent(owned, recent, 1234);
   assert.equal(out.length, 2);
   assert.deepEqual(out[0], owned[0]);
-  assert.deepEqual(out[1], { appId: 570, name: 'Dota 2', playtimeMinutes: 50000, lastPlayed: 1234 });
+  assert.deepEqual(out[1], { appId: 570, name: 'Dota 2', playtimeMinutes: 50000, lastPlayed: 1234, recent: true });
   assert.equal(mergeRecent(owned, null, 1), owned);
 });

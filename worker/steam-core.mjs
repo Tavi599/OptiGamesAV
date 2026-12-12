@@ -86,8 +86,61 @@ export function mergeRecent(games, json, now) {
     name: String(g.name || ''),
     playtimeMinutes: Math.max(0, g.playtime_forever | 0),
     lastPlayed: now,
+    // Not in GetOwnedGames: may be a free game, may be a family game.
+    recent: true,
   }));
   return extra.length ? [...games, ...extra] : games;
+}
+
+// --- Steam family library -------------------------------------------------
+// There is no documented API for it. IFamilyGroupsService works with the
+// person's own short-lived web token (store.steampowered.com/pointssummary/
+// ajaxgetasyncconfig → data.webapi_token), not with the Steam key. The proxy
+// only passes the token on to Steam and never keeps it.
+
+// The token is a JWT; its payload says whose it is (sub) and when it expires (exp).
+// Returns { steamId, exp (ms) } or null. Does not check the signature: Steam does.
+export function tokenInfo(token) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 3 || !/^[\w-]+$/.test(parts[1])) return null;
+  try {
+    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const json = JSON.parse(atob(b64 + '='.repeat((4 - b64.length % 4) % 4)));
+    const steamId = String(json.sub || '');
+    if (!/^7656119\d{10}$/.test(steamId)) return null;
+    return { steamId, exp: Number(json.exp) > 0 ? Number(json.exp) * 1000 : 0 };
+  } catch { return null; }
+}
+
+export const familyGroupUrl = (token, steamId) =>
+  `${API}/IFamilyGroupsService/GetFamilyGroupForUser/v1/?access_token=${encodeURIComponent(token)}&steamid=${steamId}` +
+  '&include_family_group_response=1';
+
+export const sharedAppsUrl = (token, groupId, steamId) =>
+  `${API}/IFamilyGroupsService/GetSharedLibraryApps/v1/?access_token=${encodeURIComponent(token)}` +
+  `&family_groupid=${groupId}&steamid=${steamId}&include_own=1&include_excluded=0&include_non_games=0&language=english`;
+
+// → { groupId, name } or null (not in a family).
+export function parseFamilyGroup(json) {
+  const r = json?.response;
+  const groupId = String(r?.family_groupid || '');
+  if (!r || r.is_not_member_of_any_group || !/^\d{1,20}$/.test(groupId) || groupId === '0') return null;
+  return { groupId, name: String(r.family_group?.name || '') };
+}
+
+// Family games that are NOT the person's own (own ones come from /owned).
+// rt_playtime is the person's own minutes in the game, rt_last_played seconds.
+export function parseSharedApps(json, steamId) {
+  const apps = json?.response?.apps;
+  if (!Array.isArray(apps)) return null;
+  return apps.filter(a => Number.isInteger(a.appid) && a.appid > 0 && !a.exclude_reason
+      && (a.app_type ?? 1) === 1 && !(a.owner_steamids || []).map(String).includes(steamId))
+    .map(a => ({
+      appId: a.appid,
+      name: String(a.name || ''),
+      playtimeMinutes: Math.max(0, a.rt_playtime | 0),
+      lastPlayed: a.rt_last_played > 0 ? a.rt_last_played * 1000 : 0,
+    }));
 }
 
 // One store item → what the app keeps about it.

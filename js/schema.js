@@ -7,7 +7,8 @@ import { GENRE_NAMES } from './i18n.js';
 // v2: status "considering", statusAuto, Steam store data (steam, metaAt).
 // v3: favorite (a flag next to the status, not one of the statuses).
 // v4: priority (place in the "play next" queue, 0 = not in it); backups carry collections.
-export const SCHEMA_VERSION = 4;
+// v5: family (a game from the Steam family library, shown apart from own games).
+export const SCHEMA_VERSION = 5;
 
 // Order = order of the chips in the game card and in the status filter.
 export const STATUSES = ['playing', 'planned', 'considering', 'dropped'];
@@ -22,4 +23,7 @@ export const SCORE_STEP = 0.5;
 export const LIMITS = { title: 200, note: 4000, url: 2000, genres: 12 };
 
 // Steam Deck compatibility as Steam reports it.
+// Family library in the list: hidden (default), together with own games, or alone.
+export const FAMILY_VIEWS = ['hide', 'with', 'only'];
+
 export const DECK = { unknown: 0, unsupported: 1, playable: 2, verified: 3 };

@@ -156,6 +156,28 @@ export const DICT = {
   'steam.err.other': ['Steam is not answering right now — will try again later', 'Steam зараз не відповідає — спробую пізніше'],
   'steam.hint': ['The library syncs by itself when the app opens and every 15 minutes. Your scores, statuses and notes are never overwritten.', 'Бібліотека звіряється сама при відкритті й кожні 15 хвилин. Твої оцінки, статуси й нотатки ніколи не перезаписуються.'],
 
+  // Steam family library (menu, list, card)
+  'family.title': ['Steam family library', 'Сімейна бібліотека Steam'],
+  'family.step1': ['Sign in to the Steam store in this browser.', 'Увійди в магазин Steam у цьому браузері.'],
+  'family.step2': ['Open this Steam page (a short text appears).', 'Відкрий цю сторінку Steam (зʼявиться короткий текст).'],
+  'family.step3': ['Copy all of it and paste it here.', 'Скопіюй його весь і встав сюди.'],
+  'family.token': ['Steam web token', 'Веб-токен Steam'],
+  'family.token.ph': ['{"success":1,"data":{"webapi_token":"…"}}', '{"success":1,"data":{"webapi_token":"…"}}'],
+  'family.load': ['Load family library', 'Завантажити сімейну бібліотеку'],
+  'family.forget': ['Forget token', 'Забути токен'],
+  'family.tokenUntil': ['Token works until {time}', 'Токен діє до {time}'],
+  'family.synced': ['Family games: {n} · {time}', 'Сімейних ігор: {n} · {time}'],
+  'family.hint': ['The token stays only on this device and lasts about a day; the family list refreshes while it works. To pick up new family games later, paste a fresh one. Family games are kept apart from your own.', 'Токен лишається тільки на цьому пристрої й діє приблизно добу; поки діє, список родини оновлюється. Щоб пізніше підтягнути нові ігри родини, встав свіжий. Сімейні ігри живуть окремо від твоїх.'],
+  'family.err.bad_token': ['This is not a Steam web token — copy the whole text from the Steam page', 'Це не веб-токен Steam — скопіюй увесь текст зі сторінки Steam'],
+  'family.err.token_expired': ['The token has expired — open the Steam page again and paste a new one', 'Термін токена минув — відкрий сторінку Steam ще раз і встав новий'],
+  'family.err.no_family': ['This Steam account is not in a family group', 'Цей акаунт Steam не входить до сімейної групи'],
+  'family.filter': ['Family library', 'Сімейна бібліотека'],
+  'family.view.hide': ['My games', 'Мої ігри'],
+  'family.view.with': ['+ family', '+ сімейні'],
+  'family.view.only': ['Family only', 'Лише сімейні'],
+  'family.badge.title': ['From the family library', 'Із сімейної бібліотеки'],
+  'family.card': ['From the Steam family library — someone else in your family owns it.', 'Із сімейної бібліотеки Steam — гра належить комусь із родини.'],
+
   // score words, index = whole score
   'score.1': ['appalling', 'жахливо'], 'score.2': ['horrible', 'дуже погано'], 'score.3': ['very bad', 'погано'],
   'score.4': ['bad', 'слабко'], 'score.5': ['average', 'посередньо'], 'score.6': ['fine', 'непогано'],
