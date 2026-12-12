@@ -42,6 +42,11 @@ export const ownedGamesUrl = (key, steamId) =>
   `${API}/IPlayerService/GetOwnedGames/v1/?key=${encodeURIComponent(key)}&steamid=${steamId}` +
   '&include_appinfo=1&include_played_free_games=1&skip_unvetted_apps=0';
 
+// Steam sometimes leaves free games out of GetOwnedGames even when they are
+// played (seen with Dota 2), so the proxy also asks for the last two weeks.
+export const recentGamesUrl = (key, steamId) =>
+  `${API}/IPlayerService/GetRecentlyPlayedGames/v1/?key=${encodeURIComponent(key)}&steamid=${steamId}&count=0`;
+
 export function itemsUrl(appIds) {
   const input = {
     ids: appIds.map(appid => ({ appid })),
@@ -68,6 +73,21 @@ export function parseOwned(json) {
     playtimeMinutes: Math.max(0, g.playtime_forever | 0),
     lastPlayed: g.rtime_last_played > 0 ? g.rtime_last_played * 1000 : 0,
   }));
+}
+
+// Adds recently played games that GetOwnedGames left out. That answer has no
+// last-played time, only "within two weeks", so `now` stands in for it.
+export function mergeRecent(games, json, now) {
+  const recent = json?.response?.games;
+  if (!Array.isArray(recent)) return games;
+  const have = new Set(games.map(g => g.appId));
+  const extra = recent.filter(g => Number.isInteger(g.appid) && !have.has(g.appid)).map(g => ({
+    appId: g.appid,
+    name: String(g.name || ''),
+    playtimeMinutes: Math.max(0, g.playtime_forever | 0),
+    lastPlayed: now,
+  }));
+  return extra.length ? [...games, ...extra] : games;
 }
 
 // One store item → what the app keeps about it.

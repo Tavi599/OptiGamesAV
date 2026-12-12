@@ -9,7 +9,7 @@
 // Secrets / variables (Cloudflare dashboard → Worker → Settings → Variables):
 //   STEAM_KEY        Steam Web API key (secret)
 //   ALLOWED_ORIGINS  comma-separated, e.g. https://tavi599.github.io,http://localhost:8765
-import { parseProfile, vanityUrl, ownedGamesUrl, itemsUrl, parseVanity, parseOwned, parseItems, parseIds, allowedOrigin } from './steam-core.mjs';
+import { parseProfile, vanityUrl, ownedGamesUrl, recentGamesUrl, mergeRecent, itemsUrl, parseVanity, parseOwned, parseItems, parseIds, allowedOrigin } from './steam-core.mjs';
 
 const OWNED_TTL = 300;          // seconds: library and hours change while playing
 const ITEM_TTL = 24 * 3600;     // seconds: store data changes rarely
@@ -53,7 +53,8 @@ async function owned(env, profileParam) {
   const games = parseOwned(await steamJson(ownedGamesUrl(env.STEAM_KEY, steamId)));
   // Steam answers an empty object when the library is hidden.
   if (!games) return { error: 'library_private', status: 403, steamId };
-  return { steamId, games };
+  const recent = await steamJson(recentGamesUrl(env.STEAM_KEY, steamId)).catch(() => null);
+  return { steamId, games: mergeRecent(games, recent, Date.now()) };
 }
 
 export default {
