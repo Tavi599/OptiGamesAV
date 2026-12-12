@@ -13,7 +13,9 @@ export const PRICE_TTL = HOUR;
 export const LOWS_TTL = 12 * HOUR;
 export const WISHLIST_TTL = HOUR;
 
-export const DEAL_SORTS = ['record', 'fit', 'cut', 'price', 'ends'];
+export const DEAL_SORTS = ['record', 'fit', 'review', 'cut', 'price', 'ends'];
+// Minimum share of positive Steam reviews, %.
+export const DEAL_REVIEWS = [0, 70, 80, 90];
 export const DEAL_SHOW = ['all', 'records'];
 export const DEAL_FROM = ['all', 'wishlist', 'recs'];
 // Minimum discount filter, %.
@@ -37,7 +39,8 @@ export function recCandidates(items, entries, { hidden = () => false, now = Date
   const ranked = rankRecs(items, entries, { minReview: 70, sort: 'match' }, { hidden, limit: limit * 3 });
   return ranked
     .map(r => ({ appId: r.item.appId, title: r.item.name, fit: r.score * relevance(r.item.released, r.item.reviewCount, now),
-      because: r.because.map(e => e.title), genres: r.item.genres || [] }))
+      because: r.because.map(e => e.title), genres: r.item.genres || [],
+      reviewPercent: r.item.reviewPercent || 0, reviewCount: r.item.reviewCount || 0, reviewScore: r.item.reviewScore || 0 }))
     .sort((a, b) => b.fit - a.fit || a.appId - b.appId)
     .slice(0, limit);
 }
@@ -89,8 +92,11 @@ export function dealRow(cand, price, lowsAnswer) {
     final: price.final, original: price.original, pct: price.pct, ends: price.ends || 0,
     cover: price.cover || '', header: price.header || '',
     genres: Array.isArray(price.genres) && price.genres.length ? price.genres : (cand.genres || []),
+    // Steam reviews: from the price answer, else from the recommendation data.
+    reviewPercent: price.reviewPercent || cand.reviewPercent || 0,
+    reviewCount: price.reviewCount || cand.reviewCount || 0,
+    reviewScore: price.reviewScore || cand.reviewScore || 0,
     lowsKnown: Boolean(lows), m6, y2, record,
-    itadSlug: lowsAnswer?.slug || '',
   };
 }
 
@@ -100,6 +106,7 @@ export function sortDeals(rows, by = 'record') {
     record: (a, b) => RECORD_RANK[b.record] - RECORD_RANK[a.record] || b.pct - a.pct || a.final - b.final,
     // Recommended games by how well they fit and how current they are; the rest after, records first.
     fit: (a, b) => (b.fit || 0) - (a.fit || 0) || RECORD_RANK[b.record] - RECORD_RANK[a.record] || b.pct - a.pct,
+    review: (a, b) => (b.reviewPercent || 0) - (a.reviewPercent || 0) || (b.reviewCount || 0) - (a.reviewCount || 0),
     cut: (a, b) => b.pct - a.pct || a.final - b.final,
     price: (a, b) => a.final - b.final || b.pct - a.pct,
     // Sales without a known end go last.
@@ -108,9 +115,10 @@ export function sortDeals(rows, by = 'record') {
   return rows.slice().sort((a, b) => cmp(a, b) || a.title.localeCompare(b.title));
 }
 
-export function filterDeals(rows, { show = 'all', from = 'all', minCut = 0, genre = '' } = {}) {
+export function filterDeals(rows, { show = 'all', from = 'all', minCut = 0, genre = '', minReview = 0 } = {}) {
   return rows.filter(r => (show !== 'records' || r.record)
     && r.pct >= (Number(minCut) || 0)
+    && (!(Number(minReview) > 0) || (r.reviewPercent || 0) >= Number(minReview))
     && (!genre || (r.genres || []).includes(genre))
     && (from === 'all' || Boolean(from === 'wishlist' ? r.wishlist : r.rec)));
 }
@@ -132,6 +140,18 @@ export const needPrices = (cands, cache, now) =>
 // Which games on sale need their discount history (cached for LOWS_TTL).
 export const needLows = (appIds, cache, now) => appIds.filter(id => !fresh(cache?.[id]?.at, LOWS_TTL, now));
 
+// Keeps only what ranking and the page need from /discover items, so the
+// device cache stays small when "search further" adds pages.
+export function slimSaleItems(items) {
+  const out = {};
+  for (const [id, it] of Object.entries(items || {})) {
+    if (!it || !Number.isInteger(it.appId)) continue;
+    out[id] = { appId: it.appId, name: String(it.name || '').slice(0, 200), tagIds: (it.tagIds || []).slice(0, 10), genres: it.genres || [],
+      reviewPercent: it.reviewPercent || 0, reviewCount: it.reviewCount || 0, released: it.released || 0, cover: it.cover || '', header: it.header || '' };
+  }
+  return out;
+}
+
 // Genres present in the rows, most common first: the genre filter's options.
 export function dealGenres(rows) {
   const n = new Map();
@@ -144,7 +164,7 @@ export function dealGenres(rows) {
 // sale: { at, sets, items, pages, end } (recommendation candidates on sale now;
 // pages = how many pages of the sale search are loaded, end = no more) }.
 export function sanitizeDealsCache(raw, now = Date.now()) {
-  const out = { prices: {}, lows: {}, wishlist: null, sale: null };
+  const out = { prices: {}, lows: {}, wishlist: null, sale: null, lowsPause: 0 };
   if (!raw || typeof raw !== 'object') return out;
   // Drop entries older than a week so the cache does not grow forever.
   const keep = at => Number(at) > 0 && now - at < 7 * 24 * HOUR;
@@ -152,6 +172,7 @@ export function sanitizeDealsCache(raw, now = Date.now()) {
   for (const [id, v] of Object.entries(raw.lows || {})) if (keep(v?.at)) out.lows[id] = v;
   const w = raw.wishlist;
   if (w && /^7656119\d{10}$/.test(w.steamId || '') && Array.isArray(w.games) && keep(w.at)) out.wishlist = w;
+  if (Number(raw.lowsPause) > now) out.lowsPause = Number(raw.lowsPause);
   const sale = raw.sale;
   if (sale && typeof sale.sets === 'string' && sale.items && typeof sale.items === 'object' && keep(sale.at)) {
     out.sale = { ...sale, pages: Number.isInteger(sale.pages) && sale.pages > 0 ? sale.pages : 1, end: sale.end === true };

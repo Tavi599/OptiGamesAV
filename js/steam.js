@@ -32,7 +32,7 @@ export async function getJson(path, init = {}) {
     clearTimeout(timer);
   }
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(body.error || 'other'), { code: body.error || 'other' });
+  if (!res.ok) throw Object.assign(new Error(body.error || 'other'), { code: body.error || 'other', retryAfter: Number(body.retryAfter) || 0 });
   return body;
 }
 

@@ -8,6 +8,7 @@ const DAY = 24 * 3600 * 1000;
 // Recorded from IStoreBrowseService/GetItems, country_code UA (2026-12-12), trimmed.
 const getItems = { response: { store_items: [
   { item_type: 0, id: 108600, success: 1, appid: 108600, name: 'Project Zomboid', tags: [{ tagid: 1662, weight: 900 }, { tagid: 1667, weight: 500 }],
+    reviews: { summary_filtered: { review_count: 312345, percent_positive: 93, review_score: 8 } },
     best_purchase_option: { packageid: 34371, final_price_in_cents: '31800', original_price_in_cents: '53000',
       formatted_final_price: '318,00₴', discount_pct: 40, active_discounts: [{ discount_amount: '21200', discount_end_date: 1797271200 }] } },
   { item_type: 0, id: 620, success: 1, appid: 620, name: 'Portal 2',
@@ -18,12 +19,14 @@ const getItems = { response: { store_items: [
 
 test('parsePrices: kopecks, discount, end date; free/unknown → null', () => {
   const p = parsePrices(getItems);
-  assert.deepEqual(p[108600], { name: 'Project Zomboid', final: 31800, original: 53000, pct: 40, ends: 1797271200000, cover: '', header: '', genres: ['survival', 'horror'] });
-  assert.deepEqual(p[620], { name: 'Portal 2', final: 24000, original: 24000, pct: 0, ends: 0, cover: '', header: '', genres: [] });
+  assert.deepEqual(p[108600], { name: 'Project Zomboid', final: 31800, original: 53000, pct: 40, ends: 1797271200000, cover: '', header: '', genres: ['survival', 'horror'],
+    reviewPercent: 93, reviewCount: 312345, reviewScore: 8 });
+  assert.deepEqual(p[620], { name: 'Portal 2', final: 24000, original: 24000, pct: 0, ends: 0, cover: '', header: '', genres: [], reviewPercent: 0, reviewCount: 0, reviewScore: 0 });
   assert.equal(p[1], null);
   assert.equal(p[2], null);
   assert.equal(parsePrices({}), null);
   assert.match(decodeURIComponent(pricesUrl([620])), /"country_code":"UA"/);
+  assert.match(decodeURIComponent(pricesUrl([620])), /"include_reviews":true/);
   assert.match(decodeURIComponent(discoverUrl([1742], { sale: true })), /"price_filters":\{"min_discount_percent":1\}/);
   assert.doesNotMatch(decodeURIComponent(discoverUrl([1742])), /price_filters/);
   assert.match(decodeURIComponent(discoverUrl([1742], { sale: true, page: 2 })), /"start":200,"count":100/);
@@ -64,11 +67,11 @@ beforeEach(() => {
     match: async req => { calls.push('cache'); return store.has(req.url) ? new Response(store.get(req.url)) : undefined; },
     put: async (req, res) => { calls.push('cache'); store.set(req.url, await res.text()); },
   } };
-  globalThis.fetch = async url => {
+  globalThis.fetch = async (url, init) => {
     calls.push(String(url));
     if (url.includes('GetItems')) return Response.json(getItems);
     if (url.includes('GetWishlist')) return Response.json({ response: { items: [{ appid: 108600, date_added: 1 }] } });
-    if (url.includes('/games/lookup/v1')) return Response.json({ found: true, game: { id: 'uuid-z', slug: 'project-zomboid' } });
+    if (url.includes('/lookup/id/shop/61/v1')) return Response.json(Object.fromEntries(JSON.parse(init.body).map(k => [k, k === 'app/108600' ? 'uuid-zomboid' : null])));
     if (url.includes('/games/history/v2')) return Response.json([{ timestamp: new Date(Date.now() - 30 * DAY).toISOString(), deal: { cut: 50 } }]);
     return new Response('no', { status: 500 });
   };
@@ -84,17 +87,17 @@ test('handler: /prices, /wishlist, /lows with a fixed number of subrequests', as
   assert.deepEqual(w.games, [{ appId: 108600, added: 1000 }]);
   assert.equal((await get('/wishlist?steamid=abc')).status, 400);
   calls = [];
-  const l = await (await get('/lows?appid=108600')).json();
-  assert.equal(l.slug, 'project-zomboid');
-  assert.equal(l.lows.m6.cut, 50);
-  assert.equal(calls.length, 4);   // cache, lookup, history, cache
+  const l = await (await get('/lows?ids=108600,620')).json();
+  assert.equal(l.lows[108600].m6.cut, 50);
+  assert.deepEqual(l.lows[620], { m6: null, y2: null });
+  assert.equal(calls.length, 4);   // cache, bulk lookup, one history, cache
   calls = [];
-  await get('/lows?appid=108600');
+  await get('/lows?ids=620,108600');
   assert.deepEqual(calls, ['cache']);
 });
 
 test('handler: /lows without the ITAD key', async () => {
-  const res = await get('/lows?appid=620', { ...env, ITAD_KEY: '' });
+  const res = await get('/lows?ids=620', { ...env, ITAD_KEY: '' });
   assert.equal(res.status, 503);
   assert.equal((await res.json()).error, 'no_itad_key');
 });
@@ -102,8 +105,8 @@ test('handler: /lows without the ITAD key', async () => {
 test('handler: a wrong ITAD key is reported as itad_bad_key, the key is trimmed', async () => {
   let seen = '';
   globalThis.fetch = async url => { seen = String(url); return Response.json({ status_code: 403 }, { status: 403 }); };
-  const res = await get('/lows?appid=620', { ...env, ITAD_KEY: ' abc\n' });
+  const res = await get('/lows?ids=620', { ...env, ITAD_KEY: ' abc\n' });
   assert.equal(res.status, 503);
   assert.equal((await res.json()).error, 'itad_bad_key');
-  assert.match(seen, /key=abc&/);
+  assert.match(seen, /key=abc(&|$)/);
 });

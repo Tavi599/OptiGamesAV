@@ -412,6 +412,8 @@ label.check{display:flex; align-items:center; gap:8px; font-size:14px; cursor:po
 .deal{gap:6px}
 .deal-link{display:flex; flex-direction:column; gap:10px; color:inherit; text-decoration:none}
 .deal-link:hover .cover{transform:translateY(-3px); border-color:var(--accent)}
+.deal .review{left:auto; right:10px; bottom:12px}
+.deal-review{font-weight:600}
 .deal .cut{position:absolute; left:10px; bottom:10px; padding:2px 9px; border-radius:8px; background:#4c6b22; color:#beee11; font-weight:800; font-size:15px}
 .deal .badge.rec-badge{background:var(--amber); color:#1d1300}
 .deal.rec-y2 .cover{border-color:var(--amber)}

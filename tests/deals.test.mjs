@@ -58,6 +58,9 @@ test('dealRow: records against 6 months / 2 years, price at past cut', () => {
   assert.equal(best.record, 'y2');
   const none = dealRow(cand, price, { lows: { m6: { cut: 50, at: 1 }, y2: { cut: 50, at: 1 } } });
   assert.equal(none.record, '');
+  const rv = dealRow({ ...cand, reviewPercent: 60, reviewCount: 5 }, { ...price, reviewPercent: 91, reviewCount: 2000, reviewScore: 8 }, null);
+  assert.deepEqual([rv.reviewPercent, rv.reviewCount, rv.reviewScore], [91, 2000, 8]);
+  assert.equal(dealRow({ ...cand, reviewPercent: 60, reviewCount: 5 }, price, null).reviewPercent, 60);
 });
 
 test('sort and filter', () => {
@@ -77,6 +80,10 @@ test('sort and filter', () => {
   rows[0].genres = ['rpg']; rows[1].genres = ['rpg', 'horror']; rows[2].genres = ['horror'];
   assert.deepEqual(filterDeals(rows, { minCut: 50 }).map(r => r.title), ['A', 'C']);
   assert.deepEqual(filterDeals(rows, { genre: 'horror', minCut: 20 }).map(r => r.title), ['B', 'C']);
+  rows[0].reviewPercent = 95; rows[1].reviewPercent = 72; rows[2].reviewPercent = 81; rows[2].reviewCount = 10;
+  assert.deepEqual(sortDeals(rows, 'review').map(r => r.title), ['A', 'C', 'B']);
+  assert.deepEqual(filterDeals(rows, { minReview: 80 }).map(r => r.title), ['A', 'C']);
+  assert.deepEqual(filterDeals(rows, { minReview: 0 }).length, 3);
   assert.deepEqual(dealGenres(rows), [{ genre: 'horror', count: 2 }, { genre: 'rpg', count: 2 }]);
 });
 
@@ -92,7 +99,7 @@ test('money and cache helpers', () => {
     wishlist: { steamId: 'bad', at: now, games: [] } }, now);
   assert.deepEqual(Object.keys(clean.prices), ['2']);
   assert.equal(clean.wishlist, null);
-  assert.deepEqual(sanitizeDealsCache(null), { prices: {}, lows: {}, wishlist: null, sale: null });
+  assert.deepEqual(sanitizeDealsCache(null), { prices: {}, lows: {}, wishlist: null, sale: null, lowsPause: 0 });
   const sale = sanitizeDealsCache({ sale: { at: now, sets: '1.2', items: { 1: {} } } }, now).sale;
   assert.deepEqual([sale.sets, sale.pages, sale.end], ['1.2', 1, false]);
   assert.equal(sanitizeDealsCache({ sale: { at: now, sets: '1', items: {}, pages: 3, end: true } }, now).sale.pages, 3);

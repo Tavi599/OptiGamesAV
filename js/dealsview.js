@@ -2,14 +2,15 @@
 // person wants, with how today's discount compares to the last 6 months and 2 years.
 import { t, getLang, genreName } from './i18n.js';
 import { esc, safeUrl, coverUrls, steamStoreUrl } from './logic.js';
-import { dealRow, sortDeals, filterDeals, dealGenres, fmtUah, DEAL_SORTS, DEAL_SHOW, DEAL_FROM, DEAL_CUTS } from './deals.js';
+import { dealRow, sortDeals, filterDeals, dealGenres, fmtUah, DEAL_SORTS, DEAL_SHOW, DEAL_FROM, DEAL_CUTS, DEAL_REVIEWS } from './deals.js';
 import { candidates, refreshDeals, moreDeals, dealsState, onDeals, SALE_MAX_PAGES } from './dealsync.js';
 import { icon, coverImg, toast } from './ui.js';
 import { store } from './store.js';
 import { openGame } from './panel.js';
+import { reviewTone } from './views.js';
 
 // Filters live for the session only.
-const ui = { show: 'all', from: 'all', sort: 'record', minCut: 0, genre: '' };
+const ui = { show: 'all', from: 'all', sort: 'record', minCut: 0, genre: '', minReview: 0 };
 let mountedRoot = null;
 let started = false;
 
@@ -38,19 +39,29 @@ function recordLines(r) {
   return lines.join('');
 }
 
+// "Very Positive · 92% of 12 345 reviews", coloured like Steam's.
+function reviewLine(r) {
+  if (!r.reviewCount) return '';
+  const label = r.reviewScore ? t('review.' + r.reviewScore) : '';
+  const count = r.reviewCount.toLocaleString(getLang() === 'uk' ? 'uk-UA' : 'en-GB');
+  return `<div class="small deal-review rv-${reviewTone(r.reviewPercent)}">${esc(t('deals.reviews', { label, percent: r.reviewPercent, count }).replace(': · ', ': '))}</div>`;
+}
+
 function tile(r) {
   const entry = r.entryId ? store.get(r.entryId) : null;
   const covers = entry ? coverUrls(entry) : coverUrls({ steamAppId: r.appId, steam: { cover: r.cover, header: r.header } });
-  const itad = r.itadSlug ? safeUrl(`https://isthereanydeal.com/game/${encodeURIComponent(r.itadSlug)}/history/`) : '';
+  const itad = safeUrl(`https://isthereanydeal.com/search/?q=${encodeURIComponent(r.title)}`);
   return `<div class="tile deal${r.record ? ' rec-' + r.record : ''}">
     <a class="deal-link" href="${esc(safeUrl(steamStoreUrl(r.appId)))}" target="_blank" rel="noopener noreferrer" title="${esc(t('deals.openSteam'))}">
       <div class="cover">${coverImg(covers, r.title)}
         <span class="cut">−${r.pct}%</span>
+        ${r.reviewPercent ? `<span class="review rv-${reviewTone(r.reviewPercent)}">${r.reviewPercent}%</span>` : ''}
         ${r.record ? `<span class="badges"><span class="badge rec-badge">${esc(t('deals.recordShort.' + r.record))}</span></span>` : ''}
       </div>
       <span class="tile-name"><span>${esc(r.title)}</span></span>
     </a>
     <div class="deal-price"><b>${esc(uah(r.final))}</b> <s class="muted">${esc(uah(r.original))}</s></div>
+    ${reviewLine(r)}
     ${r.ends ? `<div class="small muted">${esc(t('deals.ends', { date: date(r.ends) }))}</div>` : ''}
     ${r.rec && r.because?.length ? `<div class="small muted">${esc(t('recs.because', { games: r.because.join(', ') }))}</div>` : ''}
     ${r.lowsKnown ? `<ul class="recs small">${recordLines(r)}</ul>` : ''}
@@ -72,6 +83,7 @@ function status(all) {
   if (dealsState.lows) parts.push(t('deals.lowsProgress', { done: dealsState.lows.done, total: dealsState.lows.total }));
   if (dealsState.itad === 'no_key') parts.push(t('deals.noItad'));
   else if (dealsState.itad === 'bad_key') parts.push(t('deals.badItad'));
+  else if (dealsState.itad === 'rate') parts.push(t('deals.itadRate'));
   else if (dealsState.itad === 'error') parts.push(t('deals.itadDown'));
   if (!store.settings.steamId) parts.push(t('deals.noWishlist'));
   else if (!store.dealsCache().wishlist?.games?.length && !dealsState.busy) parts.push(t('deals.emptyWishlist'));
@@ -116,6 +128,9 @@ export function renderDeals(root) {
     <label class="field">${icon('filter')}<select id="deal-cut" aria-label="${esc(t('deals.cutLabel'))}">
       ${DEAL_CUTS.map(c => `<option value="${c}"${c === ui.minCut ? ' selected' : ''}>${esc(c ? t('deals.cutFrom', { n: c }) : t('deals.cutAny'))}</option>`).join('')}
     </select></label>
+    <label class="field"><select id="deal-review" aria-label="${esc(t('deals.reviewLabel'))}">
+      ${DEAL_REVIEWS.map(v => `<option value="${v}"${v === ui.minReview ? ' selected' : ''}>${esc(v ? t('deals.reviewFrom', { n: v }) : t('deals.reviewAny'))}</option>`).join('')}
+    </select></label>
     <label class="field"><select id="deal-genre" aria-label="${esc(t('deals.genreLabel'))}">
       <option value="">${esc(t('deals.genreAny'))}</option>
       ${genres.map(g => `<option value="${esc(g.genre)}"${g.genre === ui.genre ? ' selected' : ''}>${esc(genreName(g.genre))} (${g.count})</option>`).join('')}
@@ -131,6 +146,7 @@ export function renderDeals(root) {
   root.querySelectorAll('[data-from]').forEach(b => { b.onclick = () => { ui.from = b.dataset.from; renderDeals(root); }; });
   root.querySelector('#deal-sort').onchange = e => { ui.sort = e.target.value; renderDeals(root); };
   root.querySelector('#deal-cut').onchange = e => { ui.minCut = Number(e.target.value) || 0; renderDeals(root); };
+  root.querySelector('#deal-review').onchange = e => { ui.minReview = Number(e.target.value) || 0; renderDeals(root); };
   root.querySelector('#deal-genre').onchange = e => { ui.genre = e.target.value; renderDeals(root); };
   const more = root.querySelector('#deal-more');
   if (more) more.onclick = () => moreDeals().then(n => { if (n === 0) toast(t('deals.noMore')); });
