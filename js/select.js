@@ -67,7 +67,9 @@ function openList(select, button) {
     const b = e.target.closest('[data-i]');
     if (!b) return;
     close(true);
-    choose(select, Number(b.dataset.i));
+    const i = Number(b.dataset.i);
+    // A filter (data-clear): picking the chosen option again turns it off.
+    choose(select, 'clear' in select.dataset && i === select.selectedIndex ? 0 : i);
   });
   pop.addEventListener('keydown', e => {
     const items = [...pop.querySelectorAll('[data-i]:not([disabled])')];
@@ -94,8 +96,12 @@ function enhance(select) {
   button.setAttribute('aria-expanded', 'false');
   const name = select.getAttribute('aria-label');
   if (name) button.setAttribute('aria-label', name);
+  // A filter (data-clear) that is on shows a cross that turns it off.
   const sync = () => {
-    button.innerHTML = `<span class="csel-val">${esc(label(select))}</span>${CHEVRON}`;
+    const clear = 'clear' in select.dataset && select.selectedIndex > 0;
+    button.classList.toggle('on', clear);
+    button.innerHTML = `<span class="csel-val">${esc(label(select))}</span>`
+      + (clear ? `<span class="csel-x" data-clear role="button" aria-label="${esc(select.dataset.clear)}" title="${esc(select.dataset.clear)}">×</span>` : CHEVRON);
     button.disabled = select.disabled;
   };
   sync();
@@ -106,6 +112,7 @@ function enhance(select) {
   select.addEventListener('change', sync);
   button.addEventListener('click', e => {
     e.preventDefault(); // inside a <label>: do not pass the click on to the hidden select
+    if (e.target.closest('[data-clear]')) { close(); choose(select, 0); return; }
     if (open?.button === button) close(); else openList(select, button);
   });
   button.addEventListener('keydown', e => {

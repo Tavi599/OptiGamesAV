@@ -113,15 +113,15 @@ export function renderLibrary(root) {
     <div class="chips" role="group" aria-label="${esc(t('filter.marks'))}">
       ${MARKS.filter(m => !UA_MARKS.includes(m) || view.marks.includes(m)).map(m => chip(view.marks.includes(m), `data-mark="${m}"`, t('mark.' + m))).join('')}
     </div>
-    <label class="field"><span class="ua-flag" aria-hidden="true">UA</span><select id="ua" aria-label="${esc(t('filter.ua'))}">
+    <label class="field"><span class="ua-flag" aria-hidden="true">UA</span><select id="ua" data-clear="${esc(t('filter.clear'))}" aria-label="${esc(t('filter.ua'))}">
       <option value="all">${esc(t('filter.ua.all'))}</option>
       ${UA_KEYS.map(k => `<option value="${k}"${view.ua === k ? ' selected' : ''}>${esc(t('ua.' + k))}</option>`).join('')}
     </select></label>
-    <label class="field">${icon('game')}<select id="source" aria-label="${esc(t('filter.source'))}">
+    <label class="field">${icon('game')}<select id="source" data-clear="${esc(t('filter.clear'))}" aria-label="${esc(t('filter.source'))}">
       <option value="all">${esc(t('filter.source.any'))}</option>
       ${SOURCES.map(s => `<option value="${s}"${view.source === s ? ' selected' : ''}>${esc(t('source.' + s))}</option>`).join('')}
     </select></label>
-    <label class="field">${icon('deck')}<select id="deck" aria-label="${esc(t('filter.deck'))}">
+    <label class="field">${icon('deck')}<select id="deck" data-clear="${esc(t('filter.clear'))}" aria-label="${esc(t('filter.deck'))}">
       <option value="all">${esc(t('filter.deck.any'))}</option>
       ${[...DECK_KEYS].reverse().map(k => `<option value="${k}"${view.deck === k ? ' selected' : ''}>${esc(t('deck.cat.' + k))}</option>`).join('')}
     </select></label>
