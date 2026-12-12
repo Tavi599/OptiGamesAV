@@ -52,9 +52,10 @@ function tile(r) {
     </a>
     <div class="deal-price"><b>${esc(uah(r.final))}</b> <s class="muted">${esc(uah(r.original))}</s></div>
     ${r.ends ? `<div class="small muted">${esc(t('deals.ends', { date: date(r.ends) }))}</div>` : ''}
+    ${r.rec && r.because?.length ? `<div class="small muted">${esc(t('recs.because', { games: r.because.join(', ') }))}</div>` : ''}
     ${r.lowsKnown ? `<ul class="recs small">${recordLines(r)}</ul>` : ''}
     <div class="deal-acts small">
-      ${r.wishlist ? `<span class="muted">${esc(t('deals.from.wishlist'))}</span>` : ''}
+      ${r.wishlist ? `<span class="muted">${esc(t('deals.from.wishlist'))}</span>` : r.rec ? `<span class="muted">${esc(t('deals.recommended'))}</span>` : ''}
       ${entry ? `<button type="button" class="linkbtn" data-open="${esc(entry.id)}">${esc(t('deals.card'))}</button>` : ''}
       ${itad ? `<a href="${esc(itad)}" target="_blank" rel="noopener noreferrer">${esc(t('deals.history'))}</a>` : ''}
       <button type="button" class="linkbtn" data-ignore="${r.appId}" data-title="${esc(r.title)}">${esc(t('deals.ignore'))}</button>

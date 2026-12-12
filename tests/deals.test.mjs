@@ -1,35 +1,45 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { wantsToBuy, dealCandidates, dealRow, sortDeals, filterDeals, fmtUah, priceAtCut, needPrices, needLows, sanitizeDealsCache, HOUR } from '../js/deals.js';
+import { relevance, recCandidates, dealCandidates, dealRow, sortDeals, filterDeals, fmtUah, priceAtCut, needPrices, needLows, sanitizeDealsCache, HOUR } from '../js/deals.js';
 
 const e = (appId, extra = {}) => ({ id: `steam:${appId}`, title: `Game ${appId}`, steamAppId: appId, status: 'planned', family: false, ...extra });
 const DAY = 24 * HOUR;
 
-test('wantsToBuy: not owned and not dropped; without a profile planned/considering/family', () => {
-  const owned = new Set([1]);
-  assert.equal(wantsToBuy(e(1), owned), false);
-  assert.equal(wantsToBuy(e(2), owned), true);
-  assert.equal(wantsToBuy(e(2, { status: 'dropped' }), owned), false);
-  assert.equal(wantsToBuy(e(3, { status: 'playing' }), null), false);
-  assert.equal(wantsToBuy(e(3, { status: 'considering' }), null), true);
-  assert.equal(wantsToBuy(e(3, { status: 'playing', family: true }), null), true);
-  assert.equal(wantsToBuy({ id: 'custom:abcd', title: 'x', steamAppId: null }, null), false);
+test('relevance: new games count fully, old ones less, popular old ones a bit more', () => {
+  const now = Date.UTC(2026, 11, 12);
+  const yearsAgo = y => now - y * 365.25 * DAY;
+  assert.equal(relevance(yearsAgo(1), 10, now), 1);
+  assert.ok(relevance(yearsAgo(8), 10, now) < relevance(yearsAgo(4), 10, now));
+  assert.ok(relevance(yearsAgo(8), 100000, now) > relevance(yearsAgo(8), 10, now));
+  assert.equal(relevance(yearsAgo(30), 0, now), 0.35);
+  assert.equal(relevance(0, 0, now), 0.6);
 });
 
-test('dealCandidates: wishlist + unowned library, one per app, owned and excluded skipped', () => {
-  const entries = [e(1), e(2, { family: true }), e(3), { id: 'steam:9', deleted: true }];
+test('recCandidates: taste match weighted by how current the game is', () => {
+  const now = Date.UTC(2026, 11, 12);
+  const loved = { id: 'steam:1', title: 'Loved', steamAppId: 1, score: 10, favorite: true, steam: { tagIds: [1742, 122] } };
+  const item = (appId, released) => ({ appId, name: `G${appId}`, tagIds: [1742, 122], reviewPercent: 90, reviewCount: 5000, released });
+  const items = { 2: item(2, now - 10 * 365 * DAY), 3: item(3, now - 100 * DAY), 4: item(4, now - DAY) };
+  const r = recCandidates(items, [loved], { now, hidden: id => id === 4 });
+  assert.deepEqual(r.map(x => x.appId), [3, 2]);
+  assert.deepEqual(r[0].because, ['Loved']);
+  assert.ok(r[0].fit > r[1].fit);
+});
+
+test('dealCandidates: wishlist + recommendations, one per app, owned and excluded skipped', () => {
+  const entries = [e(2, { family: true })];
   const c = dealCandidates({
-    entries, ownedIds: new Set([1, 5]),
+    entries, ownedIds: new Set([5]),
     wishlist: [{ appId: 2 }, { appId: 4 }, { appId: 5 }, { appId: 4 }, { appId: 7 }],
+    recs: [{ appId: 4, title: 'Four', fit: 0.5, because: ['X'] }, { appId: 8, title: 'Eight', fit: 0.3, because: [] }, { appId: 5, fit: 1 }],
     exclude: id => id === 7,
   });
-  assert.deepEqual(c.map(x => x.appId).sort(), [2, 3, 4]);
-  const two = c.find(x => x.appId === 2);
-  assert.equal(two.wishlist && two.library, true);
-  assert.equal(two.entryId, 'steam:2');
+  assert.deepEqual(c.map(x => x.appId).sort(), [2, 4, 8]);
+  assert.equal(c.find(x => x.appId === 2).entryId, 'steam:2');
   const four = c.find(x => x.appId === 4);
-  assert.equal(four.library, false);
-  assert.equal(four.entryId, null);
+  assert.equal(four.wishlist && four.rec, true);
+  assert.equal(four.fit, 0.5);
+  assert.equal(c.find(x => x.appId === 8).wishlist, false);
 });
 
 test('dealRow: records against 6 months / 2 years, price at past cut', () => {
@@ -52,9 +62,9 @@ test('dealRow: records against 6 months / 2 years, price at past cut', () => {
 
 test('sort and filter', () => {
   const rows = [
-    { title: 'A', pct: 50, final: 100, ends: 0, record: '', wishlist: true, library: false },
-    { title: 'B', pct: 30, final: 50, ends: 20, record: 'y2', wishlist: false, library: true },
-    { title: 'C', pct: 70, final: 300, ends: 10, record: 'm6', wishlist: true, library: true },
+    { title: 'A', pct: 50, final: 100, ends: 0, record: '', wishlist: true, rec: false, fit: 0 },
+    { title: 'B', pct: 30, final: 50, ends: 20, record: 'y2', wishlist: false, rec: true, fit: 0.2 },
+    { title: 'C', pct: 70, final: 300, ends: 10, record: 'm6', wishlist: true, rec: true, fit: 0.4 },
   ];
   assert.deepEqual(sortDeals(rows, 'record').map(r => r.title), ['B', 'C', 'A']);
   assert.deepEqual(sortDeals(rows, 'cut').map(r => r.title), ['C', 'A', 'B']);
@@ -62,7 +72,8 @@ test('sort and filter', () => {
   assert.deepEqual(sortDeals(rows, 'ends').map(r => r.title), ['C', 'B', 'A']);
   assert.deepEqual(filterDeals(rows, { show: 'records' }).map(r => r.title), ['B', 'C']);
   assert.deepEqual(filterDeals(rows, { from: 'wishlist' }).map(r => r.title), ['A', 'C']);
-  assert.deepEqual(filterDeals(rows, { from: 'library' }).map(r => r.title), ['B', 'C']);
+  assert.deepEqual(filterDeals(rows, { from: 'recs' }).map(r => r.title), ['B', 'C']);
+  assert.deepEqual(sortDeals(rows, 'fit').map(r => r.title), ['C', 'B', 'A']);
 });
 
 test('money and cache helpers', () => {

@@ -1,9 +1,14 @@
 // Deals runner: asks the proxy for the Steam wishlist, Ukrainian store prices
 // and discount history, keeps them in the device cache (store.dealsCache) and
 // tells the Deals page when something arrives. Pure rules are in deals.js.
-import { getJson, proxyReady } from './steam.js';
+import { getJson, proxyReady, discover } from './steam.js';
 import { store } from './store.js';
-import { dealCandidates, needPrices, needLows, fresh, WISHLIST_TTL } from './deals.js';
+import { dealCandidates, recCandidates, needPrices, needLows, fresh, WISHLIST_TTL } from './deals.js';
+import { tasteWeights, seedSets, setsParam } from './recs.js';
+
+// Same cache and lifetime as the Recommendations page (pages.js).
+const RECS_TTL = 12 * 3600 * 1000;
+const recsParam = () => setsParam(seedSets(tasteWeights(store.list())));
 
 const PRICE_BATCH = 100;
 const LOWS_PARALLEL = 4;
@@ -27,6 +32,7 @@ export function candidates() {
     entries: store.list(),
     ownedIds: ownedIds(),
     wishlist: w && w.steamId === steamId ? w.games : [],
+    recs: recCandidates(store.recsCache()?.items || {}, store.all(), { hidden: exclude }),
     exclude,
   });
 }
@@ -49,7 +55,15 @@ export function refreshDeals({ force = false } = {}) {
           store.setDealsCache(cache);
         } catch { /* keep the old wishlist; library games still work */ }
       }
-      // 2. Today's prices.
+      // 2. Recommendation candidates (shared with the Recommendations page).
+      const param = recsParam();
+      const rc = store.recsCache();
+      if (param && (force || !rc || rc.sets !== param || !fresh(rc.at, RECS_TTL, now))) {
+        try {
+          store.setRecsCache({ at: now, sets: param, items: await discover(param) });
+        } catch { /* keep the old candidates; the wishlist still works */ }
+      }
+      // 3. Today's prices.
       const cands = candidates();
       const ids = force ? cands.map(c => c.appId) : needPrices(cands, cache.prices, now);
       for (let i = 0; i < ids.length; i += PRICE_BATCH) {
@@ -60,7 +74,7 @@ export function refreshDeals({ force = false } = {}) {
         store.setDealsCache(cache);
         notify();
       }
-      // 3. Discount history for games on sale.
+      // 4. Discount history for games on sale.
       const onSale = cands.map(c => c.appId).filter(id => cache.prices[id]?.p?.pct > 0);
       const queue = needLows(onSale, cache.lows, now).slice(0, LOWS_PER_RUN);
       dealsState.itad = '';

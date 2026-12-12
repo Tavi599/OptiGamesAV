@@ -1,35 +1,48 @@
 // Deals: which games to watch and how good today's discount is. Pure: no DOM,
 // no network, no storage. Covered by tests/deals.test.mjs.
 //
-// Watched games = the Steam wishlist + library games the person does not own
-// yet (family library, games added by hand to plan or consider). Prices come
+// Watched games = the Steam wishlist + recommended games (recs.js taste match,
+// weighted by how current the game is). Prices come
 // from the Steam store in the Ukrainian region (hryvnias, in kopecks). Record
 // lows are the biggest discount (%) over 6 months and 2 years from
 // IsThereAnyDeal; the price at that discount is today's regular price × cut.
+import { rankRecs } from './recs.js';
 
 export const HOUR = 3600 * 1000;
 export const PRICE_TTL = HOUR;
 export const LOWS_TTL = 12 * HOUR;
 export const WISHLIST_TTL = HOUR;
-export const DEAL_SORTS = ['record', 'cut', 'price', 'ends'];
+
+export const DEAL_SORTS = ['record', 'fit', 'cut', 'price', 'ends'];
 export const DEAL_SHOW = ['all', 'records'];
-export const DEAL_FROM = ['all', 'wishlist', 'library'];
+export const DEAL_FROM = ['all', 'wishlist', 'recs'];
+export const RECS_IN_DEALS = 60;
 
-const WANT_STATUSES = ['planned', 'considering'];
-
-// Does the person want to buy this library game? Steam games only.
-// ownedIds: Set of appIds from the last Steam sync, or null when unknown.
-export function wantsToBuy(entry, ownedIds) {
-  if (!entry || entry.deleted || !entry.steamAppId) return false;
-  if (ownedIds) return !ownedIds.has(entry.steamAppId) && entry.status !== 'dropped';
-  // No Steam profile yet: nothing is known to be owned, so planned and
-  // considered games are the wish list.
-  return entry.family || WANT_STATUSES.includes(entry.status);
+// How current a game is (0.35..1): released in the last 3 years = 1, then less
+// each year; a game many people still review keeps more of it.
+export function relevance(released, reviewCount = 0, now = Date.now()) {
+  if (!(released > 0)) return 0.6;
+  const years = Math.max(0, (now - released) / (365.25 * 24 * HOUR));
+  const base = years <= 3 ? 1 : Math.max(0.35, 1 - (years - 3) * 0.07);
+  const alive = Math.min(0.15, Math.log10((reviewCount || 0) + 1) / 40);   // 100 000 reviews → +0.125
+  return Math.min(1, base + (years > 3 ? alive : 0));
 }
 
-// → [{ appId, entryId, title, wishlist, library }], one per Steam app.
-// exclude(appId, entry|null) → true hides the game (ignore list, RU developers).
-export function dealCandidates({ entries = [], ownedIds = null, wishlist = [], exclude = () => false }) {
+// Recommended games (recs.js taste match × Steam reviews) weighted by how
+// current they are → [{ appId, title, fit, because: [titles] }], best first.
+export function recCandidates(items, entries, { hidden = () => false, now = Date.now(), limit = RECS_IN_DEALS } = {}) {
+  const ranked = rankRecs(items, entries, { minReview: 70, sort: 'match' }, { hidden, limit: limit * 3 });
+  return ranked
+    .map(r => ({ appId: r.item.appId, title: r.item.name, fit: r.score * relevance(r.item.released, r.item.reviewCount, now),
+      because: r.because.map(e => e.title) }))
+    .sort((a, b) => b.fit - a.fit || a.appId - b.appId)
+    .slice(0, limit);
+}
+
+// → [{ appId, entryId, title, wishlist, rec, fit, because }], one per Steam app.
+// recs: from recCandidates(). exclude(appId, entry|null) → true hides the game
+// (ignore list, RU developers).
+export function dealCandidates({ entries = [], ownedIds = null, wishlist = [], recs = [], exclude = () => false }) {
   const byApp = new Map();
   for (const e of entries) {
     if (!e || e.deleted || !e.steamAppId) continue;
@@ -41,13 +54,14 @@ export function dealCandidates({ entries = [], ownedIds = null, wishlist = [], e
     const e = byApp.get(w.appId) || null;
     // A wishlisted game that is already owned (bought, wishlist not cleaned).
     if (ownedIds?.has(w.appId)) continue;
-    out.set(w.appId, { appId: w.appId, entryId: e?.id || null, title: e?.title || '', wishlist: true, library: Boolean(e) });
+    out.set(w.appId, { appId: w.appId, entryId: e?.id || null, title: e?.title || '', wishlist: true, rec: false, fit: 0, because: [] });
   }
-  for (const e of byApp.values()) {
-    if (!wantsToBuy(e, ownedIds)) continue;
-    const have = out.get(e.steamAppId);
-    if (have) have.library = true;
-    else out.set(e.steamAppId, { appId: e.steamAppId, entryId: e.id, title: e.title, wishlist: false, library: true });
+  for (const r of recs) {
+    // Recommendations never include games in the list (recs.js); owned ones are skipped too.
+    if (!Number.isInteger(r?.appId) || ownedIds?.has(r.appId)) continue;
+    const have = out.get(r.appId);
+    if (have) Object.assign(have, { rec: true, fit: r.fit, because: r.because || [] });
+    else out.set(r.appId, { appId: r.appId, entryId: null, title: r.title || '', wishlist: false, rec: true, fit: r.fit || 0, because: r.because || [] });
   }
   return [...out.values()].filter(c => !exclude(c.appId, c.entryId ? byApp.get(c.appId) : null));
 }
@@ -80,6 +94,8 @@ const RECORD_RANK = { y2: 2, m6: 1, '': 0 };
 export function sortDeals(rows, by = 'record') {
   const cmp = {
     record: (a, b) => RECORD_RANK[b.record] - RECORD_RANK[a.record] || b.pct - a.pct || a.final - b.final,
+    // Recommended games by how well they fit and how current they are; the rest after, records first.
+    fit: (a, b) => (b.fit || 0) - (a.fit || 0) || RECORD_RANK[b.record] - RECORD_RANK[a.record] || b.pct - a.pct,
     cut: (a, b) => b.pct - a.pct || a.final - b.final,
     price: (a, b) => a.final - b.final || b.pct - a.pct,
     // Sales without a known end go last.
@@ -90,7 +106,7 @@ export function sortDeals(rows, by = 'record') {
 
 export function filterDeals(rows, { show = 'all', from = 'all' } = {}) {
   return rows.filter(r => (show !== 'records' || r.record)
-    && (from === 'all' || (from === 'wishlist' ? r.wishlist : r.library)));
+    && (from === 'all' || Boolean(from === 'wishlist' ? r.wishlist : r.rec)));
 }
 
 // Kopecks → "318 ₴" / "318,50 ₴".
