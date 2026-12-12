@@ -193,6 +193,76 @@ function parseItems(json) {
   return out;
 }
 
+// --- Recommendations ------------------------------------------------------
+// New games come from the Steam store's own search (IStoreQueryService/Query,
+// no key needed): games that carry ALL tags of a set, best sellers first.
+// The app builds the tag sets from the person's library (js/recs.js).
+const DISCOVER_SORT = 12;      // store "top sellers"
+const DISCOVER_COUNT = 50;
+const MAX_SETS = 10;           // 3 subrequests each (cache match, fetch, cache put)
+const MAX_SET_TAGS = 3;
+// Adult-only sexual content, frequent nudity/sexual content.
+const DISCOVER_EXCLUDE_DESCRIPTORS = [3, 4];
+
+// "122.1695,1742" → [[122, 1695], [1742]]: sets separated by commas, tags by dots.
+function parseSets(param) {
+  const seen = new Set();
+  const out = [];
+  for (const part of String(param || '').split(',')) {
+    const tags = [...new Set(part.split('.').map(Number).filter(n => Number.isInteger(n) && n > 0 && n < 1e7))]
+      .sort((a, b) => a - b).slice(0, MAX_SET_TAGS);
+    const key = tags.join('.');
+    if (!tags.length || seen.has(key)) continue;
+    seen.add(key);
+    out.push(tags);
+    if (out.length >= MAX_SETS) break;
+  }
+  return out;
+}
+
+function discoverUrl(tagIds) {
+  const input = {
+    query: {
+      start: 0, count: DISCOVER_COUNT, sort: DISCOVER_SORT,
+      filters: {
+        released_only: true,
+        type_filters: { include_games: true },
+        content_descriptors_excluded: DISCOVER_EXCLUDE_DESCRIPTORS,
+        // Every group must match: the game has all tags of the set.
+        tagids_must_match: tagIds.map(id => ({ tagids: [id] })),
+      },
+    },
+    context: { language: 'english', country_code: 'UA' },
+    data_request: { include_reviews: true, include_platforms: true, include_tag_count: 20,
+      include_basic_info: true, include_supported_languages: true, include_assets: true, include_release: true },
+  };
+  return `${API}/IStoreQueryService/Query/v1/?input_json=${encodeURIComponent(JSON.stringify(input))}`;
+}
+
+// One recommended game: the library's item shape plus release date and price.
+function parseRec(item) {
+  const base = parseItem(item);
+  if (!base) return null;
+  const { developers, ...rest } = base;
+  const buy = item.best_purchase_option;
+  const released = Number(item.release?.steam_release_date || item.release?.original_release_date) || 0;
+  return {
+    ...rest,
+    developers: developers.slice(0, 3),
+    released: released > 0 ? released * 1000 : 0,
+    free: item.is_free === true,
+    price: typeof buy?.formatted_final_price === 'string' ? buy.formatted_final_price.slice(0, 30) : '',
+    discount: Math.max(0, Math.min(100, buy?.discount_pct | 0)),
+  };
+}
+
+// → [rec, …] in the store's order, or null when the answer is not a search result.
+function parseDiscover(json) {
+  const list = json?.response?.store_items;
+  if (!Array.isArray(list)) return Array.isArray(json?.response?.ids) || json?.response?.metadata ? [] : null;
+  return list.map(parseRec).filter(Boolean);
+}
+
 function parseIds(param) {
   const ids = [...new Set(String(param || '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0))];
   return ids.slice(0, MAX_IDS);
@@ -445,6 +515,9 @@ function lowsFromHistory(history, now) {
 //   GET /ru?curator=43029389   (one of RU_CURATORS)
 //       → { apps: { [appId]: text } }
 //       Games the curator does not recommend: it warns about Russian developers.
+//   GET /discover?sets=122.1695,1742   (up to 10 sets of up to 3 Steam tag ids)
+//       → { items: { [appId]: { name, genres, tagIds, deck, reviewPercent, released, price, … } } }
+//       Best-selling released games that carry all tags of a set (for recommendations).
 //   GET /prices?ids=620,1145360,…   (up to 100)
 //       → { prices: { [appId]: { name, final, original, pct, ends, cover, header } | null } }
 //       Steam store prices in the Ukrainian region, in kopecks.
@@ -508,6 +581,26 @@ async function uaFiles(env, appId) {
   const files = parseUaFiles(answers, appId);
   await cache.put(uaKey(appId), new Response(JSON.stringify(files), { headers: { 'cache-control': `max-age=${ITEM_TTL}` } })).catch(() => {});
   return files;
+}
+
+// One cache entry per tag set, so a library that shifts one tag reuses the rest.
+const discoverKey = tags => new Request(`https://optigames-cache/discover/v1/${tags.join('.')}`);
+async function discoverSet(tags) {
+  const cache = caches.default;
+  const hit = await cache.match(discoverKey(tags)).catch(() => null);
+  if (hit) return hit.json();
+  const list = parseDiscover(await steamJson(discoverUrl(tags)));
+  if (!list) throw Object.assign(new Error('steam'), { status: 502 });
+  await cache.put(discoverKey(tags), new Response(JSON.stringify(list), { headers: { 'cache-control': `max-age=${ITEM_TTL}` } })).catch(() => {});
+  return list;
+}
+
+async function discover(sets) {
+  const answers = await Promise.all(sets.map(tags => discoverSet(tags).catch(() => null)));
+  if (answers.every(a => !a)) throw Object.assign(new Error('steam'), { status: 502 });
+  const out = {};
+  for (const list of answers) for (const it of list || []) out[it.appId] = it;
+  return out;
 }
 
 // Every review of a Steam curator, page by page, cached under `key`;
@@ -640,6 +733,11 @@ export default {
         const ids = parseIds(url.searchParams.get('ids'));
         if (!ids.length) return reply({ error: 'no_ids' }, 400, origin);
         return reply({ items: await items(ids) }, 200, origin, 3600);
+      }
+      if (url.pathname === '/discover') {
+        const sets = parseSets(url.searchParams.get('sets'));
+        if (!sets.length) return reply({ error: 'no_ids' }, 400, origin);
+        return reply({ items: await discover(sets) }, 200, origin, 3600);
       }
       if (url.pathname === '/prices') {
         const ids = parseIds(url.searchParams.get('ids'));

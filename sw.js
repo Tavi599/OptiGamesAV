@@ -1,11 +1,11 @@
 // App shell for offline use. Network first (updates arrive at once), the
 // cached copy when offline. Other origins (Steam covers, fonts) are untouched.
 // Bump CACHE after changing any file of the site.
-const CACHE = 'ogav-shell-v30';
+const CACHE = 'ogav-shell-v31';
 const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icon.svg',
   'js/app.js', 'js/i18n.js', 'js/schema.js', 'js/logic.js', 'js/filters.js', 'js/store.js', 'js/ui.js', 'js/views.js', 'js/panel.js',
   'js/config.js', 'js/steam.js', 'js/steamsync.js', 'js/lists.js', 'js/pages.js', 'js/profiles.js', 'js/cloud.js', 'js/gdrive.js', 'js/stats.js', 'js/playlog.js', 'js/select.js', 'js/ru.js',
-  'js/deals.js', 'js/dealsync.js', 'js/dealsview.js'];
+  'js/recs.js', 'js/deals.js', 'js/dealsync.js', 'js/dealsview.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

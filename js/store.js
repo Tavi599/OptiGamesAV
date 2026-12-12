@@ -51,6 +51,10 @@ const RU_KEY = 'ogav.ru.v1';
 let ruIndex = sanitizeRuIndex(load(RU_KEY, null));
 const entryOf = appId => (appId ? entries[`steam:${appId}`] : null) || null;
 const live = e => (e && !e.deleted ? e : null);
+// Recommendation candidates from the Steam store (proxy /discover): a cache of
+// this device, shared by its lists; never synced or backed up.
+const RECS_KEY = 'ogav.recs.v1';
+let recsCache = load(RECS_KEY, null);
 // Deals (prices, discount history, Steam wishlist): a cache of what the proxy
 // said, shared by all lists on this device. Never synced, never in backups.
 const DEALS_KEY = 'ogav.deals.v1';
@@ -100,6 +104,8 @@ export const store = {
     persist(PROFILES_KEY, profiles);
   },
 
+  recsCache: () => (recsCache && typeof recsCache === 'object' && recsCache.items ? recsCache : null),
+  setRecsCache(value) { recsCache = value; persist(RECS_KEY, value); },
   dealsCache: () => deals,
   setDealsCache(next) { deals = sanitizeDealsCache(next); persist(DEALS_KEY, deals); },
 

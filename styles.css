@@ -387,6 +387,12 @@ label.check{display:flex; align-items:center; gap:8px; font-size:14px; cursor:po
 .ign-list{list-style:none; margin:6px 0 0; padding:0; display:grid; gap:6px; max-height:220px; overflow:auto; font-size:13px}
 .ign-list li{display:flex; justify-content:space-between; gap:8px}
 
+/* recommendations */
+.rec .cover{display:block; color:inherit; text-decoration:none}
+.rec .price b{color:var(--accent)}
+.rec-why{margin-top:-6px; line-height:1.35}
+.rec-btns{display:flex; flex-wrap:wrap; gap:6px}
+.rec-btns .btn .ic{width:14px; height:14px}
 /* Deals page */
 .deal-bar{display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:8px}
 .deal-status{margin:0 0 18px}

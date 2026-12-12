@@ -5,11 +5,11 @@ import { icon, toast } from './ui.js';
 import { store } from './store.js';
 import { startSelects } from './select.js';
 import { renderLibrary } from './views.js';
-import { renderPriority, renderCollections, renderStats } from './pages.js';
+import { renderPriority, renderCollections, renderStats, renderRecs } from './pages.js';
 import { renderDeals } from './dealsview.js';
 
-// Screens by address: #priority, #collections, #stats, #deals, anything else = library.
-const ROUTES = { priority: renderPriority, collections: renderCollections, stats: renderStats, deals: renderDeals };
+// Screens by address: #priority, #collections, #stats, #recs, #deals, anything else = library.
+const ROUTES = { priority: renderPriority, collections: renderCollections, stats: renderStats, recs: renderRecs, deals: renderDeals };
 const route = () => (location.hash.replace(/^#\/?/, '') in ROUTES ? location.hash.replace(/^#\/?/, '') : 'library');
 const renderPage = () => (ROUTES[route()] || renderLibrary)(app);
 import { syncNow, startAutoSync, onSyncState, syncState, proxyReady, familyState, familyToken } from './steam.js';
@@ -25,7 +25,7 @@ const top = document.getElementById('top');
 const tabs = document.createElement('nav');
 tabs.className = 'tabs';
 document.body.append(tabs);
-const SECTIONS = [['library', '#', 'nav.library', 'grid'], ['priority', '#priority', 'nav.priority', 'queue'], ['collections', '#collections', 'nav.collections', 'bookmark'], ['stats', '#stats', 'nav.stats', 'chart'], ['deals', '#deals', 'nav.deals', 'tag']];
+const SECTIONS = [['library', '#', 'nav.library', 'grid'], ['priority', '#priority', 'nav.priority', 'queue'], ['collections', '#collections', 'nav.collections', 'bookmark'], ['stats', '#stats', 'nav.stats', 'chart'], ['recs', '#recs', 'nav.recommendations', 'spark'], ['deals', '#deals', 'nav.deals', 'tag']];
 function renderTabs() {
   tabs.setAttribute('aria-label', t('nav.tabs'));
   tabs.innerHTML = SECTIONS.map(([r, href, key, ic]) =>
@@ -46,7 +46,6 @@ function renderTop() {
     <nav class="nav" aria-label="${esc(t('nav.library'))}">
       ${SECTIONS.map(([r, href, key, ic]) =>
         `<a href="${href}" title="${esc(t(key))}"${route() === r ? ' class="on" aria-current="page"' : ''}>${icon(ic)}<span>${esc(t(key))}</span></a>`).join('')}
-      <span class="soon" title="${esc(t('nav.soon'))}">${esc(t('nav.recommendations'))}</span>
     </nav>
     <span class="grow"></span>
     <label class="field lang lang-d">${icon('globe')}<select id="lang" aria-label="${esc(t('language'))}">
