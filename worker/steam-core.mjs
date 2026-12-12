@@ -197,6 +197,51 @@ export function parseIds(param) {
   return ids.slice(0, MAX_IDS);
 }
 
+// Ukrainian fan translations among Steam guides and Workshop items
+// (IPublishedFileService/QueryFiles, ranked by text search). A few searches
+// per game, a constant number per request (free plan: 50 subrequests).
+export const UA_SEARCHES = [
+  { text: 'українізатор', language: LANG_UKRAINIAN },
+  { text: 'українська', language: LANG_UKRAINIAN },
+  { text: 'ukrainian', language: 0 },
+];
+export const UA_FILETYPES = [0, 10];   // Workshop items, all guides
+export const UA_MAX = 10;
+
+export const uaSearchUrls = (key, appId) => UA_SEARCHES.flatMap(({ text, language }) => UA_FILETYPES.map(filetype =>
+  `${API}/IPublishedFileService/QueryFiles/v1/?key=${encodeURIComponent(key)}&query_type=12&cursor=*&numperpage=20` +
+  `&appid=${appId}&filetype=${filetype}&language=${language}&search_text=${encodeURIComponent(text)}` +
+  '&return_short_description=true&return_vote_data=true'));
+
+// Text search also matches unrelated files, so keep only those that say
+// "Ukrainian" in the title, or "українізатор" in the description.
+const UA_TITLE_RE = /укр|ukrain|(?:^|[^a-z])ua(?:[^a-z]|$)/i;
+const UA_DESC_RE = /українізатор|ukrainian (?:translation|localization|localisation)/i;
+const GUIDE_TYPES = [9, 10];   // EWorkshopFileType WebGuide, IntegratedGuide
+
+export function parseUaFiles(answers, appId) {
+  const seen = new Map();
+  for (const json of answers) {
+    for (const f of json?.response?.publishedfiledetails || []) {
+      const id = String(f?.publishedfileid || '');
+      if (!/^\d{1,20}$/.test(id) || seen.has(id)) continue;
+      if (f.result !== undefined && f.result !== 1) continue;
+      if (f.consumer_appid && f.consumer_appid !== appId) continue;
+      const title = String(f.title || '').trim();
+      if (!title || !(UA_TITLE_RE.test(title) || UA_DESC_RE.test(String(f.short_description || '')))) continue;
+      seen.set(id, {
+        id,
+        title: title.slice(0, 200),
+        kind: GUIDE_TYPES.includes(f.file_type) ? 'guide' : 'workshop',
+        url: `https://steamcommunity.com/sharedfiles/filedetails/?id=${id}`,
+        rank: (f.lifetime_subscriptions | 0) + (f.subscriptions | 0) + (f.favorited | 0) + (f.vote_data?.votes_up | 0),
+        updated: (f.time_updated | 0) * 1000,
+      });
+    }
+  }
+  return [...seen.values()].sort((a, b) => b.rank - a.rank).slice(0, UA_MAX).map(({ rank, ...rest }) => rest);
+}
+
 // CORS: only the app's own origins may read the answers.
 export function allowedOrigin(origin, list) {
   const allowed = String(list || '').split(',').map(s => s.trim()).filter(Boolean);

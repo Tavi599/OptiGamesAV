@@ -118,3 +118,16 @@ export function startAutoSync() {
     if (document.visibilityState === 'visible' && Date.now() - syncState.lastSync > SYNC_EVERY) syncNow();
   });
 }
+
+// Ukrainian fan translations among the game's Steam guides and Workshop items.
+// Kept for the session so reopening a card does not ask again.
+const uaCache = new Map();
+export function uaFiles(appId) {
+  if (!proxyReady() || !appId) return Promise.resolve(null);
+  if (!uaCache.has(appId)) {
+    const p = getJson(`/uafiles?appid=${appId}`).then(r => (Array.isArray(r.files) ? r.files : []));
+    p.catch(() => uaCache.delete(appId));
+    uaCache.set(appId, p);
+  }
+  return uaCache.get(appId);
+}
