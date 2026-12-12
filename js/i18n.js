@@ -144,6 +144,7 @@ export const DICT = {
   'filter.source': ['Store', 'Магазин'],
   'filter.source.any': ['Any store', 'Будь-який магазин'],
   'filter.deck': ['Steam Deck', 'Steam Deck'],
+  'filter.clear': ['Turn this filter off', 'Вимкнути цей фільтр'],
   'filter.ua': ['Ukrainian', 'Українізація'],
   'filter.ua.all': ['Ukrainian: all games', 'Українізація: усі ігри'],
   'ua.any': ['Has Ukrainian (official or fan)', 'Є українська (будь-яка)'],
