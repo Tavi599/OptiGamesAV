@@ -68,3 +68,12 @@ test('mergeRecent adds played free games that GetOwnedGames left out', () => {
   assert.deepEqual(out[1], { appId: 570, name: 'Dota 2', playtimeMinutes: 50000, lastPlayed: 1234, recent: true });
   assert.equal(mergeRecent(owned, null, 1), owned);
 });
+
+test('assetPath: builds the real picture path, rejects odd ones', async () => {
+  const { assetPath } = await import('../worker/steam-core.mjs');
+  const a = { asset_url_format: 'steam/apps/2988580/${FILENAME}?t=1733', library_capsule: 'f00d/library_600x900.jpg', header: 'header.jpg' };
+  assert.equal(assetPath(a, 'library_capsule'), 'steam/apps/2988580/f00d/library_600x900.jpg?t=1733');
+  assert.equal(assetPath(a, 'header'), 'steam/apps/2988580/header.jpg?t=1733');
+  assert.equal(assetPath(a, 'hero'), '');
+  assert.equal(assetPath({ asset_url_format: 'https://evil/${FILENAME}', header: 'a.jpg' }, 'header'), '');
+});
