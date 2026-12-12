@@ -1,0 +1,113 @@
+// Pure part of the proxy: builds Steam URLs and turns Steam answers into the
+// small shapes the app uses. No network here (fetch comes in as an argument
+// in index.mjs), so tests/worker.test.mjs runs it on recorded answers.
+
+// Steam ELanguage ids (IStoreBrowseService supported_languages[].elanguage).
+export const LANG_UKRAINIAN = 26;
+
+// Steam store tag id → app genre key (js/i18n.js GENRE_NAMES). Only the
+// strongest tags of a game are mapped, so a passing tag does not become a genre.
+export const TAG_GENRES = {
+  19: 'action', 21: 'adventure',
+  122: 'rpg', 4231: 'rpg', 4434: 'rpg', 10695: 'rpg', 4474: 'rpg',
+  9: 'strategy', 1741: 'strategy', 1676: 'strategy', 4364: 'strategy',
+  599: 'simulation', 10235: 'simulation', 87918: 'simulation', 1100687: 'simulation', 16598: 'simulation', 15045: 'simulation',
+  1664: 'puzzle', 1625: 'platformer', 5379: 'platformer', 5395: 'platformer',
+  1774: 'shooter', 1663: 'shooter', 3814: 'shooter', 699: 'racing', 1644: 'racing', 701: 'sports',
+  1743: 'fighting', 4158: 'fighting', 1667: 'horror', 1721: 'horror', 3978: 'horror', 1662: 'survival',
+  1716: 'roguelike', 3959: 'roguelike', 42804: 'roguelike', 1628: 'metroidvania', 1687: 'stealth',
+  3810: 'sandbox', 1695: 'openWorld', 1742: 'story', 3799: 'visualNovel', 1666: 'cardGame', 32322: 'cardGame',
+  4328: 'cityBuilder', 220585: 'cityBuilder', 1708: 'tactics', 14139: 'tactics',
+  1685: 'coop', 3843: 'coop', 3859: 'multiplayer', 597: 'casual', 492: 'indie',
+};
+export const TOP_TAGS = 10;
+export const MAX_IDS = 100;
+
+const API = 'https://api.steampowered.com';
+
+// "76561198…", ".../profiles/76561198…/", ".../id/name/" or "name".
+export function parseProfile(input) {
+  const s = String(input ?? '').trim();
+  let m = s.match(/(?:^|\/profiles\/)(7656119\d{10})(?:\/|$)/);
+  if (m) return { steamId: m[1] };
+  m = s.match(/\/id\/([\w-]{2,64})\/?$/) || s.match(/^([\w-]{2,64})$/);
+  if (m) return { vanity: m[1] };
+  return null;
+}
+
+export const vanityUrl = (key, vanity) =>
+  `${API}/ISteamUser/ResolveVanityURL/v1/?key=${encodeURIComponent(key)}&vanityurl=${encodeURIComponent(vanity)}`;
+
+export const ownedGamesUrl = (key, steamId) =>
+  `${API}/IPlayerService/GetOwnedGames/v1/?key=${encodeURIComponent(key)}&steamid=${steamId}` +
+  '&include_appinfo=1&include_played_free_games=1&skip_unvetted_apps=0';
+
+export function itemsUrl(appIds) {
+  const input = {
+    ids: appIds.map(appid => ({ appid })),
+    context: { language: 'english', country_code: 'UA' },
+    data_request: { include_reviews: true, include_platforms: true, include_tag_count: 20,
+      include_basic_info: true, include_supported_languages: true },
+  };
+  return `${API}/IStoreBrowseService/GetItems/v1/?input_json=${encodeURIComponent(JSON.stringify(input))}`;
+}
+
+export function parseVanity(json) {
+  const r = json?.response;
+  return r && r.success === 1 && /^\d{17}$/.test(r.steamid || '') ? r.steamid : null;
+}
+
+// Owned games → [{ appId, name, playtimeMinutes, lastPlayed (ms) }].
+// An empty answer usually means "game details" are private in Steam.
+export function parseOwned(json) {
+  const games = json?.response?.games;
+  if (!Array.isArray(games)) return null;
+  return games.filter(g => Number.isInteger(g.appid)).map(g => ({
+    appId: g.appid,
+    name: String(g.name || ''),
+    playtimeMinutes: Math.max(0, g.playtime_forever | 0),
+    lastPlayed: g.rtime_last_played > 0 ? g.rtime_last_played * 1000 : 0,
+  }));
+}
+
+// One store item → what the app keeps about it.
+export function parseItem(item) {
+  if (!item || !item.success || !Number.isInteger(item.appid)) return null;
+  const tags = (item.tags || []).slice().sort((a, b) => (b.weight || 0) - (a.weight || 0)).slice(0, TOP_TAGS);
+  const genres = [...new Set(tags.map(t => TAG_GENRES[t.tagid]).filter(Boolean))];
+  const ua = (item.supported_languages || []).find(l => l.elanguage === LANG_UKRAINIAN && l.supported);
+  const review = item.reviews?.summary_filtered;
+  return {
+    appId: item.appid,
+    name: String(item.name || ''),
+    genres,
+    tagIds: tags.map(t => t.tagid),
+    // Steam Deck: 0 unknown, 1 unsupported, 2 playable, 3 verified
+    deck: [0, 1, 2, 3].includes(item.platforms?.steam_deck_compat_category) ? item.platforms.steam_deck_compat_category : 0,
+    uaOfficial: Boolean(ua),
+    uaAudio: Boolean(ua && ua.full_audio),
+    reviewPercent: review ? review.percent_positive | 0 : 0,
+    reviewCount: review ? review.review_count | 0 : 0,
+    reviewScore: review ? review.review_score | 0 : 0,
+    developers: (item.basic_info?.developers || []).map(d => String(d.name || '')).filter(Boolean),
+  };
+}
+
+export function parseItems(json) {
+  const list = json?.response?.store_items;
+  if (!Array.isArray(list)) return null;
+  const out = {};
+  for (const it of list) { const p = parseItem(it); if (p) out[p.appId] = p; }
+  return out;
+}
+
+export function parseIds(param) {
+  const ids = [...new Set(String(param || '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0))];
+  return ids.slice(0, MAX_IDS);
+}
+
+// CORS: only the app's own origins may read the answers.
+export function allowedOrigin(origin, list) {
+  const allowed = String(list || '').split(',').map(s => s.trim()).filter(Boolean);
+  return allowed.includes(origin) ? origin : '';
+}

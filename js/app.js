@@ -4,6 +4,7 @@ import { esc, makeBackup, readBackup } from './logic.js';
 import { icon, toast } from './ui.js';
 import { store } from './store.js';
 import { renderLibrary } from './views.js';
+import { syncNow, startAutoSync, onSyncState, syncState, proxyReady } from './steam.js';
 
 setLang(store.settings.lang);
 
@@ -27,6 +28,8 @@ function renderTop() {
     </select></label>
     <details class="dd menu-dd"><summary class="rb" aria-label="${esc(t('menu'))}">${icon('menu')}</summary>
       <div class="pop menu">
+        <div class="steam-box" id="steam-box"></div>
+        <hr>
         <button type="button" id="export">${icon('download')}${esc(t('menu.export'))}</button>
         <button type="button" id="import">${icon('upload')}${esc(t('menu.import'))}</button>
       </div>
@@ -36,9 +39,57 @@ function renderTop() {
     setLang(e.target.value);
     renderAll();
   };
+  renderSteamBox();
   top.querySelector('#export').onclick = exportBackup;
   top.querySelector('#import').onclick = importBackup;
 }
+
+const fmtTime = ms => new Date(ms).toLocaleString(getLang() === 'uk' ? 'uk-UA' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+// Steam block in the menu: profile link, state, "sync now".
+function renderSteamBox() {
+  const box = top.querySelector('#steam-box');
+  if (!box) return;
+  const profile = store.settings.steamProfile || '';
+  const st = syncState;
+  let status = '';
+  if (!proxyReady()) status = `<p class="small muted">${esc(t('steam.noProxy'))}</p>`;
+  else if (st.busy) status = `<p class="small muted">${esc(t('steam.syncing'))}</p>`;
+  else if (st.error) {
+    const key = 'steam.err.' + st.error;
+    status = `<p class="err">${esc(t(key) === key ? t('steam.err.other') : t(key))}</p>`;
+  }
+  else if (profile && st.lastSync) status = `<p class="small muted">${esc(t('steam.synced', { time: fmtTime(st.lastSync) }))}</p>`;
+  box.innerHTML = `<b>${esc(t('steam.title'))}</b>
+    ${profile
+      ? `<span class="small muted">${esc(profile)}</span>
+         <div class="row"><button type="button" class="btn sm" id="steam-sync" ${st.busy || !proxyReady() ? 'disabled' : ''}>${esc(t('steam.syncNow'))}</button>
+         <button type="button" class="btn sm ghost" id="steam-off">${esc(t('steam.disconnect'))}</button></div>`
+      : `<input class="inp" id="steam-profile" placeholder="${esc(t('steam.profile.ph'))}" aria-label="${esc(t('steam.profile'))}">
+         <div class="row"><button type="button" class="btn sm primary" id="steam-on">${esc(t('steam.connect'))}</button></div>`}
+    ${status}
+    <p class="small muted">${esc(t('steam.hint'))}</p>`;
+  const on = box.querySelector('#steam-on');
+  if (on) on.onclick = () => {
+    const v = box.querySelector('#steam-profile').value.trim();
+    if (!v) return;
+    store.setSetting('steamProfile', v);
+    renderSteamBox();
+    syncNow();
+  };
+  const off = box.querySelector('#steam-off');
+  if (off) off.onclick = () => { store.setSetting('steamProfile', ''); store.setSetting('steamId', ''); renderSteamBox(); };
+  const sync = box.querySelector('#steam-sync');
+  if (sync) sync.onclick = () => syncNow();
+}
+
+onSyncState(st => {
+  renderSteamBox();
+  // Only new games are worth a message; hour updates happen every sync.
+  if (!st.busy && !st.error && st.result?.added) {
+    toast(t('steam.result', st.result));
+  }
+});
 
 function exportBackup() {
   const data = JSON.stringify(makeBackup(store.all()), null, 1);
@@ -73,6 +124,7 @@ function renderAll() {
 
 store.onChange(() => renderLibrary(app));
 renderAll();
+startAutoSync();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => { /* offline mode is a bonus */ });

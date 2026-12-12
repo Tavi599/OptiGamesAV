@@ -105,9 +105,35 @@ export function sanitize(raw) {
     playtimeMinutes: time(raw.playtimeMinutes),
     lastPlayed: time(raw.lastPlayed),
     note: str(raw.note, LIMITS.note),
+    // true while the status was chosen by Steam sync; the person's own choice sets it to false
+    statusAuto: raw.statusAuto === true,
+    steam: sanitizeSteam(raw.steam),
+    metaAt: time(raw.metaAt),
     added: time(raw.added) || time(raw.updated) || 0,
     updated: time(raw.updated),
   };
+}
+
+// Store data from Steam (filled by sync, never by the person).
+const int = (v, min, max) => (Number.isInteger(v) && v >= min && v <= max ? v : 0);
+export function sanitizeSteam(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  return {
+    deck: int(raw.deck, 0, 3),
+    uaOfficial: raw.uaOfficial === true,
+    uaAudio: raw.uaAudio === true,
+    reviewPercent: int(raw.reviewPercent, 0, 100),
+    reviewCount: int(raw.reviewCount, 0, 1e9),
+    reviewScore: int(raw.reviewScore, 0, 9),
+    tagIds: (Array.isArray(raw.tagIds) ? raw.tagIds : []).filter(n => Number.isInteger(n) && n > 0).slice(0, 20),
+    developers: (Array.isArray(raw.developers) ? raw.developers : []).map(d => str(d, 120)).filter(Boolean).slice(0, 5),
+  };
+}
+
+// A mark counts if the person set it or Steam reports it (official Ukrainian).
+export function hasMark(entry, mark) {
+  if (entry[mark]) return true;
+  return mark === 'uaOfficial' && Boolean(entry.steam?.uaOfficial);
 }
 
 // Merge rule for sync and restore: the newer edit wins; on a tie the incoming
@@ -125,5 +151,7 @@ export function makeBackup(entries, now = Date.now()) {
 }
 export function readBackup(data) {
   if (!data || data.app !== BACKUP_APP || !Array.isArray(data.entries)) return null;
+  // Older versions only lack fields, and sanitize() fills their defaults.
+  if (Number(data.version) > SCHEMA_VERSION) return null;
   return data.entries.map(sanitize).filter(Boolean);
 }

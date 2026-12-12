@@ -43,12 +43,22 @@ test('search finds title, note and translated genre names', () => {
 });
 
 test('status counts ignore the status filter itself', () => {
-  assert.deepEqual(statusCounts(games, { status: 'planned' }), { all: 3, playing: 1, planned: 1, dropped: 1 });
-  assert.deepEqual(statusCounts(games, { marks: ['deckLiked'] }), { all: 1, playing: 1, planned: 0, dropped: 0 });
+  assert.deepEqual(statusCounts(games, { status: 'planned' }), { all: 3, playing: 1, planned: 1, considering: 0, dropped: 1 });
+  assert.deepEqual(statusCounts(games, { marks: ['deckLiked'] }), { all: 1, playing: 1, planned: 0, considering: 0, dropped: 0 });
 });
 
 test('isFiltered', () => {
   assert.equal(isFiltered({}), false);
   assert.equal(isFiltered({ q: '  ' }), false);
   assert.equal(isFiltered({ genres: ['rpg'] }), true);
+});
+
+test('official Ukrainian from Steam counts as the mark; review sort', () => {
+  const list = [
+    sanitize({ id: 'steam:10', title: 'A', steam: { uaOfficial: true, reviewPercent: 80 } }),
+    sanitize({ id: 'steam:11', title: 'B', steam: { reviewPercent: 95 } }),
+    sanitize({ id: 'steam:12', title: 'C' }),
+  ];
+  assert.deepEqual(titles(visibleGames(list, { marks: ['uaOfficial'] })), ['A']);
+  assert.deepEqual(titles(visibleGames(list, { sort: 'review', dir: -1 })), ['B', 'A', 'C']);
 });

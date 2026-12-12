@@ -1,14 +1,17 @@
 // Library screen: toolbar (search, status, filters, sort) and the cover grid.
 import { t, genreName } from './i18n.js';
 import { STATUSES, MARKS, SOURCES, GENRES } from './schema.js';
-import { esc, fmtScore, fmtHours, coverUrls } from './logic.js';
+import { esc, fmtScore, fmtHours, coverUrls, hasMark } from './logic.js';
 import { SORTS, visibleGames, statusCounts, isFiltered, DEFAULT_VIEW } from './filters.js';
 import { icon, coverImg } from './ui.js';
 import { store } from './store.js';
 import { openGame } from './panel.js';
 
-const markBadges = e => MARKS.filter(m => e[m])
+const markBadges = e => MARKS.filter(m => hasMark(e, m))
   .map(m => `<span class="badge mark-${m}" title="${esc(t('mark.' + m))}">${esc(t(`mark.${m}.short`))}</span>`).join('');
+
+// Colour of the Steam review badge, like Steam's own: blue / yellow / red.
+export const reviewTone = p => (p >= 70 ? 'good' : p >= 40 ? 'mixed' : 'bad');
 
 function card(e) {
   const hours = fmtHours(e.playtimeMinutes);
@@ -16,6 +19,7 @@ function card(e) {
     <div class="cover">${coverImg(coverUrls(e), e.title)}
       ${e.score ? `<span class="score">${icon('star')}${esc(fmtScore(e.score))}</span>` : ''}
       <span class="badges">${markBadges(e)}</span>
+      ${e.steam?.reviewPercent ? `<span class="review rv-${reviewTone(e.steam.reviewPercent)}" title="${esc(t('review.' + e.steam.reviewScore))}">${e.steam.reviewPercent}%</span>` : ''}
       ${hours ? `<span class="hours">${icon('clock')}${esc(hours)} ${esc(t('h'))}</span>` : ''}
     </div>
     <span class="tile-name"><i class="dot st-${e.status}"></i><span>${esc(e.title)}</span></span>

@@ -50,6 +50,22 @@ export const store = {
     entries[id] = next; saveEntries(); emit();
     return next;
   },
+  // Data from Steam: does not bump `updated`, so it never wins over the
+  // person's own edits when devices merge; `metaAt` dates it instead.
+  applySteam({ add = [], meta = [] }) {
+    const now = Date.now();
+    for (const a of add) {
+      const clean = sanitize({ ...a, added: now, updated: now, metaAt: now });
+      if (clean) entries[clean.id] = clean;
+    }
+    for (const { id, patch } of meta) {
+      const cur = store.get(id);
+      if (!cur) continue;
+      const clean = sanitize({ ...cur, ...patch, metaAt: now });
+      if (clean) entries[id] = clean;
+    }
+    if (add.length || meta.length) { saveEntries(); emit(); }
+  },
   // Deleted entries stay as marks: otherwise an old copy on another device
   // would bring the game back after sync.
   remove(id) {

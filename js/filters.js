@@ -3,11 +3,12 @@
 // arguments. Covered by tests/filters.test.mjs.
 import { STATUSES, MARKS } from './schema.js';
 import { genreName } from './i18n.js';
+import { hasMark } from './logic.js';
 
 const byTitle = (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true });
 // Empty values (no score, never played) always go last, whatever the direction.
-const numeric = field => (a, b, dir) => {
-  const x = a[field] || 0, y = b[field] || 0;
+const numeric = (field, get = (e, f) => e[f]) => (a, b, dir) => {
+  const x = get(a, field) || 0, y = get(b, field) || 0;
   if (!x && !y) return byTitle(a, b);
   if (!x) return 1;
   if (!y) return -1;
@@ -21,6 +22,7 @@ export const SORTS = [
   { id: 'lastPlayed', defaultDir: -1, cmp: numeric('lastPlayed') },
   { id: 'added', defaultDir: -1, cmp: numeric('added') },
   { id: 'updated', defaultDir: -1, cmp: numeric('updated') },
+  { id: 'review', defaultDir: -1, cmp: numeric('reviewPercent', (e, f) => e.steam?.[f]) },
   { id: 'status', defaultDir: 1, cmp: (a, b, dir) =>
     (STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status)) * dir || byTitle(a, b) },
 ];
@@ -37,7 +39,7 @@ export function matches(entry, view) {
   if (v.source !== 'all' && entry.source !== v.source) return false;
   // All chosen genres / marks must be present (narrowing, like the examples).
   if (v.genres.some(g => !entry.genres.includes(g))) return false;
-  if (v.marks.some(m => MARKS.includes(m) && !entry[m])) return false;
+  if (v.marks.some(m => MARKS.includes(m) && !hasMark(entry, m))) return false;
   const q = v.q.trim().toLowerCase();
   if (q && !q.split(/\s+/).every(word => haystack(entry).includes(word))) return false;
   return true;

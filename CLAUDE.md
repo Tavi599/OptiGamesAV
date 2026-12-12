@@ -14,7 +14,7 @@ recommendations and deals. What it is and how to use it — `README.md`; the pla
 
 ## Layers
 
-- `schema.js`, `logic.js`, `filters.js`, `i18n.js` are pure: no DOM, no network, no storage. They are covered by `tests/`.
+- `schema.js`, `logic.js`, `filters.js`, `steamsync.js`, `i18n.js` and `worker/steam-core.mjs` are pure: no DOM, no network, no storage. They are covered by `tests/`.
 - `store.js` is the only place that touches `localStorage`. It emits `onChange`; it draws nothing.
 - `ui.js`, `views.js`, `panel.js`, `app.js` draw the page and call `store`.
 - A new sort or filter is one object in `filters.js` (`SORTS`) plus its label in `i18n.js`.
@@ -30,13 +30,19 @@ recommendations and deals. What it is and how to use it — `README.md`; the pla
 ## Before committing
 
 ```
-for f in js/*.js sw.js; do node --check "$f"; done
+for f in js/*.js sw.js worker/*.mjs; do node --check "$f"; done
 npm test
 ```
 
 After changing any site file, bump `CACHE` in `sw.js` and add new files to `SHELL`.
 
-## External data (later stages)
+## Steam sync
+
+- Data from Steam goes through `store.applySteam()`: it never bumps `updated` (only `metaAt`), never overwrites score, status set by hand (`statusAuto: false`), marks, notes or non-empty genres, and never brings back a deleted game.
+- Auto-status rules live in `steamsync.js` (`autoStatus`) and are the person's decision; change them only when asked.
+- After changing `worker/*.mjs`, run `node tools/bundle-worker.mjs`.
+
+## External data
 
 - Steam Web API needs a key and blocks browsers (CORS): it goes through a proxy (`worker/`, Cloudflare Workers), the key lives only in the proxy's secrets.
 - SteamDB is not used: no public API, scraping is forbidden by its FAQ. Prices/history come from the Steam store and IsThereAnyDeal.

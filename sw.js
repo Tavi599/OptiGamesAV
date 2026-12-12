@@ -1,9 +1,10 @@
 // App shell for offline use. Network first (updates arrive at once), the
 // cached copy when offline. Other origins (Steam covers, fonts) are untouched.
 // Bump CACHE after changing any file of the site.
-const CACHE = 'ogav-shell-v1';
+const CACHE = 'ogav-shell-v2';
 const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icon.svg',
-  'js/app.js', 'js/i18n.js', 'js/schema.js', 'js/logic.js', 'js/filters.js', 'js/store.js', 'js/ui.js', 'js/views.js', 'js/panel.js'];
+  'js/app.js', 'js/i18n.js', 'js/schema.js', 'js/logic.js', 'js/filters.js', 'js/store.js', 'js/ui.js', 'js/views.js', 'js/panel.js',
+  'js/config.js', 'js/steam.js', 'js/steamsync.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -15,7 +16,7 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return; // the proxy is another origin: never cached here
   e.respondWith(
     fetch(e.request).then(res => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
