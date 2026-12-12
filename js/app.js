@@ -18,6 +18,16 @@ import { MAIN_ID, addProfile, renameProfile, removeProfile, setActive, newProfil
 setLang(store.settings.lang);
 
 const top = document.getElementById('top');
+// Phones: sections as a tab bar at the bottom (the top nav does not fit).
+const tabs = document.createElement('nav');
+tabs.className = 'tabs';
+document.body.append(tabs);
+const SECTIONS = [['library', '#', 'nav.library', 'game'], ['priority', '#priority', 'nav.priority', 'queue'], ['collections', '#collections', 'nav.collections', 'bookmark'], ['stats', '#stats', 'nav.stats', 'chart']];
+function renderTabs() {
+  tabs.setAttribute('aria-label', t('nav.tabs'));
+  tabs.innerHTML = SECTIONS.map(([r, href, key, ic]) =>
+    `<a href="${href}"${route() === r ? ' class="on" aria-current="page"' : ''}>${icon(ic)}<span>${esc(t(key))}</span></a>`).join('');
+}
 const app = document.getElementById('app');
 
 function renderTop() {
@@ -31,13 +41,13 @@ function renderTop() {
     </span>
     <a class="logo" href="./">${icon('game', 'logo-mark')}<b>${esc(t('brand.short'))}</b><span class="muted small logo-sub">Auto Vault</span></a>
     <nav class="nav" aria-label="${esc(t('nav.library'))}">
-      ${[['library', '#', 'nav.library'], ['priority', '#priority', 'nav.priority'], ['collections', '#collections', 'nav.collections'], ['stats', '#stats', 'nav.stats']].map(([r, href, key]) =>
+      ${SECTIONS.map(([r, href, key]) =>
         `<a href="${href}"${route() === r ? ' class="on" aria-current="page"' : ''}>${esc(t(key))}</a>`).join('')}
       <span class="soon" title="${esc(t('nav.soon'))}">${esc(t('nav.recommendations'))}</span>
       <span class="soon" title="${esc(t('nav.soon'))}">${esc(t('nav.deals'))}</span>
     </nav>
     <span class="grow"></span>
-    <label class="field lang">${icon('globe')}<select id="lang" aria-label="${esc(t('language'))}">
+    <label class="field lang lang-d">${icon('globe')}<select id="lang" aria-label="${esc(t('language'))}">
       ${LANGS.map(([code, name]) => `<option value="${code}"${code === getLang() ? ' selected' : ''}>${esc(name)}</option>`).join('')}
     </select></label>
     <details class="dd acc-dd"><summary class="rb acc-btn${driveAccount() ? ' on' : ''}" title="${esc(t('acc.title'))}" aria-label="${esc(t('acc.title'))}">${icon('user')}${store.profiles().list.length > 1 ? `<span class="acc-name">${esc(profileName(activeProfile()))}</span>` : ''}</summary>
@@ -49,6 +59,9 @@ function renderTop() {
     </details>
     <details class="dd menu-dd"><summary class="rb" aria-label="${esc(t('menu'))}">${icon('menu')}</summary>
       <div class="pop menu">
+        <label class="field lang lang-m">${icon('globe')}<select id="lang2" aria-label="${esc(t('language'))}">
+          ${LANGS.map(([code, name]) => `<option value="${code}"${code === getLang() ? ' selected' : ''}>${esc(name)}</option>`).join('')}
+        </select></label>
         <div class="steam-box" id="steam-box"></div>
         <hr>
         <div class="steam-box" id="family-box"></div>
@@ -57,7 +70,7 @@ function renderTop() {
         <button type="button" id="import">${icon('upload')}${esc(t('menu.import'))}</button>
       </div>
     </details>`;
-  top.querySelector('#lang').onchange = e => {
+  for (const id of ['#lang', '#lang2']) top.querySelector(id).onchange = e => {
     store.setSetting('lang', e.target.value);
     setLang(e.target.value);
     renderAll();
@@ -279,6 +292,7 @@ function importBackup() {
 
 function renderAll() {
   renderTop();
+  renderTabs();
   renderPage();
 }
 

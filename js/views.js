@@ -62,6 +62,9 @@ function card(e) {
 const chip = (on, attrs, label, count) =>
   `<button type="button" class="chip${on ? ' on' : ''}" ${attrs} aria-pressed="${on}">${esc(label)}${count !== undefined ? ` <small>${count}</small>` : ''}</button>`;
 
+// Phones: the second filter row hides behind a "Filters" button.
+let filtersOpen = false;
+
 export function renderLibrary(root) {
   const view = store.settings.view;
   const all = store.list();
@@ -76,20 +79,22 @@ export function renderLibrary(root) {
 
   const active = store.settings.collections.find(c => sameView(c.view, view));
   const canSave = !active && isFiltered(view);
+  const extraFilters = view.marks.length + view.genres.length + (view.source !== 'all' ? 1 : 0) + ((view.family || 'hide') !== 'hide' ? 1 : 0);
   root.innerHTML = `
   ${active ? `<div class="colbar"><b>${esc(t('col.active', { name: active.name }))}</b><button type="button" class="linkbtn" id="col-close">${esc(t('col.close'))}</button></div>` : ''}
   <section class="toolbar">
     <label class="field search">${icon('search')}<input id="q" type="search" value="${esc(view.q)}" placeholder="${esc(t('search'))}" aria-label="${esc(t('search'))}"></label>
-    <div class="chips" role="group" aria-label="${esc(t('sort.status'))}">
+    <div class="chips status-chips" role="group" aria-label="${esc(t('sort.status'))}">
       ${chip(view.status === 'all', 'data-status="all"', t('filter.status.all'), counts.all)}
       ${STATUSES.map(s => chip(view.status === s, `data-status="${s}"`, t('status.' + s), counts[s])).join('')}
       ${chip(view.favorite, 'data-fav', t('favorite'), favoriteCount(all, view))}
     </div>
     <label class="field sortsel">${icon('sort')}<span class="sr">${esc(t('sort'))}</span><select id="sort">${sortOptions}</select></label>
     <button type="button" class="rb" id="dir" title="${esc(t('sort.dir'))}" aria-label="${esc(t('sort.dir'))}">${view.dir > 0 ? '↑' : '↓'}</button>
-    <button type="button" class="btn primary" id="add">${icon('plus')}${esc(t('add'))}</button>
+    <button type="button" class="btn filt-btn${filtersOpen ? ' on' : ''}" id="filt" aria-expanded="${filtersOpen}">${icon('filter')}${esc(t('filter.more'))}${extraFilters ? ` <small>${extraFilters}</small>` : ''}</button>
+    <button type="button" class="btn primary" id="add">${icon('plus')}<span class="add-label">${esc(t('add'))}</span></button>
   </section>
-  <section class="toolbar second">
+  <section class="toolbar second${filtersOpen ? ' open' : ''}">
     ${familyChips}
     <div class="chips" role="group" aria-label="${esc(t('filter.marks'))}">
       ${MARKS.map(m => chip(view.marks.includes(m), `data-mark="${m}"`, t('mark.' + m))).join('')}
@@ -132,6 +137,7 @@ export function renderLibrary(root) {
     const s = SORTS.find(x => x.id === e.target.value);
     store.setView({ sort: s.id, dir: s.defaultDir });
   };
+  root.querySelector('#filt').onclick = () => { filtersOpen = !filtersOpen; renderLibrary(root); };
   root.querySelector('#dir').onclick = () => store.setView({ dir: -view.dir });
   root.querySelector('#source').onchange = e => store.setView({ source: e.target.value });
   const reset = root.querySelector('#reset');

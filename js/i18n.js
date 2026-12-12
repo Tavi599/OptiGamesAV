@@ -17,6 +17,8 @@ export const DICT = {
   'nav.priority': ['Play next', 'Пріоритет'],
   'nav.collections': ['Collections', 'Добірки'],
   'nav.stats': ['Stats', 'Статистика'],
+  'nav.tabs': ['Sections', 'Розділи'],
+  'filter.more': ['Filters', 'Фільтри'],
   'nav.soon': ['coming soon', 'скоро'],
   menu: ['Menu', 'Меню'],
   'nav.back': ['Back', 'Назад'],
