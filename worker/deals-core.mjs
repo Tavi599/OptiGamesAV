@@ -22,7 +22,7 @@ export function pricesUrl(appIds) {
   const input = {
     ids: appIds.map(appid => ({ appid })),
     context: { language: 'english', country_code: DEALS_COUNTRY },
-    data_request: { include_assets: true, include_tag_count: 20, include_reviews: true },
+    data_request: { include_assets: true, include_tag_count: 20, include_reviews: true, include_supported_languages: true },
   };
   return `${STEAM_API}/IStoreBrowseService/GetItems/v1/?input_json=${encodeURIComponent(JSON.stringify(input))}`;
 }
@@ -32,7 +32,7 @@ const cents = v => {
   return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
 };
 // GetItems answer → { [appId]: { name, final, original, pct, ends, cover, header, genres,
-//   reviewPercent, reviewCount, reviewScore } | null }.
+//   reviewPercent, reviewCount, reviewScore, uaOfficial, uaAudio } | null }.
 // Prices are in kopecks; original = final when there is no sale; null = not sold
 // in the Ukrainian store (or free, or unknown).
 export function parsePrices(json) {
@@ -58,6 +58,7 @@ export function parsePrices(json) {
       header: assetPath(it.assets, 'header'),
       genres: meta?.genres || [],
       reviewPercent: meta?.reviewPercent || 0, reviewCount: meta?.reviewCount || 0, reviewScore: meta?.reviewScore || 0,
+      uaOfficial: Boolean(meta?.uaOfficial), uaAudio: Boolean(meta?.uaAudio),
     };
   }
   return out;

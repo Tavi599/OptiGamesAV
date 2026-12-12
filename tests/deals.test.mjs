@@ -61,6 +61,8 @@ test('dealRow: records against 6 months / 2 years, price at past cut', () => {
   const rv = dealRow({ ...cand, reviewPercent: 60, reviewCount: 5 }, { ...price, reviewPercent: 91, reviewCount: 2000, reviewScore: 8 }, null);
   assert.deepEqual([rv.reviewPercent, rv.reviewCount, rv.reviewScore], [91, 2000, 8]);
   assert.equal(dealRow({ ...cand, reviewPercent: 60, reviewCount: 5 }, price, null).reviewPercent, 60);
+  assert.equal(dealRow({ ...cand, uaOfficial: true }, price, null).uaOfficial, true);
+  assert.equal(dealRow(cand, { ...price, uaOfficial: true, uaAudio: true }, null).uaAudio, true);
 });
 
 test('sort and filter', () => {
@@ -84,6 +86,9 @@ test('sort and filter', () => {
   assert.deepEqual(sortDeals(rows, 'review').map(r => r.title), ['A', 'C', 'B']);
   assert.deepEqual(filterDeals(rows, { minReview: 80 }).map(r => r.title), ['A', 'C']);
   assert.deepEqual(filterDeals(rows, { minReview: 0 }).length, 3);
+  rows[0].uaOfficial = true; rows[1].uaOfficial = true; rows[1].uaAudio = true;
+  assert.deepEqual(filterDeals(rows, { ua: 'ua' }).map(r => r.title), ['A', 'B']);
+  assert.deepEqual(filterDeals(rows, { ua: 'audio' }).map(r => r.title), ['B']);
   assert.deepEqual(dealGenres(rows), [{ genre: 'horror', count: 2 }, { genre: 'rpg', count: 2 }]);
 });
 

@@ -14,6 +14,8 @@ export const LOWS_TTL = 12 * HOUR;
 export const WISHLIST_TTL = HOUR;
 
 export const DEAL_SORTS = ['record', 'fit', 'review', 'cut', 'price', 'ends'];
+// Ukrainian filter: any / official Ukrainian (interface or subtitles) / Ukrainian voice-over.
+export const DEAL_UA = ['', 'ua', 'audio'];
 // Minimum share of positive Steam reviews, %.
 export const DEAL_REVIEWS = [0, 70, 80, 90];
 export const DEAL_SHOW = ['all', 'records'];
@@ -40,7 +42,8 @@ export function recCandidates(items, entries, { hidden = () => false, now = Date
   return ranked
     .map(r => ({ appId: r.item.appId, title: r.item.name, fit: r.score * relevance(r.item.released, r.item.reviewCount, now),
       because: r.because.map(e => e.title), genres: r.item.genres || [],
-      reviewPercent: r.item.reviewPercent || 0, reviewCount: r.item.reviewCount || 0, reviewScore: r.item.reviewScore || 0 }))
+      reviewPercent: r.item.reviewPercent || 0, reviewCount: r.item.reviewCount || 0, reviewScore: r.item.reviewScore || 0,
+      uaOfficial: Boolean(r.item.uaOfficial), uaAudio: Boolean(r.item.uaAudio) }))
     .sort((a, b) => b.fit - a.fit || a.appId - b.appId)
     .slice(0, limit);
 }
@@ -96,6 +99,9 @@ export function dealRow(cand, price, lowsAnswer) {
     reviewPercent: price.reviewPercent || cand.reviewPercent || 0,
     reviewCount: price.reviewCount || cand.reviewCount || 0,
     reviewScore: price.reviewScore || cand.reviewScore || 0,
+    // Official Ukrainian from Steam's supported languages (price answer or recommendation data).
+    uaOfficial: Boolean(price.uaOfficial || cand.uaOfficial),
+    uaAudio: Boolean(price.uaAudio || cand.uaAudio),
     lowsKnown: Boolean(lows), m6, y2, record,
   };
 }
@@ -115,9 +121,10 @@ export function sortDeals(rows, by = 'record') {
   return rows.slice().sort((a, b) => cmp(a, b) || a.title.localeCompare(b.title));
 }
 
-export function filterDeals(rows, { show = 'all', from = 'all', minCut = 0, genre = '', minReview = 0 } = {}) {
+export function filterDeals(rows, { show = 'all', from = 'all', minCut = 0, genre = '', minReview = 0, ua = '' } = {}) {
   return rows.filter(r => (show !== 'records' || r.record)
     && r.pct >= (Number(minCut) || 0)
+    && (!ua || (ua === 'audio' ? r.uaAudio : r.uaOfficial))
     && (!(Number(minReview) > 0) || (r.reviewPercent || 0) >= Number(minReview))
     && (!genre || (r.genres || []).includes(genre))
     && (from === 'all' || Boolean(from === 'wishlist' ? r.wishlist : r.rec)));

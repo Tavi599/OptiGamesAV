@@ -9,6 +9,7 @@ const DAY = 24 * 3600 * 1000;
 const getItems = { response: { store_items: [
   { item_type: 0, id: 108600, success: 1, appid: 108600, name: 'Project Zomboid', tags: [{ tagid: 1662, weight: 900 }, { tagid: 1667, weight: 500 }],
     reviews: { summary_filtered: { review_count: 312345, percent_positive: 93, review_score: 8 } },
+    supported_languages: [{ elanguage: 26, supported: true, full_audio: false, subtitles: true }],
     best_purchase_option: { packageid: 34371, final_price_in_cents: '31800', original_price_in_cents: '53000',
       formatted_final_price: '318,00₴', discount_pct: 40, active_discounts: [{ discount_amount: '21200', discount_end_date: 1797271200 }] } },
   { item_type: 0, id: 620, success: 1, appid: 620, name: 'Portal 2',
@@ -20,8 +21,8 @@ const getItems = { response: { store_items: [
 test('parsePrices: kopecks, discount, end date; free/unknown → null', () => {
   const p = parsePrices(getItems);
   assert.deepEqual(p[108600], { name: 'Project Zomboid', final: 31800, original: 53000, pct: 40, ends: 1797271200000, cover: '', header: '', genres: ['survival', 'horror'],
-    reviewPercent: 93, reviewCount: 312345, reviewScore: 8 });
-  assert.deepEqual(p[620], { name: 'Portal 2', final: 24000, original: 24000, pct: 0, ends: 0, cover: '', header: '', genres: [], reviewPercent: 0, reviewCount: 0, reviewScore: 0 });
+    reviewPercent: 93, reviewCount: 312345, reviewScore: 8, uaOfficial: true, uaAudio: false });
+  assert.deepEqual(p[620], { name: 'Portal 2', final: 24000, original: 24000, pct: 0, ends: 0, cover: '', header: '', genres: [], reviewPercent: 0, reviewCount: 0, reviewScore: 0, uaOfficial: false, uaAudio: false });
   assert.equal(p[1], null);
   assert.equal(p[2], null);
   assert.equal(parsePrices({}), null);
