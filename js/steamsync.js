@@ -26,7 +26,7 @@ export function autoStatus({ playtimeMinutes = 0, lastPlayed = 0, family = false
 const steamPart = item => (item ? {
   deck: item.deck, uaOfficial: item.uaOfficial, uaAudio: item.uaAudio,
   reviewPercent: item.reviewPercent, reviewCount: item.reviewCount, reviewScore: item.reviewScore,
-  tagIds: item.tagIds, developers: item.developers,
+  tagIds: item.tagIds, developers: item.developers, cover: item.cover || '', header: item.header || '',
 } : undefined);
 
 const sameJson = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -160,6 +160,7 @@ export function idsNeedingItems(entries, owned, now) {
     const e = byId.get(`steam:${appId}`);
     if (!e) return true;
     if (e.deleted) return false;
-    return !e.steam || !e.metaAt || now - e.metaAt > ITEM_REFRESH;
+    // Data saved before covers were asked for has no `cover` key yet.
+    return !e.steam || !e.metaAt || e.steam.cover === undefined || now - e.metaAt > ITEM_REFRESH;
   });
 }

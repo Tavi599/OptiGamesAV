@@ -61,14 +61,17 @@ export const steamStoreUrl = appId => (appId ? `https://store.steampowered.com/a
 // Covers. Steam games: the store CDN by App ID — no key and no API needed.
 // The tall library art is the main one; the wide header is the fallback for
 // games that have no tall art.
-const STEAM_CDN = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps';
+const STEAM_ASSETS = 'https://shared.akamai.steamstatic.com/store_item_assets';
+const STEAM_CDN = `${STEAM_ASSETS}/steam/apps`;
 export function coverUrls(entry) {
   const list = [];
   if (entry?.coverUrl) list.push(entry.coverUrl);
+  if (entry?.steam?.cover) list.push(`${STEAM_ASSETS}/${entry.steam.cover}`);
   if (entry?.steamAppId) {
     list.push(`${STEAM_CDN}/${entry.steamAppId}/library_600x900.jpg`);
     list.push(`${STEAM_CDN}/${entry.steamAppId}/header.jpg`);
   }
+  if (entry?.steam?.header) list.push(`${STEAM_ASSETS}/${entry.steam.header}`);
   return list;
 }
 
@@ -122,6 +125,8 @@ export function sanitize(raw) {
 }
 
 // Store data from Steam (filled by sync, never by the person).
+const ASSET_RE = /^steam\/apps\/\d+\/[\w\-./]+\.(?:jpg|jpeg|png|webp)(?:\?t=\d+)?$/;
+const assetOrUndef = v => (typeof v !== 'string' ? undefined : ASSET_RE.test(v) && !v.includes('..') ? v : '');
 const int = (v, min, max) => (Number.isInteger(v) && v >= min && v <= max ? v : 0);
 export function sanitizeSteam(raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -133,6 +138,9 @@ export function sanitizeSteam(raw) {
     reviewCount: int(raw.reviewCount, 0, 1e9),
     reviewScore: int(raw.reviewScore, 0, 9),
     tagIds: (Array.isArray(raw.tagIds) ? raw.tagIds : []).filter(n => Number.isInteger(n) && n > 0).slice(0, 20),
+    // Picture paths from Steam (relative to STEAM_ASSETS); absent on old data.
+    cover: assetOrUndef(raw.cover),
+    header: assetOrUndef(raw.header),
     developers: (Array.isArray(raw.developers) ? raw.developers : []).map(d => str(d, 120)).filter(Boolean).slice(0, 5),
   };
 }

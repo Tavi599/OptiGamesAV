@@ -52,7 +52,7 @@ export function itemsUrl(appIds) {
     ids: appIds.map(appid => ({ appid })),
     context: { language: 'english', country_code: 'UA' },
     data_request: { include_reviews: true, include_platforms: true, include_tag_count: 20,
-      include_basic_info: true, include_supported_languages: true },
+      include_basic_info: true, include_supported_languages: true, include_assets: true },
   };
   return `${API}/IStoreBrowseService/GetItems/v1/?input_json=${encodeURIComponent(JSON.stringify(input))}`;
 }
@@ -144,6 +144,19 @@ export function parseSharedApps(json, steamId) {
 }
 
 // One store item → what the app keeps about it.
+// Newer games keep their pictures under a hashed folder, so the plain
+// steam/apps/<id>/library_600x900.jpg address is 404 for them. Steam tells the
+// real path: asset_url_format with ${FILENAME} replaced. Relative to
+// https://shared.akamai.steamstatic.com/store_item_assets/.
+const ASSET_RE = /^steam\/apps\/\d+\/[\w\-./]+\.(?:jpg|jpeg|png|webp)(?:\?t=\d+)?$/;
+export function assetPath(assets, field) {
+  const fmt = assets?.asset_url_format;
+  const file = assets?.[field];
+  if (typeof fmt !== 'string' || typeof file !== 'string' || !file) return '';
+  const path = fmt.replace('${FILENAME}', file);
+  return ASSET_RE.test(path) && !path.includes('..') ? path : '';
+}
+
 export function parseItem(item) {
   if (!item || !item.success || !Number.isInteger(item.appid)) return null;
   const tags = (item.tags || []).slice().sort((a, b) => (b.weight || 0) - (a.weight || 0)).slice(0, TOP_TAGS);
@@ -163,6 +176,8 @@ export function parseItem(item) {
     reviewCount: review ? review.review_count | 0 : 0,
     reviewScore: review ? review.review_score | 0 : 0,
     developers: (item.basic_info?.developers || []).map(d => String(d.name || '')).filter(Boolean),
+    cover: assetPath(item.assets, 'library_capsule'),
+    header: assetPath(item.assets, 'header'),
   };
 }
 
