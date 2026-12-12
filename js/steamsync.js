@@ -49,15 +49,22 @@ export function kuliPatches(entries, apps) {
 // Fan-translation check (proxy /uafiles) for Steam games: never checked first,
 // then those checked longest ago; one check lasts UA_CHECK_EVERY.
 export const UA_CHECK_EVERY = 7 * DAY;
+// Checks made before the search got stricter (2026-12-12) are redone.
+export const UA_RULES_SINCE = Date.UTC(2026, 11, 12, 13, 30);
 export function uaCheckQueue(entries, now, limit) {
   return entries
-    .filter(e => e && !e.deleted && e.steamAppId && e.steam && !(now - (e.steam.uaFanAt || 0) < UA_CHECK_EVERY))
+    .filter(e => e && !e.deleted && e.steamAppId && e.steam
+      && !((e.steam.uaFanAt || 0) > UA_RULES_SINCE && now - e.steam.uaFanAt < UA_CHECK_EVERY))
     .sort((a, b) => (a.steam.uaFanAt || 0) - (b.steam.uaFanAt || 0))
     .slice(0, limit);
 }
 // files: the proxy's answer (best first). Returns a meta patch for store.applySteam.
-export const uaCheckPatch = (entry, files, now) =>
-  ({ id: entry.id, patch: { steam: { ...entry.steam, uaFan: files[0]?.url || '', uaFanAt: now } } });
+// Files the person rejected (uaNotFan) are skipped.
+export const uaCheckPatch = (entry, files, now) => {
+  const no = entry.uaNotFan || [];
+  const best = files.find(f => !no.includes(String(f.id)));
+  return { id: entry.id, patch: { steam: { ...entry.steam, uaFan: best?.url || '', uaFanAt: now } } };
+};
 
 const sameJson = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 

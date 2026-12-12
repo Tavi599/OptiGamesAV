@@ -17,6 +17,14 @@
 //   GET /discover?sets=122.1695,1742   (up to 10 sets of up to 3 Steam tag ids)
 //       → { items: { [appId]: { name, genres, tagIds, deck, reviewPercent, released, price, … } } }
 //       Best-selling released games that carry all tags of a set (for recommendations).
+//   GET /prices?ids=620,1145360,…   (up to 100)
+//       → { prices: { [appId]: { name, final, original, pct, ends, cover, header } | null } }
+//       Steam store prices in the Ukrainian region, in kopecks.
+//   GET /wishlist?steamid=7656119…
+//       → { games: [{ appId, added }] }   (the profile must be public)
+//   GET /lows?appid=620
+//       → { slug, lows: { m6: { cut, at } | null, y2: { cut, at } | null } }
+//       Biggest Steam discount (%) over 6 months and 2 years, from IsThereAnyDeal.
 //   POST /family   body: { "token": "<the person's Steam web token>" }
 //       → { steamId, familyName, games: [{ appId, name, playtimeMinutes, lastPlayed }] }
 //       The token travels in the body (never in the URL, so it is not in
@@ -24,7 +32,9 @@
 //
 // Secrets / variables (Cloudflare dashboard → Worker → Settings → Variables):
 //   STEAM_KEY        Steam Web API key (secret)
+//   ITAD_KEY         IsThereAnyDeal API key (secret; without it /lows answers no_itad_key)
 //   ALLOWED_ORIGINS  comma-separated, e.g. https://tavi599.github.io,http://localhost:8765
+import { pricesUrl, parsePrices, wishlistUrl, parseWishlist, itadLookupUrl, parseItadLookup, itadHistoryUrl, lowsFromHistory, WINDOWS } from './deals-core.mjs';
 import { parseSets, discoverUrl, parseDiscover, tokenInfo, familyGroupUrl, sharedAppsUrl, parseFamilyGroup, parseSharedApps, parseProfile, vanityUrl, ownedGamesUrl, recentGamesUrl, mergeRecent, itemsUrl, parseVanity, parseOwned, parseItems, parseIds, allowedOrigin, uaSearchUrls, parseUaFiles, kuliPageUrl, kuliFanMap, KULI_PAGE, KULI_MAX_PAGES, curatorPageUrl, parseCuratorPage, ruMap, RU_CURATORS, RU_MAX_PAGES } from './steam-core.mjs';
 
 const OWNED_TTL = 300;          // seconds: library and hours change while playing
@@ -61,7 +71,7 @@ async function items(ids) {
   return out;
 }
 
-const uaKey = appId => new Request(`https://optigames-cache/uafiles/${appId}`);
+const uaKey = appId => new Request(`https://optigames-cache/uafiles2/${appId}`);
 
 async function uaFiles(env, appId) {
   const cache = caches.default;
@@ -120,6 +130,50 @@ const KULI_KEY = new Request('https://optigames-cache/kuli/v1');
 const kuli = () => curatorAll(KULI_KEY, kuliPageUrl, KULI_MAX_PAGES, kuliFanMap);
 const ru = curator => curatorAll(new Request(`https://optigames-cache/ru/v1/${curator}`),
   start => curatorPageUrl(curator, start), RU_MAX_PAGES, ruMap);
+// Deals. Prices change during sales, so they are cached for an hour; the
+// discount history for half a day. Each request makes a fixed number of
+// subrequests (free plan: 50), never one per game.
+const PRICE_TTL = 3600;
+const LOWS_TTL = 12 * 3600;
+const pricesKey = ids => new Request(`https://optigames-cache/prices1/${[...ids].sort((a, b) => a - b).join(',')}`);
+const wishKey = steamId => new Request(`https://optigames-cache/wishlist1/${steamId}`);
+const lowsKey = appId => new Request(`https://optigames-cache/lows1/${appId}`);
+
+async function cached(key, ttl, make) {
+  const cache = caches.default;
+  const hit = await cache.match(key).catch(() => null);
+  if (hit) return hit.json();
+  const value = await make();
+  await cache.put(key, new Response(JSON.stringify(value), { headers: { 'cache-control': `max-age=${ttl}` } })).catch(() => {});
+  return value;
+}
+
+const prices = ids => cached(pricesKey(ids), PRICE_TTL, async () => {
+  const fresh = parsePrices(await steamJson(pricesUrl(ids)));
+  if (!fresh) throw Object.assign(new Error('steam'), { status: 502 });
+  const out = {};
+  for (const id of ids) out[id] = fresh[id] || null;
+  return out;
+});
+
+const wishlist = steamId => cached(wishKey(steamId), PRICE_TTL, async () => {
+  const games = parseWishlist(await steamJson(wishlistUrl(steamId)));
+  if (!games) throw Object.assign(new Error('steam'), { status: 502 });
+  return games;
+});
+
+const lows = (env, appId) => cached(lowsKey(appId), LOWS_TTL, async () => {
+  const itad = async url => {
+    const res = await fetch(url, { headers: { accept: 'application/json' } });
+    if (!res.ok) throw Object.assign(new Error(`itad ${res.status}`), { status: res.status });
+    return res.json();
+  };
+  const game = parseItadLookup(await itad(itadLookupUrl(env.ITAD_KEY, appId)));
+  if (!game) return { slug: '', lows: { m6: null, y2: null } };
+  const now = Date.now();
+  const history = await itad(itadHistoryUrl(env.ITAD_KEY, game.id, now - WINDOWS.y2));
+  return { slug: game.slug, lows: lowsFromHistory(history, now) };
+});
 
 async function owned(env, profileParam) {
   const profile = parseProfile(profileParam);
@@ -185,6 +239,26 @@ export default {
         const sets = parseSets(url.searchParams.get('sets'));
         if (!sets.length) return reply({ error: 'no_ids' }, 400, origin);
         return reply({ items: await discover(sets) }, 200, origin, 3600);
+      }
+      if (url.pathname === '/prices') {
+        const ids = parseIds(url.searchParams.get('ids'));
+        if (!ids.length) return reply({ error: 'no_ids' }, 400, origin);
+        return reply({ prices: await prices(ids) }, 200, origin, 900);
+      }
+      if (url.pathname === '/wishlist') {
+        const steamId = url.searchParams.get('steamid') || '';
+        if (!/^7656119\d{10}$/.test(steamId)) return reply({ error: 'bad_profile' }, 400, origin);
+        return reply({ games: await wishlist(steamId) }, 200, origin, 900);
+      }
+      if (url.pathname === '/lows') {
+        const appId = Number(url.searchParams.get('appid'));
+        if (!Number.isInteger(appId) || appId <= 0) return reply({ error: 'no_ids' }, 400, origin);
+        if (!env.ITAD_KEY) return reply({ error: 'no_itad_key' }, 503, origin);
+        try {
+          return reply(await lows(env, appId), 200, origin, 3600);
+        } catch (e) {
+          return reply({ error: 'itad_unavailable', status: e.status || 0 }, 502, origin);
+        }
       }
       if (url.pathname === '/kuli') return reply({ apps: await kuli() }, 200, origin, 3600);
       if (url.pathname === '/ru') {

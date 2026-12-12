@@ -107,6 +107,8 @@ export function sanitize(raw) {
     status: STATUSES.includes(raw.status) ? raw.status : 'planned',
     // Independent of the status: a favourite can be playing, planned, dropped…
     favorite: raw.favorite === true,
+    // Steam guide / Workshop ids (or 'kuli') the person said are not a fan translation.
+    uaNotFan: (Array.isArray(raw.uaNotFan) ? raw.uaNotFan : []).filter(x => typeof x === 'string' && /^(?:\d{1,20}|kuli)$/.test(x)).slice(0, 100),
     // Place in the "play next" queue: 1 = first; 0 = not in the queue.
     priority: Number.isInteger(raw.priority) && raw.priority > 0 && raw.priority < 100000 ? raw.priority : 0,
     // A game from the Steam family library (someone else's copy): kept apart
@@ -160,12 +162,17 @@ export function sanitizeSteam(raw) {
 }
 const UA_FAN_RE = /^https:\/\/steamcommunity\.com\/sharedfiles\/filedetails\/\?id=\d{1,20}$/;
 
+export const uaFileId = url => String(url || '').match(/[?&]id=(\d{1,20})$/)?.[1] || '';
+
 // A mark counts if the person set it or Steam reports it (official Ukrainian;
 // a fan translation among the game's Steam guides / Workshop items).
 export function hasMark(entry, mark) {
   if (entry[mark]) return true;
   if (mark === 'uaOfficial') return Boolean(entry.steam?.uaOfficial);
-  if (mark === 'uaFanTranslation') return Boolean(entry.steam?.uaFan || entry.steam?.kuli);
+  if (mark === 'uaFanTranslation') {
+    const no = entry.uaNotFan || [];
+    return Boolean((entry.steam?.uaFan && !no.includes(uaFileId(entry.steam.uaFan))) || (entry.steam?.kuli && !no.includes('kuli')));
+  }
   return false;
 }
 

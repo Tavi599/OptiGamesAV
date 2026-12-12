@@ -8,6 +8,7 @@ import { sanitizeCollections } from './lists.js';
 import { sanitizeProfiles, profileKeys, MAIN_ID } from './profiles.js';
 import { sanitizePlaylog, addPlay, setRecent } from './playlog.js';
 import { sanitizeRuIndex, sanitizeIgnored, setIgnored, mergeIgnored, isRuDev, isIgnored, hiddenFromOffers, ruSources } from './ru.js';
+import { sanitizeDealsCache } from './deals.js';
 
 function load(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
@@ -54,6 +55,10 @@ const live = e => (e && !e.deleted ? e : null);
 // this device, shared by its lists; never synced or backed up.
 const RECS_KEY = 'ogav.recs.v1';
 let recsCache = load(RECS_KEY, null);
+// Deals (prices, discount history, Steam wishlist): a cache of what the proxy
+// said, shared by all lists on this device. Never synced, never in backups.
+const DEALS_KEY = 'ogav.deals.v1';
+let deals = sanitizeDealsCache(load(DEALS_KEY, null));
 
 const subscribers = new Set();
 const emit = () => subscribers.forEach(fn => fn());
@@ -101,6 +106,8 @@ export const store = {
 
   recsCache: () => (recsCache && typeof recsCache === 'object' && recsCache.items ? recsCache : null),
   setRecsCache(value) { recsCache = value; persist(RECS_KEY, value); },
+  dealsCache: () => deals,
+  setDealsCache(next) { deals = sanitizeDealsCache(next); persist(DEALS_KEY, deals); },
 
   playlog: () => playlog,
   // Steam's "last two weeks" numbers from the latest sync of own games.

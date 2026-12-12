@@ -18,7 +18,7 @@ export const proxyReady = () => Boolean(proxyUrl());
 // A dev override (localStorage 'ogav.proxy') helps test a new proxy without a commit.
 const proxyUrl = () => (globalThis.localStorage?.getItem('ogav.proxy') || PROXY_URL).replace(/\/+$/, '');
 
-async function getJson(path, init = {}) {
+export async function getJson(path, init = {}) {
   const res = await fetch(proxyUrl() + path, { ...init, headers: { accept: 'application/json' } });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(body.error || 'other'), { code: body.error || 'other' });
@@ -93,6 +93,8 @@ export function syncNow() {
         store.applySteam(plan);
         added += plan.add.length; updated += plan.meta.length;
         ownIds = new Set(games.filter(g => !g.recent).map(g => g.appId));
+        // The Deals page skips games the person already owns.
+        store.setSetting('steamOwned', [...ownIds]);
         syncState.lastSync = now;
         store.setSetting('steamLastSync', now);
       }
