@@ -4,10 +4,11 @@
 // migration in logic.js (bump SCHEMA_VERSION, add a step to MIGRATIONS).
 import { GENRE_NAMES } from './i18n.js';
 
-export const SCHEMA_VERSION = 1;
+// v2: status "considering", statusAuto, Steam store data (steam, metaAt).
+export const SCHEMA_VERSION = 2;
 
 // Order = order of the chips in the game card and in the status filter.
-export const STATUSES = ['playing', 'planned', 'dropped'];
+export const STATUSES = ['playing', 'planned', 'considering', 'dropped'];
 export const SOURCES = ['steam', 'epic', 'other'];
 export const MARKS = ['deckLiked', 'uaOfficial', 'uaFanTranslation'];
 export const GENRES = Object.keys(GENRE_NAMES);
@@ -17,3 +18,6 @@ export const SCORE_MAX = 10;
 export const SCORE_STEP = 0.5;
 
 export const LIMITS = { title: 200, note: 4000, url: 2000, genres: 12 };
+
+// Steam Deck compatibility as Steam reports it.
+export const DECK = { unknown: 0, unsupported: 1, playable: 2, verified: 3 };

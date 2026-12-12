@@ -1,10 +1,22 @@
 // Game card: a side panel to add or edit one game. An existing game is saved
 // on every change (nothing to lose by closing); a new one is saved by "Done".
-import { t, genreName } from './i18n.js';
+import { t, genreName, getLang } from './i18n.js';
 import { STATUSES, MARKS, SOURCES, GENRES, SCORE_MAX } from './schema.js';
 import { esc, fmtScore, toggleHalf, steamAppIdFrom, steamStoreUrl, coverUrls, entryId, sanitize } from './logic.js';
 import { icon, openPanel, closePanel, coverImg, toast } from './ui.js';
 import { store } from './store.js';
+
+// What Steam says about the game (read-only).
+function steamInfo(e) {
+  const st = e.steam;
+  if (!st) return '';
+  const lines = [];
+  if (st.reviewCount) lines.push(esc(t('card.reviews', { label: t('review.' + st.reviewScore), percent: st.reviewPercent, count: st.reviewCount.toLocaleString(getLang() === 'uk' ? 'uk-UA' : 'en-US') })));
+  lines.push(esc(t('deck.' + st.deck)));
+  if (st.uaOfficial) lines.push(esc(t('mark.uaOfficial')) + (st.uaAudio ? ` · ${esc(t('card.uaAudio'))}` : ''));
+  if (st.developers.length) lines.push(`${esc(t('card.developers'))}: ${esc(st.developers.join(', '))}`);
+  return `<span class="lbl">${esc(t('card.steamInfo'))}</span><div class="steam-info">${lines.map(l => `<span>${l}</span>`).join('')}</div>`;
+}
 
 export function openGame(id) {
   const existing = id ? store.get(id) : null;
@@ -50,8 +62,11 @@ export function openGame(id) {
       <label class="lbl" for="f-cover">${esc(t('card.cover'))}</label>
       <input class="inp" id="f-cover" value="${esc(draft.coverUrl)}" placeholder="${esc(t('card.cover.ph'))}" inputmode="url">
 
+      ${steamInfo(draft)}
+
       <span class="lbl">${esc(t('card.status'))}</span>
       <div class="statuses">${STATUSES.map(s => `<button type="button" class="status${draft.status === s ? ' on' : ''}" data-status="${s}"><i class="dot st-${s}"></i>${esc(t('status.' + s))}</button>`).join('')}</div>
+      ${draft.statusAuto ? `<p class="hint">${esc(t('card.statusAuto'))}</p>` : ''}
 
       <span class="lbl">${esc(t('card.score'))} <em class="score-word">${draft.score ? esc(t('score.' + whole)) : ''}</em></span>
       <div class="scores">
@@ -107,7 +122,8 @@ export function openGame(id) {
         render();
       };
     });
-    body.querySelectorAll('[data-status]').forEach(b => { b.onclick = () => { commit({ status: b.dataset.status }); render(); }; });
+    // A status picked by hand is final: Steam sync stops changing it.
+    body.querySelectorAll('[data-status]').forEach(b => { b.onclick = () => { commit({ status: b.dataset.status, statusAuto: false }); render(); }; });
     body.querySelectorAll('[data-score]').forEach(b => {
       b.onclick = () => {
         const n = Number(b.dataset.score);

@@ -1,0 +1,87 @@
+// OptiGames proxy (Cloudflare Worker). Steam's Web API needs a key and does
+// not let browser pages read its answers (CORS), so the app asks here.
+//
+//   GET /owned?profile=<profile link | SteamID64 | custom name>
+//       → { steamId, games: [{ appId, name, playtimeMinutes, lastPlayed }] }
+//   GET /items?ids=620,1145360,…   (up to 100)
+//       → { items: { [appId]: { genres, deck, uaOfficial, reviewPercent, … } } }
+//
+// Secrets / variables (Cloudflare dashboard → Worker → Settings → Variables):
+//   STEAM_KEY        Steam Web API key (secret)
+//   ALLOWED_ORIGINS  comma-separated, e.g. https://tavi599.github.io,http://localhost:8765
+import { parseProfile, vanityUrl, ownedGamesUrl, itemsUrl, parseVanity, parseOwned, parseItems, parseIds, allowedOrigin } from './steam-core.mjs';
+
+const OWNED_TTL = 300;          // seconds: library and hours change while playing
+const ITEM_TTL = 24 * 3600;     // seconds: store data changes rarely
+
+function reply(body, status, origin, maxAge = 0) {
+  const headers = { 'content-type': 'application/json; charset=utf-8', 'vary': 'Origin' };
+  if (origin) headers['access-control-allow-origin'] = origin;
+  if (maxAge) headers['cache-control'] = `public, max-age=${maxAge}`;
+  return new Response(JSON.stringify(body), { status, headers });
+}
+
+async function steamJson(url) {
+  const res = await fetch(url, { headers: { accept: 'application/json' } });
+  if (!res.ok) throw Object.assign(new Error(`steam ${res.status}`), { status: res.status });
+  return res.json();
+}
+
+// Per-app cache in the Cloudflare edge cache, keyed by a synthetic URL.
+const itemKey = appId => new Request(`https://optigames-cache/item/${appId}`);
+
+async function items(ids) {
+  const cache = caches.default;
+  const out = {};
+  const missing = [];
+  for (const id of ids) {
+    const hit = await cache.match(itemKey(id));
+    if (hit) out[id] = await hit.json(); else missing.push(id);
+  }
+  if (missing.length) {
+    const fresh = parseItems(await steamJson(itemsUrl(missing))) || {};
+    for (const id of missing) {
+      // Unknown or delisted apps are cached as null so they are not asked again every time.
+      const value = fresh[id] || null;
+      out[id] = value;
+      await cache.put(itemKey(id), new Response(JSON.stringify(value), { headers: { 'cache-control': `max-age=${ITEM_TTL}` } }));
+    }
+  }
+  return out;
+}
+
+async function owned(env, profileParam) {
+  const profile = parseProfile(profileParam);
+  if (!profile) return { error: 'bad_profile', status: 400 };
+  const steamId = profile.steamId || parseVanity(await steamJson(vanityUrl(env.STEAM_KEY, profile.vanity)));
+  if (!steamId) return { error: 'profile_not_found', status: 404 };
+  const games = parseOwned(await steamJson(ownedGamesUrl(env.STEAM_KEY, steamId)));
+  // Steam answers an empty object when the library is hidden.
+  if (!games) return { error: 'library_private', status: 403, steamId };
+  return { steamId, games };
+}
+
+export default {
+  async fetch(request, env) {
+    const origin = allowedOrigin(request.headers.get('origin') || '', env.ALLOWED_ORIGINS);
+    const url = new URL(request.url);
+    if (request.method === 'OPTIONS') return reply(null, 204, origin);
+    if (request.method !== 'GET') return reply({ error: 'method' }, 405, origin);
+    if (!env.STEAM_KEY) return reply({ error: 'no_key' }, 500, origin);
+    try {
+      if (url.pathname === '/owned') {
+        const r = await owned(env, url.searchParams.get('profile'));
+        return reply(r.error ? { error: r.error, steamId: r.steamId } : r, r.status || 200, origin, r.error ? 0 : OWNED_TTL);
+      }
+      if (url.pathname === '/items') {
+        const ids = parseIds(url.searchParams.get('ids'));
+        if (!ids.length) return reply({ error: 'no_ids' }, 400, origin);
+        return reply({ items: await items(ids) }, 200, origin, 3600);
+      }
+      if (url.pathname === '/') return reply({ ok: true, service: 'optigames-proxy' }, 200, origin);
+      return reply({ error: 'not_found' }, 404, origin);
+    } catch (e) {
+      return reply({ error: 'steam_unavailable', status: e.status || 0 }, 502, origin);
+    }
+  },
+};

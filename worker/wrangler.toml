@@ -1,0 +1,9 @@
+# Cloudflare Worker config. Deploy: `npx wrangler deploy` from this folder,
+# or paste index.mjs + steam-core.mjs in the Cloudflare dashboard editor.
+# The Steam key is a secret: `npx wrangler secret put STEAM_KEY` (never commit it).
+name = "optigames-proxy"
+main = "index.mjs"
+compatibility_date = "2026-12-01"
+
+[vars]
+ALLOWED_ORIGINS = "https://tavi599.github.io,http://localhost:8765,http://127.0.0.1:8765"
