@@ -195,6 +195,51 @@ function parseIds(param) {
   return ids.slice(0, MAX_IDS);
 }
 
+// Ukrainian fan translations among Steam guides and Workshop items
+// (IPublishedFileService/QueryFiles, ranked by text search). A few searches
+// per game, a constant number per request (free plan: 50 subrequests).
+const UA_SEARCHES = [
+  { text: 'українізатор', language: LANG_UKRAINIAN },
+  { text: 'українська', language: LANG_UKRAINIAN },
+  { text: 'ukrainian', language: 0 },
+];
+const UA_FILETYPES = [0, 10];   // Workshop items, all guides
+const UA_MAX = 10;
+
+const uaSearchUrls = (key, appId) => UA_SEARCHES.flatMap(({ text, language }) => UA_FILETYPES.map(filetype =>
+  `${API}/IPublishedFileService/QueryFiles/v1/?key=${encodeURIComponent(key)}&query_type=12&cursor=*&numperpage=20` +
+  `&appid=${appId}&filetype=${filetype}&language=${language}&search_text=${encodeURIComponent(text)}` +
+  '&return_short_description=true&return_vote_data=true'));
+
+// Text search also matches unrelated files, so keep only those that say
+// "Ukrainian" in the title, or "українізатор" in the description.
+const UA_TITLE_RE = /укр|ukrain|(?:^|[^a-z])ua(?:[^a-z]|$)/i;
+const UA_DESC_RE = /українізатор|ukrainian (?:translation|localization|localisation)/i;
+const GUIDE_TYPES = [9, 10];   // EWorkshopFileType WebGuide, IntegratedGuide
+
+function parseUaFiles(answers, appId) {
+  const seen = new Map();
+  for (const json of answers) {
+    for (const f of json?.response?.publishedfiledetails || []) {
+      const id = String(f?.publishedfileid || '');
+      if (!/^\d{1,20}$/.test(id) || seen.has(id)) continue;
+      if (f.result !== undefined && f.result !== 1) continue;
+      if (f.consumer_appid && f.consumer_appid !== appId) continue;
+      const title = String(f.title || '').trim();
+      if (!title || !(UA_TITLE_RE.test(title) || UA_DESC_RE.test(String(f.short_description || '')))) continue;
+      seen.set(id, {
+        id,
+        title: title.slice(0, 200),
+        kind: GUIDE_TYPES.includes(f.file_type) ? 'guide' : 'workshop',
+        url: `https://steamcommunity.com/sharedfiles/filedetails/?id=${id}`,
+        rank: (f.lifetime_subscriptions | 0) + (f.subscriptions | 0) + (f.favorited | 0) + (f.vote_data?.votes_up | 0),
+        updated: (f.time_updated | 0) * 1000,
+      });
+    }
+  }
+  return [...seen.values()].sort((a, b) => b.rank - a.rank).slice(0, UA_MAX).map(({ rank, ...rest }) => rest);
+}
+
 // CORS: only the app's own origins may read the answers.
 function allowedOrigin(origin, list) {
   const allowed = String(list || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -208,6 +253,9 @@ function allowedOrigin(origin, list) {
 //       → { steamId, games: [{ appId, name, playtimeMinutes, lastPlayed }] }
 //   GET /items?ids=620,1145360,…   (up to 100)
 //       → { items: { [appId]: { genres, deck, uaOfficial, reviewPercent, … } } }
+//   GET /uafiles?appid=620
+//       → { files: [{ id, title, kind: 'guide'|'workshop', url, updated }] }
+//       Ukrainian fan translations among the game's Steam guides and Workshop items.
 //   POST /family   body: { "token": "<the person's Steam web token>" }
 //       → { steamId, familyName, games: [{ appId, name, playtimeMinutes, lastPlayed }] }
 //       The token travels in the body (never in the URL, so it is not in
@@ -249,6 +297,19 @@ async function items(ids) {
   for (const id of ids) out[id] = fresh[id] || null;
   await cache.put(key, new Response(JSON.stringify(out), { headers: { 'cache-control': `max-age=${ITEM_TTL}` } })).catch(() => {});
   return out;
+}
+
+const uaKey = appId => new Request(`https://optigames-cache/uafiles/${appId}`);
+
+async function uaFiles(env, appId) {
+  const cache = caches.default;
+  const hit = await cache.match(uaKey(appId)).catch(() => null);
+  if (hit) return hit.json();
+  const answers = await Promise.all(uaSearchUrls(env.STEAM_KEY, appId).map(u => steamJson(u).catch(() => null)));
+  if (answers.every(a => !a)) throw Object.assign(new Error('steam'), { status: 502 });
+  const files = parseUaFiles(answers, appId);
+  await cache.put(uaKey(appId), new Response(JSON.stringify(files), { headers: { 'cache-control': `max-age=${ITEM_TTL}` } })).catch(() => {});
+  return files;
 }
 
 async function owned(env, profileParam) {
@@ -310,6 +371,11 @@ export default {
         const ids = parseIds(url.searchParams.get('ids'));
         if (!ids.length) return reply({ error: 'no_ids' }, 400, origin);
         return reply({ items: await items(ids) }, 200, origin, 3600);
+      }
+      if (url.pathname === '/uafiles') {
+        const appId = Number(url.searchParams.get('appid'));
+        if (!Number.isInteger(appId) || appId <= 0) return reply({ error: 'no_ids' }, 400, origin);
+        return reply({ files: await uaFiles(env, appId) }, 200, origin, 3600);
       }
       if (url.pathname === '/') return reply({ ok: true, service: 'optigames-proxy' }, 200, origin);
       return reply({ error: 'not_found' }, 404, origin);

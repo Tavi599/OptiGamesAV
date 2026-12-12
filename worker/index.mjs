@@ -5,6 +5,9 @@
 //       → { steamId, games: [{ appId, name, playtimeMinutes, lastPlayed }] }
 //   GET /items?ids=620,1145360,…   (up to 100)
 //       → { items: { [appId]: { genres, deck, uaOfficial, reviewPercent, … } } }
+//   GET /uafiles?appid=620
+//       → { files: [{ id, title, kind: 'guide'|'workshop', url, updated }] }
+//       Ukrainian fan translations among the game's Steam guides and Workshop items.
 //   POST /family   body: { "token": "<the person's Steam web token>" }
 //       → { steamId, familyName, games: [{ appId, name, playtimeMinutes, lastPlayed }] }
 //       The token travels in the body (never in the URL, so it is not in
@@ -13,7 +16,7 @@
 // Secrets / variables (Cloudflare dashboard → Worker → Settings → Variables):
 //   STEAM_KEY        Steam Web API key (secret)
 //   ALLOWED_ORIGINS  comma-separated, e.g. https://tavi599.github.io,http://localhost:8765
-import { tokenInfo, familyGroupUrl, sharedAppsUrl, parseFamilyGroup, parseSharedApps, parseProfile, vanityUrl, ownedGamesUrl, recentGamesUrl, mergeRecent, itemsUrl, parseVanity, parseOwned, parseItems, parseIds, allowedOrigin } from './steam-core.mjs';
+import { tokenInfo, familyGroupUrl, sharedAppsUrl, parseFamilyGroup, parseSharedApps, parseProfile, vanityUrl, ownedGamesUrl, recentGamesUrl, mergeRecent, itemsUrl, parseVanity, parseOwned, parseItems, parseIds, allowedOrigin, uaSearchUrls, parseUaFiles } from './steam-core.mjs';
 
 const OWNED_TTL = 300;          // seconds: library and hours change while playing
 const ITEM_TTL = 24 * 3600;     // seconds: store data changes rarely
@@ -47,6 +50,19 @@ async function items(ids) {
   for (const id of ids) out[id] = fresh[id] || null;
   await cache.put(key, new Response(JSON.stringify(out), { headers: { 'cache-control': `max-age=${ITEM_TTL}` } })).catch(() => {});
   return out;
+}
+
+const uaKey = appId => new Request(`https://optigames-cache/uafiles/${appId}`);
+
+async function uaFiles(env, appId) {
+  const cache = caches.default;
+  const hit = await cache.match(uaKey(appId)).catch(() => null);
+  if (hit) return hit.json();
+  const answers = await Promise.all(uaSearchUrls(env.STEAM_KEY, appId).map(u => steamJson(u).catch(() => null)));
+  if (answers.every(a => !a)) throw Object.assign(new Error('steam'), { status: 502 });
+  const files = parseUaFiles(answers, appId);
+  await cache.put(uaKey(appId), new Response(JSON.stringify(files), { headers: { 'cache-control': `max-age=${ITEM_TTL}` } })).catch(() => {});
+  return files;
 }
 
 async function owned(env, profileParam) {
@@ -108,6 +124,11 @@ export default {
         const ids = parseIds(url.searchParams.get('ids'));
         if (!ids.length) return reply({ error: 'no_ids' }, 400, origin);
         return reply({ items: await items(ids) }, 200, origin, 3600);
+      }
+      if (url.pathname === '/uafiles') {
+        const appId = Number(url.searchParams.get('appid'));
+        if (!Number.isInteger(appId) || appId <= 0) return reply({ error: 'no_ids' }, 400, origin);
+        return reply({ files: await uaFiles(env, appId) }, 200, origin, 3600);
       }
       if (url.pathname === '/') return reply({ ok: true, service: 'optigames-proxy' }, 200, origin);
       return reply({ error: 'not_found' }, 404, origin);

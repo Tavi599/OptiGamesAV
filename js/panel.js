@@ -2,10 +2,11 @@
 // on every change (nothing to lose by closing); a new one is saved by "Done".
 import { t, genreName, getLang } from './i18n.js';
 import { STATUSES, MARKS, SOURCES, GENRES, SCORE_MAX } from './schema.js';
-import { esc, fmtScore, toggleHalf, steamAppIdFrom, steamStoreUrl, LBK_CATALOG_URL, coverUrls, entryId, sanitize } from './logic.js';
+import { esc, fmtScore, toggleHalf, steamAppIdFrom, steamStoreUrl, LBK_CATALOG_URL, safeUrl, coverUrls, entryId, sanitize } from './logic.js';
 import { icon, openPanel, closePanel, coverImg, toast } from './ui.js';
 import { store } from './store.js';
 import { priorityPlace, priorityPatches } from './lists.js';
+import { uaFiles, proxyReady } from './steam.js';
 
 // What Steam says about the game (read-only).
 function steamInfo(e) {
@@ -35,6 +36,32 @@ export function openGame(id) {
     Object.assign(draft, patch);
     if (existing) store.save(existing.id, draft);
   };
+
+  // Steam guides / Workshop items with a Ukrainian translation. Drawn into its own
+  // box when the answer comes, so typing elsewhere in the card is not disturbed.
+  const ua = { appId: 0, state: '', files: [] };
+  function drawUa() {
+    const box = body.querySelector('#ua-files');
+    if (!box) return;
+    if (ua.appId !== draft.steamAppId) {
+      Object.assign(ua, { appId: draft.steamAppId, state: 'loading', files: [] });
+      const asked = ua.appId;
+      uaFiles(asked).then(files => { if (ua.appId === asked) Object.assign(ua, { state: 'done', files: files || [] }); },
+        () => { if (ua.appId === asked) ua.state = 'error'; }).then(drawUa);
+    }
+    const head = `<span class="lbl">${esc(t('card.uaSteam'))}</span>`;
+    if (ua.state !== 'done') { box.innerHTML = `${head}<p class="hint">${esc(t(ua.state === 'error' ? 'card.uaSteam.error' : 'card.uaSteam.loading'))}</p>`; return; }
+    if (!ua.files.length) { box.innerHTML = `${head}<p class="hint">${esc(t('card.uaSteam.none'))}</p>`; return; }
+    box.innerHTML = head + `<ul class="ua-list">${ua.files.map((f, i) => {
+      const used = draft.uaFanTranslation && draft.uaFanTranslationUrl === f.url;
+      return `<li><a href="${esc(safeUrl(f.url))}" target="_blank" rel="noopener noreferrer">${esc(f.title)}</a>
+        <span class="muted small">${esc(t(f.kind === 'guide' ? 'card.uaSteam.guide' : 'card.uaSteam.workshop'))}</span>
+        ${used ? `<span class="muted small">· ${esc(t('card.uaSteam.used'))}</span>` : `<button type="button" class="linkbtn" data-ua="${i}">${esc(t('card.uaSteam.use'))}</button>`}</li>`;
+    }).join('')}</ul>`;
+    box.querySelectorAll('[data-ua]').forEach(b => {
+      b.onclick = () => { commit({ uaFanTranslation: true, uaFanTranslationUrl: safeUrl(ua.files[Number(b.dataset.ua)].url) }); render(); };
+    });
+  }
 
   function render() {
     const whole = draft.score ? Math.floor(draft.score) : 0;
@@ -85,6 +112,7 @@ export function openGame(id) {
       <span class="lbl">${esc(t('card.marks'))}</span>
       <div class="chips wrapchips">${MARKS.map(m => `<button type="button" class="chip${draft[m] ? ' on' : ''}" data-mark="${m}" aria-pressed="${draft[m]}">${esc(t('mark.' + m))}</button>`).join('')}</div>
       ${draft.title ? `<a class="btn ghost sm lbk" id="f-lbk" href="${esc(LBK_CATALOG_URL)}" target="_blank" rel="noopener noreferrer">${icon('external')}${esc(t('card.findLbk'))}</a>` : ''}
+      ${draft.steamAppId && proxyReady() ? `<div class="ua-files" id="ua-files" aria-live="polite"></div>` : ''}
       ${draft.uaFanTranslation ? `
         <label class="lbl" for="f-fan">${esc(t('card.fanUrl'))}</label>
         <input class="inp" id="f-fan" value="${esc(draft.uaFanTranslationUrl)}" placeholder="https://…" inputmode="url">` : ''}
@@ -187,6 +215,7 @@ export function openGame(id) {
       }
       closePanel();
     };
+    drawUa();
   }
 
   render();
