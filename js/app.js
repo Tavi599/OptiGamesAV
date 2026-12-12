@@ -189,7 +189,7 @@ function renderSteamBox() {
 
 // Steam family library: the person pastes their own short-lived Steam web
 // token; it stays on this device and is dropped when it expires.
-const TOKEN_PAGE = 'https://store.steampowered.com/pointssummary/ajaxgetasyncconfig';
+const TOKEN_PAGE = 'https://store.steampowered.com/';
 function renderFamilyBox() {
   const box = top.querySelector('#family-box');
   if (!box) return;
@@ -211,6 +211,7 @@ function renderFamilyBox() {
            <li>${esc(t('family.step1'))}</li>
            <li><a href="${TOKEN_PAGE}" target="_blank" rel="noopener noreferrer">${esc(t('family.step2'))}</a></li>
            <li>${esc(t('family.step3'))}</li>
+           <li>${esc(t('family.step4'))}</li>
          </ol>
          <textarea class="inp" id="family-token" spellcheck="false" autocomplete="off" placeholder="${esc(t('family.token.ph'))}" aria-label="${esc(t('family.token'))}"></textarea>
          <div class="row"><button type="button" class="btn sm primary" id="family-on" ${proxyReady() ? '' : 'disabled'}>${esc(t('family.load'))}</button></div>`}

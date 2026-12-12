@@ -15,6 +15,8 @@ test('token: the whole Steam answer or the bare token is accepted', () => {
   const page = `{"success":1,"data":{"webapi_token":"${TOKEN}","other":1}}`;
   assert.equal(tokenFromInput(page), TOKEN);
   assert.equal(tokenFromInput(`  ${TOKEN}\n`), TOKEN);
+  assert.equal(tokenFromInput(`${ME}%7C%7C${TOKEN}`), TOKEN);
+  assert.equal(tokenFromInput(`${ME}||${TOKEN}`), TOKEN);
   assert.equal(tokenFromInput('hello'), '');
   assert.equal(tokenFromInput('{"success":1,"data":{}}'), '');
 });
