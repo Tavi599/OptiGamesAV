@@ -249,9 +249,24 @@ function parseUaFiles(answers, appId) {
 const KULI_CURATOR = 44691570;
 const KULI_PAGE = 100;
 const KULI_MAX_PAGES = 30;   // ~3000 games; stays under 50 subrequests
-const kuliPageUrl = start =>
-  `https://store.steampowered.com/curator/${KULI_CURATOR}/ajaxgetfilteredrecommendations/` +
+const curatorPageUrl = (curator, start) =>
+  `https://store.steampowered.com/curator/${curator}/ajaxgetfilteredrecommendations/` +
   `?query=&start=${start}&count=${KULI_PAGE}&tagids=&sort=recent&types=0&l=ukrainian`;
+const kuliPageUrl = start => curatorPageUrl(KULI_CURATOR, start);
+
+// Curators the person trusts to warn about games by Russian developers
+// (a "not recommended" review from any of them flags the game):
+// Український Гік, Sho Po Razraby?, Sich vol.3. Same list in js/ru.js.
+const RU_CURATORS = [43029389, 44983949, 45525669];
+// One curator per request: 1 cache.match + up to 45 pages + 1 cache.put < 50 subrequests.
+const RU_MAX_PAGES = 45;
+const RU_TEXT_MAX = 160;
+// { [appId]: text } for the curator's "not recommended" reviews.
+function ruMap(recs) {
+  const map = {};
+  for (const r of recs) if (r.verdict === 'not_recommended') map[r.appId] = r.text.slice(0, RU_TEXT_MAX);
+  return map;
+}
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
 const decode = s => s.replace(/&(#\d+|#x[\da-f]+|\w+);/gi, (m, e) => {
@@ -275,7 +290,8 @@ function outLink(href) {
 // A fan (unofficial) translation, not an official one or a warning.
 const KULI_FAN_RE = /українізатор|неофіційн|фанатськ|машинн|unofficial|fan translation/i;
 
-function parseKuliPage(json) {
+// Any curator's page of recommendations (KULI, the RU-warning curators).
+function parseCuratorPage(json) {
   if (!json || !json.success || typeof json.results_html !== 'string') return null;
   const out = [];
   for (const block of json.results_html.split(/<div[^>]*class="recommendation"[^>]*>/).slice(1)) {
@@ -288,6 +304,8 @@ function parseKuliPage(json) {
   }
   return { total: Number(json.total_count) || 0, recs: out };
 }
+
+const parseKuliPage = parseCuratorPage;
 
 // { [appId]: { text, url } } for fan translations only.
 function kuliFanMap(recs) {
@@ -318,6 +336,9 @@ function allowedOrigin(origin, list) {
 //   GET /kuli
 //       → { apps: { [appId]: { text, url } } }
 //       Fan Ukrainian translations listed by the KULI catalog's Steam curator.
+//   GET /ru?curator=43029389   (one of RU_CURATORS)
+//       → { apps: { [appId]: text } }
+//       Games the curator does not recommend: it warns about Russian developers.
 //   POST /family   body: { "token": "<the person's Steam web token>" }
 //       → { steamId, familyName, games: [{ appId, name, playtimeMinutes, lastPlayed }] }
 //       The token travels in the body (never in the URL, so it is not in
@@ -374,26 +395,32 @@ async function uaFiles(env, appId) {
   return files;
 }
 
-const KULI_KEY = new Request('https://optigames-cache/kuli/v1');
-async function kuli() {
+// Every review of a Steam curator, page by page, cached under `key`;
+// pick() turns the reviews into the answer.
+async function curatorAll(key, pageUrl, maxPages, pick) {
   const cache = caches.default;
-  const hit = await cache.match(KULI_KEY).catch(() => null);
+  const hit = await cache.match(key).catch(() => null);
   if (hit) return hit.json();
   const page = async start => {
-    const res = await fetch(kuliPageUrl(start), { headers: { accept: 'application/json' } });
+    const res = await fetch(pageUrl(start), { headers: { accept: 'application/json' } });
     if (!res.ok) throw Object.assign(new Error(`store ${res.status}`), { status: res.status });
-    return parseKuliPage(await res.json());
+    return parseCuratorPage(await res.json());
   };
   const first = await page(0);
   if (!first) throw Object.assign(new Error('store'), { status: 502 });
-  const pages = Math.min(KULI_MAX_PAGES, Math.ceil(first.total / KULI_PAGE));
+  const pages = Math.min(maxPages, Math.ceil(first.total / KULI_PAGE));
   const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => page((i + 1) * KULI_PAGE).catch(() => null)));
-  const apps = kuliFanMap([first, ...rest].flatMap(p => p?.recs || []));
+  const apps = pick([first, ...rest].flatMap(p => p?.recs || []));
   // A partial answer is cached for an hour only, a full one for a day.
   const ttl = rest.every(Boolean) ? ITEM_TTL : 3600;
-  await cache.put(KULI_KEY, new Response(JSON.stringify(apps), { headers: { 'cache-control': `max-age=${ttl}` } })).catch(() => {});
+  await cache.put(key, new Response(JSON.stringify(apps), { headers: { 'cache-control': `max-age=${ttl}` } })).catch(() => {});
   return apps;
 }
+
+const KULI_KEY = new Request('https://optigames-cache/kuli/v1');
+const kuli = () => curatorAll(KULI_KEY, kuliPageUrl, KULI_MAX_PAGES, kuliFanMap);
+const ru = curator => curatorAll(new Request(`https://optigames-cache/ru/v1/${curator}`),
+  start => curatorPageUrl(curator, start), RU_MAX_PAGES, ruMap);
 
 async function owned(env, profileParam) {
   const profile = parseProfile(profileParam);
@@ -456,6 +483,11 @@ export default {
         return reply({ items: await items(ids) }, 200, origin, 3600);
       }
       if (url.pathname === '/kuli') return reply({ apps: await kuli() }, 200, origin, 3600);
+      if (url.pathname === '/ru') {
+        const curator = Number(url.searchParams.get('curator'));
+        if (!RU_CURATORS.includes(curator)) return reply({ error: 'bad_curator' }, 400, origin);
+        return reply({ apps: await ru(curator) }, 200, origin, 3600);
+      }
       if (url.pathname === '/uafiles') {
         const appId = Number(url.searchParams.get('appid'));
         if (!Number.isInteger(appId) || appId <= 0) return reply({ error: 'no_ids' }, 400, origin);

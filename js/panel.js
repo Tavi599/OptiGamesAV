@@ -9,6 +9,28 @@ import { priorityPlace, priorityPatches } from './lists.js';
 import { uaFiles, proxyReady } from './steam.js';
 import { uaCheckPatch } from './steamsync.js';
 import { deckKey } from './filters.js';
+import { curatorUrl } from './ru.js';
+
+// "Game by Russian developers": what the trusted curators say and the person's own word.
+function ruBlock(d) {
+  const sources = d.steamAppId ? store.ruSources(d.steamAppId) : [];
+  const flagged = store.isRuDev(d.steamAppId, d);
+  if (!flagged && !sources.length && d.ruMark !== 'yes') {
+    return `<button type="button" class="linkbtn ru-act" data-ru="yes">${esc(t('ru.markYes'))}</button>`;
+  }
+  const list = sources.map(s => `<li><a href="${esc(curatorUrl(s.curator.id))}" target="_blank" rel="noopener noreferrer">${esc(s.curator.name)}</a>${s.text ? ` <span class="muted">${esc(s.text)}</span>` : ''}</li>`).join('');
+  return `<div class="ru-box${flagged ? ' on' : ''}">
+    <b>${esc(t('ru.title'))}</b>
+    ${d.ruMark === 'yes' ? `<p class="small">${esc(t('ru.byYou'))}</p>` : ''}
+    ${d.ruMark === 'no' ? `<p class="small">${esc(t('ru.notRu'))}</p>` : ''}
+    ${sources.length ? `<p class="small muted">${esc(t('ru.byCurators'))}</p><ul class="ua-list ru-list">${list}</ul>` : ''}
+    <div class="row">
+      ${flagged ? `<button type="button" class="btn sm ghost" data-ru="no">${esc(t('ru.markNo'))}</button>` : ''}
+      ${!flagged ? `<button type="button" class="btn sm ghost" data-ru="yes">${esc(t('ru.markYes'))}</button>` : ''}
+      ${d.ruMark ? `<button type="button" class="btn sm ghost" data-ru="">${esc(t('ru.reset'))}</button>` : ''}
+    </div>
+  </div>`;
+}
 
 // What Steam says about the game (read-only).
 function steamInfo(e) {
@@ -109,9 +131,11 @@ export function openGame(id) {
       <input class="inp" id="f-cover" value="${esc(draft.coverUrl)}" placeholder="${esc(t('card.cover.ph'))}" inputmode="url">
 
       ${steamInfo(draft)}
+      ${existing ? ruBlock(draft) : ''}
 
       <div class="row-btns">
         <button type="button" class="favbtn${draft.favorite ? ' on' : ''}" id="fav" aria-pressed="${draft.favorite}">${icon('bookmark')}${esc(t(draft.favorite ? 'card.favorite.on' : 'card.favorite.add'))}</button>
+        ${existing && draft.steamAppId ? (() => { const on = store.isIgnored(draft.steamAppId); return `<button type="button" class="favbtn ign${on ? ' on' : ''}" id="ign" aria-pressed="${on}" title="${esc(t('ignore.hint'))}">${esc(t(on ? 'ignore.on' : 'ignore.add'))}</button>`; })() : ''}
         ${existing ? (() => { const n = priorityPlace(store.list(), existing.id); return `<button type="button" class="favbtn prio${n ? ' on' : ''}" id="prio" aria-pressed="${!!n}">${esc(n ? t('prio.in', { n }) : t('prio.add'))}</button>`; })() : ''}
       </div>
 
@@ -200,6 +224,9 @@ export function openGame(id) {
       draft.priority = store.get(existing.id)?.priority || 0;
       render();
     };
+    body.querySelectorAll('[data-ru]').forEach(b => { b.onclick = () => { commit({ ruMark: b.dataset.ru }); render(); }; });
+    const ign = $('#ign');
+    if (ign) ign.onclick = () => { store.setIgnored(draft.steamAppId, draft.title, !store.isIgnored(draft.steamAppId)); render(); };
     body.querySelectorAll('[data-mark]').forEach(b => { b.onclick = () => { commit({ [b.dataset.mark]: !draft[b.dataset.mark] }); render(); }; });
     body.querySelectorAll('[data-genre]').forEach(b => {
       b.onclick = () => {

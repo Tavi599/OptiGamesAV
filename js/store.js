@@ -7,6 +7,7 @@ import { DEFAULT_VIEW } from './filters.js';
 import { sanitizeCollections } from './lists.js';
 import { sanitizeProfiles, profileKeys, MAIN_ID } from './profiles.js';
 import { sanitizePlaylog, addPlay, setRecent } from './playlog.js';
+import { sanitizeRuIndex, sanitizeIgnored, setIgnored, mergeIgnored, isRuDev, isIgnored, hiddenFromOffers, ruSources } from './ru.js';
 
 function load(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
@@ -39,7 +40,16 @@ const settings = {
   ...stored,
   view: { ...DEFAULT_VIEW, ...(stored.view || {}) },
   collections: sanitizeCollections(stored.collections),
+  ignored: sanitizeIgnored(stored.ignored),
+  // Hide games by Russian developers from recommendations and deals.
+  hideRu: stored.hideRu !== false,
 };
+
+// The trusted curators' list (ru.js): the same for every list on the device.
+const RU_KEY = 'ogav.ru.v1';
+let ruIndex = sanitizeRuIndex(load(RU_KEY, null));
+const entryOf = appId => (appId ? entries[`steam:${appId}`] : null) || null;
+const live = e => (e && !e.deleted ? e : null);
 
 const subscribers = new Set();
 const emit = () => subscribers.forEach(fn => fn());
@@ -54,6 +64,21 @@ export const store = {
   setCollections(list) { settings.collections = sanitizeCollections(list); persist(SETTINGS_KEY, settings); emit(); },
 
   onChange(fn) { subscribers.add(fn); },
+
+  // "Russian developers" and "Ignore" (ru.js), by Steam App ID — for the
+  // library, recommendations and deals alike.
+  ruIndex: () => ruIndex,
+  setRuIndex(index) { ruIndex = index; persist(RU_KEY, index); emit(); },
+  ruSources: appId => ruSources(appId, ruIndex),
+  isRuDev: (appId, entry = live(entryOf(appId))) => isRuDev(appId, { entry, ruIndex }),
+  isIgnored: appId => isIgnored(appId, settings.ignored),
+  hiddenFromOffers: appId => hiddenFromOffers(appId, { entry: live(entryOf(appId)), ruIndex, ignored: settings.ignored, hideRu: settings.hideRu }),
+  setIgnored(appId, title, on) { settings.ignored = setIgnored(settings.ignored, appId, title, on, Date.now()); persist(SETTINGS_KEY, settings); emit(); },
+  mergeIgnored(incoming) {
+    const next = mergeIgnored(settings.ignored, incoming);
+    if (JSON.stringify(next) === JSON.stringify(settings.ignored)) return;
+    settings.ignored = next; persist(SETTINGS_KEY, settings); emit();
+  },
 
   // Lists on this device. The caller reloads the page after switching.
   profiles: () => profiles,
