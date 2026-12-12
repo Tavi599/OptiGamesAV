@@ -23,11 +23,17 @@ export const SORTS = [
   { id: 'added', defaultDir: -1, cmp: numeric('added') },
   { id: 'updated', defaultDir: -1, cmp: numeric('updated') },
   { id: 'review', defaultDir: -1, cmp: numeric('reviewPercent', (e, f) => e.steam?.[f]) },
+  // Verified → playable → unsupported; not checked by Steam goes last.
+  { id: 'deck', defaultDir: -1, cmp: numeric('deck', (e, f) => e.steam?.[f]) },
   { id: 'status', defaultDir: 1, cmp: (a, b, dir) =>
     (STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status)) * dir || byTitle(a, b) },
 ];
 
-export const DEFAULT_VIEW = { q: '', status: 'all', favorite: false, genres: [], marks: [], source: 'all', family: 'hide', sort: 'score', dir: -1 };
+export const DEFAULT_VIEW = { q: '', status: 'all', favorite: false, genres: [], marks: [], source: 'all', deck: 'all', family: 'hide', sort: 'score', dir: -1 };
+
+// Steam Deck category of a game, by DECK number (0 = Steam has not checked it).
+export const DECK_KEYS = ['unknown', 'unsupported', 'playable', 'verified'];
+export const deckKey = e => DECK_KEYS[e.steam?.deck || 0] || 'unknown';
 
 // Lower-case text a game can be found by: title, note and genre names in the
 // current language (so "стратегія" finds strategy games).
@@ -41,6 +47,7 @@ export function matches(entry, view) {
   if (v.status !== 'all' && entry.status !== v.status) return false;
   if (v.favorite && !entry.favorite) return false;
   if (v.source !== 'all' && entry.source !== v.source) return false;
+  if (DECK_KEYS.includes(v.deck) && deckKey(entry) !== v.deck) return false;
   // All chosen genres / marks must be present (narrowing, like the examples).
   if (v.genres.some(g => !entry.genres.includes(g))) return false;
   if (v.marks.some(m => MARKS.includes(m) && !hasMark(entry, m))) return false;
@@ -88,5 +95,5 @@ export function favoriteCount(entries, view) {
 
 export const isFiltered = view => {
   const v = { ...DEFAULT_VIEW, ...view };
-  return Boolean(v.q.trim() || v.status !== 'all' || v.favorite || v.source !== 'all' || v.genres.length || v.marks.length);
+  return Boolean(v.q.trim() || v.status !== 'all' || v.favorite || v.source !== 'all' || DECK_KEYS.includes(v.deck) || v.genres.length || v.marks.length);
 };

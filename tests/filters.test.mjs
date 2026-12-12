@@ -76,3 +76,17 @@ test('favorite is a separate flag: filters on top of any status', () => {
   assert.equal(favoriteCount(list, {}), 2);
   assert.equal(isFiltered({ favorite: true }), true);
 });
+
+test('Steam Deck: filter by category and sort verified first', () => {
+  const list = [
+    { id: 'steam:11', title: 'A', steam: { deck: 2 } },
+    { id: 'steam:12', title: 'B', steam: { deck: 3 } },
+    { id: 'steam:13', title: 'C' },
+    { id: 'steam:14', title: 'D', steam: { deck: 1 } },
+  ].map(sanitize);
+  assert.deepEqual(visibleGames(list, { deck: 'verified' }).map(e => e.title), ['B']);
+  assert.deepEqual(visibleGames(list, { deck: 'unknown' }).map(e => e.title), ['C']);
+  assert.deepEqual(visibleGames(list, { sort: 'deck', dir: -1 }).map(e => e.title), ['B', 'A', 'D', 'C']);
+  assert.equal(isFiltered({ deck: 'playable' }), true);
+  assert.equal(isFiltered({ deck: 'all' }), false);
+});
