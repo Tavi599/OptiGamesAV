@@ -364,7 +364,8 @@ button.sbar:hover{background:var(--surface2)}
 .deckline{display:inline-flex; align-items:center; gap:6px; font-weight:700}
 .deckline .ic{width:16px; height:16px}
 /* Drop-down lists in the site's style (select.js); the native select stays hidden */
-.csel-native{position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; overflow:hidden}
+:has(> .csel-native){position:relative}
+.csel-native{position:absolute; left:0; top:0; width:1px; height:1px; opacity:0; pointer-events:none; overflow:hidden}
 .csel-btn{display:flex; align-items:center; gap:8px; min-width:0; border:0; background:none; color:var(--text); font-size:14px; font-weight:600; cursor:pointer; text-align:left; padding:0}
 .field .csel-btn{flex:1; height:38px}
 .csel-btn.inp{padding:10px 14px; border:1px solid var(--line)}
@@ -420,3 +421,6 @@ label.check{display:flex; align-items:center; gap:8px; font-size:14px; cursor:po
 .recs .rec.on{color:var(--amber); font-weight:700; display:flex; gap:5px; align-items:center}
 .recs .rec.on .ic{width:14px; height:14px}
 .deal-acts{display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center}
+/* Clean covers: only the score and the title stay */
+.grid.clean .badges,.grid.clean .review,.grid.clean .hours{display:none}
+.rb.on{color:var(--accent); border-color:var(--accent)}
