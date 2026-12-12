@@ -70,9 +70,12 @@ test('genres from Steam only fill an empty list', () => {
 
 test('idsNeedingItems: new, never fetched or older than a week', () => {
   const entries = [
-    sanitize({ id: 'steam:620', title: 'P', steam: { deck: 3 }, metaAt: NOW - DAY, updated: 1 }),
-    sanitize({ id: 'steam:1145360', title: 'H', steam: { deck: 3 }, metaAt: NOW - 30 * DAY, updated: 1 }),
+    sanitize({ id: 'steam:620', title: 'P', steam: { deck: 3, cover: '' }, metaAt: NOW - DAY, updated: 1 }),
+    sanitize({ id: 'steam:1145360', title: 'H', steam: { deck: 3, cover: '' }, metaAt: NOW - 30 * DAY, updated: 1 }),
     { id: 'steam:999', deleted: true, updated: 1 },
   ];
   assert.deepEqual(idsNeedingItems(entries, owned, NOW), [1145360, 413150]);
+  // Fresh data saved before covers were asked for is fetched once more.
+  entries[0] = sanitize({ id: 'steam:620', title: 'P', steam: { deck: 3 }, metaAt: NOW - DAY, updated: 1 });
+  assert.deepEqual(idsNeedingItems(entries, owned, NOW), [620, 1145360, 413150]);
 });

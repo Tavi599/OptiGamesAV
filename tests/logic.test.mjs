@@ -97,3 +97,11 @@ test('lbkSearchUrl searches LBK Launcher site by title', () => {
   assert.equal(u.hostname, 'www.google.com');
   assert.equal(u.searchParams.get('q'), 'site:lbklauncher.com Alien: Isolation & Co');
 });
+
+test('covers: hashed Steam picture path from store data comes after own link', () => {
+  const e = sanitize({ id: 'steam:2988580', title: 'Y0', steamAppId: 2988580, steam: { cover: 'steam/apps/2988580/ab12/library_600x900.jpg?t=17', header: '../x.jpg' } });
+  assert.equal(e.steam.header, '');
+  const urls = coverUrls(e);
+  assert.equal(urls[0], 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2988580/ab12/library_600x900.jpg?t=17');
+  assert.equal(sanitize({ id: 'steam:1', title: 'Old', steam: {} }).steam.cover, undefined);
+});
