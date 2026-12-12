@@ -130,7 +130,6 @@ export const DICT = {
   'stats.games': ['Games', 'Ігор'],
   'stats.familyN': ['{n} from family', 'із них сімейних: {n}'],
   'stats.hours': ['Hours played', 'Годин у грі'],
-  'stats.perGame': ['{h} h per played game', '{h} год на зіграну гру'],
   'stats.played': ['Played', 'Запускав'],
   'stats.never': ['{n} never started', 'ще не запускав: {n}'],
   'stats.avgScore': ['Average score', 'Середня оцінка'],
