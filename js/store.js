@@ -20,7 +20,12 @@ function persist(key, value) {
 // Several lists on one device: the active one decides which keys are read.
 // Switching lists reloads the page, so everything below sees one list only.
 const PROFILES_KEY = 'ogav.profiles.v1';
-let profiles = sanitizeProfiles(load(PROFILES_KEY, null));
+const storedProfiles = load(PROFILES_KEY, null);
+let profiles = sanitizeProfiles(storedProfiles);
+// Which account had its PIN entered in this browser session (tab closes = locked again).
+const UNLOCKED_KEY = 'ogav.unlocked';
+const sessionGet = key => { try { return sessionStorage.getItem(key); } catch { return null; } };
+const sessionSet = (key, value) => { try { if (value) sessionStorage.setItem(key, value); else sessionStorage.removeItem(key); } catch { /* ignore */ } };
 const { entries: ENTRIES_KEY, settings: SETTINGS_KEY, playlog: PLAYLOG_KEY } = profileKeys(profiles.active);
 // Minutes gained per game per day (this device only): week / month on the stats page.
 let playlog = sanitizePlaylog(load(PLAYLOG_KEY, null));
@@ -36,6 +41,7 @@ for (const raw of Object.values(load(ENTRIES_KEY, {}))) {
   if (clean) entries[clean.id] = clean;
 }
 const stored = load(SETTINGS_KEY, {});
+const FRESH = storedProfiles === null && Object.keys(entries).length === 0 && load(SETTINGS_KEY, null) === null;
 const settings = {
   lang: defaultLang(globalThis.navigator?.language),
   ...stored,
@@ -89,8 +95,12 @@ export const store = {
     settings.ignored = next; persist(SETTINGS_KEY, settings); emit();
   },
 
-  // Lists on this device. The caller reloads the page after switching.
+  // Local accounts on this device. The caller reloads the page after switching.
   profiles: () => profiles,
+  // A device that never saved anything: the welcome screen offers sign-up.
+  freshDevice: () => FRESH,
+  unlockedId: () => sessionGet(UNLOCKED_KEY),
+  setUnlocked(id) { sessionSet(UNLOCKED_KEY, id); },
   seedProfile(id, startSettings) { persist(profileKeys(id).settings, startSettings); },
   setProfiles(next) {
     const clean = sanitizeProfiles(next);

@@ -16,7 +16,8 @@ import { syncNow, startAutoSync, onSyncState, syncState, proxyReady, familyState
 import { tokenFromInput, tokenInfo } from './steamsync.js';
 import { driveReady, driveState, onDriveState, driveAccount, driveSignedIn, signIn, signOut, syncDrive, startDriveSync } from './gdrive.js';
 import { RU_CURATORS, ignoredList } from './ru.js';
-import { MAIN_ID, addProfile, renameProfile, removeProfile, setActive, newProfileId } from './profiles.js';
+import { MAIN_ID, PIN_MAX, renameProfile, removeProfile, setActive, checkName, checkPin, makePin, verifyPin, setPin, signOut as signOutLocal, needsSignIn } from './profiles.js';
+import { renderAuth, accountName } from './auth.js';
 
 setLang(store.settings.lang);
 
@@ -51,7 +52,7 @@ function renderTop() {
     <label class="field lang lang-d">${icon('globe')}<select id="lang" aria-label="${esc(t('language'))}">
       ${LANGS.map(([code, name]) => `<option value="${code}"${code === getLang() ? ' selected' : ''}>${esc(name)}</option>`).join('')}
     </select></label>
-    <details class="dd acc-dd"><summary class="rb acc-btn${driveAccount() ? ' on' : ''}" title="${esc(t('acc.title'))}" aria-label="${esc(t('acc.title'))}">${icon('user')}${store.profiles().list.length > 1 ? `<span class="acc-name">${esc(profileName(activeProfile()))}</span>` : ''}</summary>
+    <details class="dd acc-dd"><summary class="rb acc-btn${driveAccount() ? ' on' : ''}" title="${esc(t('acc.title'))}" aria-label="${esc(t('acc.title'))}">${icon('user')}${store.profiles().list.length > 1 || activeProfile().name ? `<span class="acc-name">${esc(accountName(activeProfile()))}</span>` : ''}</summary>
       <div class="pop menu">
         <div class="steam-box" id="google-box"></div>
         <hr>
@@ -90,50 +91,75 @@ function renderTop() {
   top.querySelector('#import').onclick = importBackup;
 }
 
-// Lists on this device: switch, add, rename, delete. Switching reloads the
-// page, because the store reads one list at start.
+// Local accounts on this device: switch, sign out, register, rename, PIN,
+// delete. Switching reloads the page, because the store reads one account at
+// start; an account with a PIN asks for it on the sign-in screen.
 const activeProfile = () => store.profiles().list.find(p => p.id === store.profiles().active);
-const profileName = p => p.name || (p.id === MAIN_ID ? t('prof.main') : '…');
-let profEdit = null; // null | 'new' | 'rename'
+let profEdit = null; // null | 'rename' | 'pin'
 let profConfirm = false;
+let profErr = '';
 function renderProfileBox() {
   const box = top.querySelector('#prof-box');
   if (!box) return;
   const reg = store.profiles();
   const cur = activeProfile();
+  let form = '';
+  if (profEdit === 'rename') {
+    form = `<input class="inp" id="prof-name" maxlength="40" placeholder="${esc(t('prof.name.ph'))}" aria-label="${esc(t('auth.name'))}" value="${esc(cur.name || accountName(cur))}">`;
+  } else if (profEdit === 'pin') {
+    form = `${cur.pin ? `<input class="inp" id="prof-old" type="password" autocomplete="current-password" maxlength="${PIN_MAX}" placeholder="${esc(t('auth.oldPin'))}" aria-label="${esc(t('auth.oldPin'))}">` : ''}
+      <input class="inp" id="prof-pin" type="password" autocomplete="new-password" maxlength="${PIN_MAX}" placeholder="${esc(t('auth.newPin'))}" aria-label="${esc(t('auth.newPin'))}">
+      <input class="inp" id="prof-pin2" type="password" autocomplete="new-password" maxlength="${PIN_MAX}" placeholder="${esc(t('auth.repeatPin'))}" aria-label="${esc(t('auth.repeatPin'))}">
+      <p class="small muted">${esc(t(cur.pin ? 'auth.pin.change' : 'auth.pin.hint'))}</p>`;
+  }
   box.innerHTML = `<b>${esc(t('prof.title'))}</b>
     <select class="inp" id="prof-sel" aria-label="${esc(t('prof.active'))}">
-      ${reg.list.map(p => `<option value="${esc(p.id)}"${p.id === reg.active ? ' selected' : ''}>${esc(profileName(p))}</option>`).join('')}
+      ${reg.list.map(p => `<option value="${esc(p.id)}"${p.id === reg.active ? ' selected' : ''}>${esc(accountName(p))}${p.pin ? ' 🔒' : ''}</option>`).join('')}
     </select>
     ${profEdit
-      ? `<input class="inp" id="prof-name" maxlength="40" placeholder="${esc(t('prof.name.ph'))}" aria-label="${esc(t('prof.name'))}" value="${profEdit === 'rename' ? esc(cur.name || profileName(cur)) : ''}">
+      ? `${form}${profErr ? `<p class="err" role="alert">${esc(t('auth.err.' + profErr))}</p>` : ''}
          <div class="row"><button type="button" class="btn sm primary" id="prof-save">${esc(t('prof.save'))}</button>
          <button type="button" class="btn sm ghost" id="prof-cancel">${esc(t('prof.cancel'))}</button></div>`
-      : `<div class="row"><button type="button" class="btn sm" id="prof-new">${esc(t('prof.new'))}</button>
-         <button type="button" class="btn sm ghost" id="prof-ren">${esc(t('prof.rename'))}</button>
+      : `<div class="row"><button type="button" class="btn sm" id="prof-new">${esc(t('auth.register'))}</button>
+         <button type="button" class="btn sm ghost" id="prof-out">${esc(t('auth.signOut'))}</button></div>
+         <div class="row"><button type="button" class="btn sm ghost" id="prof-ren">${esc(t('prof.rename'))}</button>
+         <button type="button" class="btn sm ghost" id="prof-pinbtn">${esc(t(cur.pin ? 'auth.pin.edit' : 'auth.pin.set'))}</button>
          ${cur.id !== MAIN_ID ? `<button type="button" class="btn sm ghost${profConfirm ? ' danger' : ''}" id="prof-del">${esc(t(profConfirm ? 'prof.confirm' : 'prof.delete'))}</button>` : ''}</div>`}
     <p class="small muted">${esc(t('prof.hint'))}</p>`;
-  const go = reg2 => { store.setProfiles(reg2); location.reload(); };
+  const go = (reg2, hash = '') => { store.setProfiles(reg2); location.replace(location.pathname + location.search + hash); location.reload(); };
+  const reopen = () => { renderProfileBox(); top.querySelector('.acc-dd').open = true; };
   box.querySelector('#prof-sel').onchange = e => go(setActive(reg, e.target.value));
   const q = sel => box.querySelector(sel);
-  if (q('#prof-new')) q('#prof-new').onclick = () => { profEdit = 'new'; profConfirm = false; renderProfileBox(); q('#prof-name')?.focus(); };
-  if (q('#prof-ren')) q('#prof-ren').onclick = () => { profEdit = 'rename'; profConfirm = false; renderProfileBox(); q('#prof-name')?.focus(); };
-  if (q('#prof-cancel')) q('#prof-cancel').onclick = () => { profEdit = null; renderProfileBox(); };
+  const edit = what => () => { profEdit = what; profConfirm = false; profErr = ''; reopen(); box.querySelector('input')?.focus(); };
+  if (q('#prof-new')) q('#prof-new').onclick = () => go(signOutLocal(reg), '#signup');
+  if (q('#prof-out')) q('#prof-out').onclick = () => { store.setUnlocked(''); go(signOutLocal(reg)); };
+  if (q('#prof-ren')) q('#prof-ren').onclick = edit('rename');
+  if (q('#prof-pinbtn')) q('#prof-pinbtn').onclick = edit('pin');
+  if (q('#prof-cancel')) q('#prof-cancel').onclick = () => { profEdit = null; profErr = ''; reopen(); };
   if (q('#prof-del')) q('#prof-del').onclick = () => {
-    if (!profConfirm) { profConfirm = true; renderProfileBox(); return; }
+    if (!profConfirm) { profConfirm = true; reopen(); return; }
     go(removeProfile(reg, cur.id));
   };
-  const save = () => {
-    const name = q('#prof-name').value.trim();
-    if (profEdit === 'rename') { store.setProfiles(renameProfile(reg, cur.id, name)); profEdit = null; renderTop(); top.querySelector('.acc-dd').open = true; return; }
-    if (!name) return;
-    const id = newProfileId();
-    // A new list starts in the same language as this one.
-    store.seedProfile(id, { lang: getLang() });
-    go(setActive(addProfile(reg, name, id), id));
+  const save = async () => {
+    if (profEdit === 'rename') {
+      const name = q('#prof-name').value;
+      profErr = (checkName(reg, name, cur.id) || '').replace('.', '_');
+      if (profErr) { reopen(); return; }
+      store.setProfiles(renameProfile(reg, cur.id, name)); profEdit = null; renderTop(); top.querySelector('.acc-dd').open = true;
+      return;
+    }
+    if (cur.pin && !(await verifyPin(cur, q('#prof-old').value))) { profErr = 'wrongPin'; reopen(); return; }
+    const pin = q('#prof-pin').value;
+    profErr = (checkPin(pin, q('#prof-pin2').value) || '').replace('.', '_');
+    if (profErr) { reopen(); return; }
+    store.setProfiles(setPin(reg, cur.id, await makePin(pin)));
+    store.setUnlocked(cur.id);
+    profEdit = null;
+    toast(t(pin ? 'auth.pin.saved' : 'auth.pin.removed'));
+    renderTop(); top.querySelector('.acc-dd').open = true;
   };
   if (q('#prof-save')) q('#prof-save').onclick = save;
-  if (q('#prof-name')) q('#prof-name').onkeydown = e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') { profEdit = null; renderProfileBox(); } };
+  box.querySelectorAll('input').forEach(inp => inp.onkeydown = e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') { profEdit = null; reopen(); } });
 }
 
 // Google account of this list: sign-in, state, "sync now".
@@ -328,12 +354,33 @@ function renderAll() {
   renderPage();
 }
 
-startSelects();
-store.onChange(renderPage);
-window.addEventListener('hashchange', () => { renderAll(); scrollTo(0, 0); });
-renderAll();
-startAutoSync();
-startDriveSync();
+// Nobody signed in (or the account's PIN not entered yet): only the sign-in
+// screen, no syncing. Signing in reloads the page.
+function renderGate() {
+  document.documentElement.lang = getLang();
+  document.title = t('brand');
+  document.querySelector('.skip').textContent = t('skip');
+  top.innerHTML = `
+    <span class="logo">${icon('game', 'logo-mark')}<b>${esc(t('brand.short'))}</b><span class="muted small logo-sub">Auto Vault</span></span>
+    <span class="grow"></span>
+    <label class="field lang">${icon('globe')}<select id="lang" aria-label="${esc(t('language'))}">
+      ${LANGS.map(([code, name]) => `<option value="${code}"${code === getLang() ? ' selected' : ''}>${esc(name)}</option>`).join('')}
+    </select></label>`;
+  top.querySelector('#lang').onchange = e => { setLang(e.target.value); store.settings.lang = e.target.value; renderGate(); };
+  renderAuth(app, location.hash === '#signup' ? 'register' : null);
+}
+
+if (needsSignIn(store.profiles(), store.unlockedId()) || store.freshDevice() || location.hash === '#signup') {
+  document.body.classList.add('gated');
+  renderGate();
+} else {
+  startSelects();
+  store.onChange(renderPage);
+  window.addEventListener('hashchange', () => { renderAll(); scrollTo(0, 0); });
+  renderAll();
+  startAutoSync();
+  startDriveSync();
+}
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => { /* offline mode is a bonus */ });
