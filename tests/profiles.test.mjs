@@ -83,3 +83,14 @@ test('local accounts: register, sign out, sign in, lock', () => {
   assert.equal(needsSignIn(r, null), false);
   assert.equal(signIn(r, 'pnope0000'), r);
 });
+
+import { accountForEmail, nameFromEmail } from '../js/profiles.js';
+test('local accounts: Google email lookup and name', () => {
+  let r = addProfile(sanitizeProfiles(null), 'olia', 'pabcd1234');
+  const emails = { pabcd1234: 'Olia@Gmail.com' };
+  assert.equal(accountForEmail(r, 'olia@gmail.com', id => emails[id]), 'pabcd1234');
+  assert.equal(accountForEmail(r, 'x@gmail.com', id => emails[id]), null);
+  assert.equal(accountForEmail(r, '', () => ''), null);
+  assert.equal(nameFromEmail(r, 'olia@gmail.com'), 'olia 2');
+  assert.equal(nameFromEmail(r, 'brat@gmail.com'), 'brat');
+});

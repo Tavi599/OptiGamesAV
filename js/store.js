@@ -100,6 +100,13 @@ export const store = {
   // A device that never saved anything: the welcome screen offers sign-up.
   freshDevice: () => FRESH,
   unlockedId: () => sessionGet(UNLOCKED_KEY),
+  // Settings of any account on this device (the sign-in screen looks up which
+  // account a Google email belongs to, and hands it a fresh token).
+  profileSettings: id => (id === profiles.active ? settings : load(profileKeys(id).settings, {})) || {},
+  patchProfileSettings(id, patch) {
+    if (id === profiles.active) { Object.assign(settings, patch); persist(SETTINGS_KEY, settings); return; }
+    persist(profileKeys(id).settings, { ...store.profileSettings(id), ...patch });
+  },
   setUnlocked(id) { sessionSet(UNLOCKED_KEY, id); },
   seedProfile(id, startSettings) { persist(profileKeys(id).settings, startSettings); },
   setProfiles(next) {

@@ -181,9 +181,9 @@ function renderGoogleBox() {
            ? `<button type="button" class="btn sm" id="gd-sync" ${st.busy ? 'disabled' : ''}>${esc(t('steam.syncNow'))}</button>`
            : `<button type="button" class="btn sm primary" id="gd-in">${esc(t('gd.resume'))}</button>`}
          <button type="button" class="btn sm ghost" id="gd-out">${esc(t('gd.signOut'))}</button></div>`
-      : `<div class="row"><button type="button" class="btn sm primary" id="gd-in" ${driveReady() ? '' : 'disabled'}>${esc(t('gd.signIn'))}</button></div>`}
+      : `<div class="row"><button type="button" class="btn sm primary" id="gd-in" ${driveReady() ? '' : 'disabled'}>${esc(t('gd.link'))}</button></div>`}
     ${status}
-    <p class="small muted">${esc(t('gd.hint'))}</p>`;
+    <p class="small muted">${esc(t(acc ? 'gd.hint' : 'gd.link.hint'))}</p>`;
   const q = sel => box.querySelector(sel);
   if (q('#gd-in')) q('#gd-in').onclick = () => signIn();
   if (q('#gd-out')) q('#gd-out').onclick = () => { signOut(); renderGoogleBox(); };
