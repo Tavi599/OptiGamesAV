@@ -173,6 +173,7 @@ export const DICT = {
   'card.marks': ['Marks', 'Позначки'],
   'card.genres': ['Genres', 'Жанри'],
   'card.findLbk': ['Find a fan translation on LBK Launcher', 'Шукати українізатор у LBK Launcher'],
+  'card.findLbk.copied': ['Title copied: paste it into the LBK catalog search', 'Назву скопійовано: встав її в пошук каталогу LBK'],
   'card.fanUrl': ['Link to the fan translation', 'Посилання на українізатор'],
   'card.hours': ['Hours played', 'Награно годин'],
   'card.note': ['Note', 'Нотатка'],
