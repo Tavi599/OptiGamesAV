@@ -61,3 +61,40 @@ test('GET /uafiles: constant subrequests, cached, 502 when Steam is down', async
   down = true;
   assert.equal((await get('?appid=7')).status, 502);
 });
+
+import { uaCheckQueue, uaCheckPatch, planSync, UA_CHECK_EVERY } from '../js/steamsync.js';
+import { sanitize, hasMark } from '../js/logic.js';
+
+const game = (appId, steam) => sanitize({ id: `steam:${appId}`, title: `G${appId}`, source: 'steam', steamAppId: appId, updated: 1, steam });
+const URL1 = 'https://steamcommunity.com/sharedfiles/filedetails/?id=1';
+
+test('fan translation from Steam counts for the mark and its filter', () => {
+  const found = game(10, { uaFan: URL1, uaFanAt: 5 });
+  assert.equal(found.steam.uaFan, URL1);
+  assert.ok(hasMark(found, 'uaFanTranslation'));
+  assert.ok(!hasMark(game(11, { uaFan: '', uaFanAt: 5 }), 'uaFanTranslation'));
+  assert.equal(game(12, { uaFan: 'https://evil.example/x' }).steam.uaFan, '');
+  assert.equal(game(13, {}).steam.uaFan, undefined);
+});
+
+test('uaCheckQueue: never checked first, fresh checks skipped', () => {
+  const now = 100 * UA_CHECK_EVERY;
+  const list = [game(1, { uaFanAt: now - 1 }), game(2, { uaFanAt: now - 2 * UA_CHECK_EVERY }), game(3, {}),
+    { id: 'other:x', title: 'X', source: 'other', updated: 1 }, { id: 'steam:4', deleted: true, updated: 1 }];
+  assert.deepEqual(uaCheckQueue(list, now, 10).map(e => e.id), ['steam:3', 'steam:2']);
+  assert.equal(uaCheckQueue(list, now, 1).length, 1);
+  const p = uaCheckPatch(list[2], [{ url: URL1 }], 7);
+  assert.equal(p.patch.steam.uaFan, URL1);
+  assert.equal(p.patch.steam.uaFanAt, 7);
+  assert.equal(uaCheckPatch(list[2], [], 7).patch.steam.uaFan, '');
+});
+
+test('store data refresh keeps the fan-translation check', () => {
+  const cur = game(20, { deck: 1, uaFan: URL1, uaFanAt: 9 });
+  const item = { appId: 20, name: 'G20', genres: [], tagIds: [], developers: [], deck: 3, uaOfficial: false, uaAudio: false, reviewPercent: 0, reviewCount: 0, reviewScore: 0 };
+  const plan = planSync([cur], [{ appId: 20, name: 'G20', playtimeMinutes: 0, lastPlayed: 0 }], { 20: item }, 1000);
+  const steam = plan.meta[0].patch.steam;
+  assert.equal(steam.deck, 3);
+  assert.equal(steam.uaFan, URL1);
+  assert.equal(steam.uaFanAt, 9);
+});

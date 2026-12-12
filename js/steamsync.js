@@ -23,11 +23,27 @@ export function autoStatus({ playtimeMinutes = 0, lastPlayed = 0, family = false
   return playtimeMinutes > DROPPED_MIN_MINUTES ? 'dropped' : 'planned';
 }
 
-const steamPart = item => (item ? {
+// prev: the entry's current Steam data, so the fan-translation check (uaFan,
+// uaFanAt, filled by uaScan in steam.js) survives a store data refresh.
+const steamPart = (item, prev) => (item ? {
   deck: item.deck, uaOfficial: item.uaOfficial, uaAudio: item.uaAudio,
   reviewPercent: item.reviewPercent, reviewCount: item.reviewCount, reviewScore: item.reviewScore,
   tagIds: item.tagIds, developers: item.developers, cover: item.cover || '', header: item.header || '',
+  uaFan: prev?.uaFan, uaFanAt: prev?.uaFanAt,
 } : undefined);
+
+// Fan-translation check (proxy /uafiles) for Steam games: never checked first,
+// then those checked longest ago; one check lasts UA_CHECK_EVERY.
+export const UA_CHECK_EVERY = 7 * DAY;
+export function uaCheckQueue(entries, now, limit) {
+  return entries
+    .filter(e => e && !e.deleted && e.steamAppId && e.steam && !(now - (e.steam.uaFanAt || 0) < UA_CHECK_EVERY))
+    .sort((a, b) => (a.steam.uaFanAt || 0) - (b.steam.uaFanAt || 0))
+    .slice(0, limit);
+}
+// files: the proxy's answer (best first). Returns a meta patch for store.applySteam.
+export const uaCheckPatch = (entry, files, now) =>
+  ({ id: entry.id, patch: { steam: { ...entry.steam, uaFan: files[0]?.url || '', uaFanAt: now } } });
 
 const sameJson = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
@@ -65,7 +81,7 @@ export function planSync(entries, owned, items, now) {
     if (g.playtimeMinutes !== current.playtimeMinutes) patch.playtimeMinutes = g.playtimeMinutes;
     if (g.lastPlayed !== current.lastPlayed) patch.lastPlayed = g.lastPlayed;
     if (item) {
-      const sp = steamPart(item);
+      const sp = steamPart(item, current.steam);
       if (!sameJson(sp, current.steam)) patch.steam = sp;
       // Genres come from Steam only while the person has not picked any.
       if (!current.genres.length && item.genres.length) patch.genres = item.genres.filter(x => GENRES.includes(x));
@@ -114,7 +130,7 @@ export function planFamilySync(entries, shared, items, now, ownIds = null) {
     if (g.playtimeMinutes > current.playtimeMinutes) patch.playtimeMinutes = g.playtimeMinutes;
     if (g.lastPlayed > current.lastPlayed) patch.lastPlayed = g.lastPlayed;
     if (item) {
-      const sp = steamPart(item);
+      const sp = steamPart(item, current.steam);
       if (!sameJson(sp, current.steam)) patch.steam = sp;
       if (!current.genres.length && item.genres.length) patch.genres = item.genres.filter(x => GENRES.includes(x));
     }
