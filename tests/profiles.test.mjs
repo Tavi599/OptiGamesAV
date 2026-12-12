@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { MAIN_ID, profileKeys, sanitizeProfiles, addProfile, renameProfile, removeProfile, setActive, newProfileId } from '../js/profiles.js';
 
 test('main list keeps the original storage keys', () => {
-  assert.deepEqual(profileKeys(MAIN_ID), { entries: 'ogav.entries.v1', settings: 'ogav.settings.v1' });
+  assert.deepEqual(profileKeys(MAIN_ID), { entries: 'ogav.entries.v1', settings: 'ogav.settings.v1', playlog: 'ogav.playlog.v1' });
   assert.equal(profileKeys('pabcd1234').entries, 'ogav.p.pabcd1234.entries.v1');
 });
 

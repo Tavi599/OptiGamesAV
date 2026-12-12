@@ -1,7 +1,8 @@
 // "Play next" (the priority queue), "Collections" and "Statistics" screens.
-import { t, genreName } from './i18n.js';
+import { t, genreName, getLang } from './i18n.js';
 import { esc, fmtHours, fmtScore, coverUrls } from './logic.js';
 import { computeStats, statGames } from './stats.js';
+import { playedIn } from './playlog.js';
 import { visibleGames } from './filters.js';
 import { priorityList, priorityPatches, collectionView } from './lists.js';
 import { icon, coverImg, toast } from './ui.js';
@@ -96,6 +97,7 @@ function describe(v) {
 
 // "Statistics": numbers about the list. Bars lead to the library with that filter.
 let statsFamily = false; // count the Steam family library too
+let statsPeriod = 'week'; // "played lately" card: week | twoWeeks | month
 export function renderStats(root) {
   const all = store.list();
   const hasFamily = all.some(e => e.family);
@@ -120,6 +122,21 @@ export function renderStats(root) {
   const genres = s.genres.slice(0, 12);
   const deckRows = [['verified', 3], ['playable', 2], ['unsupported', 1], ['unknown', 0]];
 
+  // Played lately: from the play log of this device plus Steam's two-week numbers.
+  function recentCard() {
+    const p = playedIn(store.playlog(), statsPeriod);
+    const rows = p.games.map(g => ({ e: store.get(g.id), minutes: g.minutes })).filter(r => r.e);
+    const total = rows.reduce((a, r) => a + r.minutes, 0);
+    const seg = `<div class="seg" role="group" aria-label="${esc(t('stats.period'))}">${['week', 'twoWeeks', 'month'].map(k =>
+      `<button type="button" data-period="${k}" class="${k === statsPeriod ? 'on' : ''}" aria-pressed="${k === statsPeriod}">${esc(t('stats.period.' + k))}</button>`).join('')}</div>`;
+    const since = new Date(p.since).toLocaleDateString(getLang() === 'uk' ? 'uk-UA' : 'en-GB', { day: 'numeric', month: 'long' });
+    return `<section class="scard wide">
+      <div class="scard-head"><h2>${esc(t('stats.recent'))}${rows.length ? ` <small class="muted">${esc(hours(total))} ${esc(t('h'))} · ${esc(t('lib.count', { n: rows.length }))}</small>` : ''}</h2>${seg}</div>
+      ${rows.length ? `<ol class="slist cols">${rows.map(r => gameRow(r.e, `${hours(r.minutes)} ${t('h')}`)).join('')}</ol>` : `<p class="muted small">${esc(t('stats.recent.none'))}</p>`}
+      ${p.complete ? '' : `<p class="muted small">${esc(t('stats.recent.partial', { date: since }))}</p>`}
+    </section>`;
+  }
+
   root.innerHTML = `
   <section class="page-head stats-head">
     <div><h1>${esc(t('stats.title'))}</h1>
@@ -139,6 +156,7 @@ export function renderStats(root) {
     ${tile(t('nav.priority'), s.queued)}
   </div>
   <div class="sgrid">
+    ${recentCard()}
     ${card(t('card.status'), s.byStatus.map(r => bar(t('status.' + r.key), r.count, maxOf(s.byStatus),
       r.minutes ? `${hours(r.minutes)} ${t('h')}` : '', { status: r.key }, `<i class="dot st-${r.key}"></i>`)).join(''))}
     ${card(t('stats.scores'), s.scored ? `<div class="scols">${s.scores.slice().reverse().map(r =>
@@ -154,6 +172,7 @@ export function renderStats(root) {
 
   // Widths through the CSSOM: the page's CSP forbids inline style attributes.
   root.querySelectorAll('[data-w]').forEach(i => { i.style.width = i.dataset.w + '%'; });
+  root.querySelectorAll('[data-period]').forEach(b => { b.onclick = () => { statsPeriod = b.dataset.period; renderStats(root); }; });
   root.querySelectorAll('[data-fam]').forEach(b => { b.onclick = () => { statsFamily = b.dataset.fam === '1'; renderStats(root); }; });
   root.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => openGame(b.dataset.open); });
   root.querySelectorAll('[data-go]').forEach(b => {

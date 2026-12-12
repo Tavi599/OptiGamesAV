@@ -88,6 +88,7 @@ export function syncNow() {
         const now = Date.now();
         const items = await storeItems(games, now);
         const plan = planSync(store.all(), games, items, now);
+        store.setRecent(games, now);
         store.applySteam(plan);
         added += plan.add.length; updated += plan.meta.length;
         ownIds = new Set(games.filter(g => !g.recent).map(g => g.appId));

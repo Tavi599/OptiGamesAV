@@ -253,3 +253,8 @@ button.sbar:hover{background:var(--surface2)}
 .srow-t{flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .srow b{font-variant-numeric:tabular-nums; white-space:nowrap}
 @media (max-width:720px){ .sgrid{grid-template-columns:1fr} .stile b{font-size:22px} }
+.scard.wide{grid-column:1/-1}
+.scard-head{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px}
+.scard-head h2{margin:0}
+.scard-head h2 small{font-size:13px; font-weight:600}
+.slist.cols{grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); column-gap:16px}
