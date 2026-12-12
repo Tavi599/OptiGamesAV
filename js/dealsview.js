@@ -3,7 +3,7 @@
 import { t, getLang, genreName } from './i18n.js';
 import { esc, safeUrl, coverUrls, steamStoreUrl } from './logic.js';
 import { dealRow, sortDeals, filterDeals, dealGenres, fmtUah, DEAL_SORTS, DEAL_SHOW, DEAL_FROM, DEAL_CUTS } from './deals.js';
-import { candidates, refreshDeals, dealsState, onDeals } from './dealsync.js';
+import { candidates, refreshDeals, moreDeals, dealsState, onDeals, SALE_MAX_PAGES } from './dealsync.js';
 import { icon, coverImg, toast } from './ui.js';
 import { store } from './store.js';
 import { openGame } from './panel.js';
@@ -78,6 +78,13 @@ function status(all) {
   return parts.join(' · ');
 }
 
+function moreBtn() {
+  const sale = store.dealsCache().sale;
+  if (!sale) return '';
+  if (sale.end || sale.pages >= SALE_MAX_PAGES) return `<p class="muted small deal-more">${esc(t('deals.noMore'))}</p>`;
+  return `<div class="deal-more"><button type="button" class="btn" id="deal-more" ${dealsState.busy ? 'disabled' : ''}>${esc(t(dealsState.busy ? 'deals.loading' : 'deals.more'))}</button></div>`;
+}
+
 export function renderDeals(root) {
   mountedRoot = root;
   if (!started) {
@@ -116,13 +123,16 @@ export function renderDeals(root) {
   </div>
   <p class="muted small deal-status" aria-live="polite">${esc(status({ watched }))}</p>
   ${list.length ? `<div class="grid deals">${list.map(tile).join('')}</div>`
-    : `<div class="empty"><p>${esc(t(dealsState.busy ? 'deals.loading' : every.length ? 'deals.noneFiltered' : 'deals.none'))}</p></div>`}`;
+    : `<div class="empty"><p>${esc(t(dealsState.busy ? 'deals.loading' : every.length ? 'deals.noneFiltered' : 'deals.none'))}</p></div>`}
+  ${moreBtn()}`;
 
   root.querySelectorAll('[data-show]').forEach(b => { b.onclick = () => { ui.show = b.dataset.show; renderDeals(root); }; });
   root.querySelectorAll('[data-from]').forEach(b => { b.onclick = () => { ui.from = b.dataset.from; renderDeals(root); }; });
   root.querySelector('#deal-sort').onchange = e => { ui.sort = e.target.value; renderDeals(root); };
   root.querySelector('#deal-cut').onchange = e => { ui.minCut = Number(e.target.value) || 0; renderDeals(root); };
   root.querySelector('#deal-genre').onchange = e => { ui.genre = e.target.value; renderDeals(root); };
+  const more = root.querySelector('#deal-more');
+  if (more) more.onclick = () => moreDeals().then(n => { if (n === 0) toast(t('deals.noMore')); });
   root.querySelector('#deal-refresh').onclick = () => refreshDeals({ force: true });
   root.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => openGame(b.dataset.open); });
   root.querySelectorAll('[data-ignore]').forEach(b => {
