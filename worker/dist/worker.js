@@ -661,16 +661,19 @@ const wishlist = steamId => cached(wishKey(steamId), PRICE_TTL, async () => {
   return games;
 });
 
+// A key pasted into the dashboard can carry a stray space or line break.
+const itadKey = env => String(env.ITAD_KEY || '').trim();
+
 const lows = (env, appId) => cached(lowsKey(appId), LOWS_TTL, async () => {
   const itad = async url => {
     const res = await fetch(url, { headers: { accept: 'application/json' } });
     if (!res.ok) throw Object.assign(new Error(`itad ${res.status}`), { status: res.status });
     return res.json();
   };
-  const game = parseItadLookup(await itad(itadLookupUrl(env.ITAD_KEY, appId)));
+  const game = parseItadLookup(await itad(itadLookupUrl(itadKey(env), appId)));
   if (!game) return { slug: '', lows: { m6: null, y2: null } };
   const now = Date.now();
-  const history = await itad(itadHistoryUrl(env.ITAD_KEY, game.id, now - WINDOWS.y2));
+  const history = await itad(itadHistoryUrl(itadKey(env), game.id, now - WINDOWS.y2));
   return { slug: game.slug, lows: lowsFromHistory(history, now) };
 });
 
@@ -752,10 +755,12 @@ export default {
       if (url.pathname === '/lows') {
         const appId = Number(url.searchParams.get('appid'));
         if (!Number.isInteger(appId) || appId <= 0) return reply({ error: 'no_ids' }, 400, origin);
-        if (!env.ITAD_KEY) return reply({ error: 'no_itad_key' }, 503, origin);
+        if (!itadKey(env)) return reply({ error: 'no_itad_key' }, 503, origin);
         try {
           return reply(await lows(env, appId), 200, origin, 3600);
         } catch (e) {
+          // ITAD answers 403 "Invalid or expired api key" to a wrong key.
+          if (e.status === 403) return reply({ error: 'itad_bad_key' }, 503, origin);
           return reply({ error: 'itad_unavailable', status: e.status || 0 }, 502, origin);
         }
       }

@@ -181,6 +181,7 @@ export const DICT = {
   'deals.error': ['Could not reach Steam. Showing the last known prices.', 'Не вдалося зв’язатися зі Steam. Показую останні відомі ціни.'],
   'deals.noProxy': ['The Steam proxy is not set up, so prices are unavailable.', 'Проксі для Steam не налаштовано, тому ціни недоступні.'],
   'deals.noItad': ['Record prices will appear once the IsThereAnyDeal key is added to the proxy.', 'Рекордні ціни з’являться, щойно до проксі додадуть ключ IsThereAnyDeal.'],
+  'deals.badItad': ['IsThereAnyDeal does not accept the key in the proxy (ITAD_KEY), so records are unavailable.', 'IsThereAnyDeal не приймає ключ у проксі (ITAD_KEY), тому рекордів поки немає.'],
   'deals.itadDown': ['IsThereAnyDeal is not answering, records will come later.', 'IsThereAnyDeal не відповідає, рекорди з’являться пізніше.'],
   'deals.noWishlist': ['Add your Steam profile in the menu to see your wishlist here.', 'Додай профіль Steam у меню, щоб бачити тут список бажаного.'],
   'deals.emptyWishlist': ['Steam wishlist is empty or hidden in the profile privacy settings.', 'Список бажаного Steam порожній або прихований у налаштуваннях приватності профілю.'],

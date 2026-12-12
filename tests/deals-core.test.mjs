@@ -93,3 +93,12 @@ test('handler: /lows without the ITAD key', async () => {
   assert.equal(res.status, 503);
   assert.equal((await res.json()).error, 'no_itad_key');
 });
+
+test('handler: a wrong ITAD key is reported as itad_bad_key, the key is trimmed', async () => {
+  let seen = '';
+  globalThis.fetch = async url => { seen = String(url); return Response.json({ status_code: 403 }, { status: 403 }); };
+  const res = await get('/lows?appid=620', { ...env, ITAD_KEY: ' abc\n' });
+  assert.equal(res.status, 503);
+  assert.equal((await res.json()).error, 'itad_bad_key');
+  assert.match(seen, /key=abc&/);
+});
