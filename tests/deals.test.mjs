@@ -93,5 +93,7 @@ test('money and cache helpers', () => {
   assert.deepEqual(Object.keys(clean.prices), ['2']);
   assert.equal(clean.wishlist, null);
   assert.deepEqual(sanitizeDealsCache(null), { prices: {}, lows: {}, wishlist: null, sale: null });
-  assert.equal(sanitizeDealsCache({ sale: { at: now, sets: '1.2', items: { 1: {} } } }, now).sale.sets, '1.2');
+  const sale = sanitizeDealsCache({ sale: { at: now, sets: '1.2', items: { 1: {} } } }, now).sale;
+  assert.deepEqual([sale.sets, sale.pages, sale.end], ['1.2', 1, false]);
+  assert.equal(sanitizeDealsCache({ sale: { at: now, sets: '1', items: {}, pages: 3, end: true } }, now).sale.pages, 3);
 });

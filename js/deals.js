@@ -141,7 +141,8 @@ export function dealGenres(rows) {
 
 // Device cache, as stored by store.js: { prices: { [appId]: { at, p } },
 // lows: { [appId]: { at, l } }, wishlist: { steamId, at, games },
-// sale: { at, sets, items } (recommendation candidates on sale now) }.
+// sale: { at, sets, items, pages, end } (recommendation candidates on sale now;
+// pages = how many pages of the sale search are loaded, end = no more) }.
 export function sanitizeDealsCache(raw, now = Date.now()) {
   const out = { prices: {}, lows: {}, wishlist: null, sale: null };
   if (!raw || typeof raw !== 'object') return out;
@@ -152,6 +153,8 @@ export function sanitizeDealsCache(raw, now = Date.now()) {
   const w = raw.wishlist;
   if (w && /^7656119\d{10}$/.test(w.steamId || '') && Array.isArray(w.games) && keep(w.at)) out.wishlist = w;
   const sale = raw.sale;
-  if (sale && typeof sale.sets === 'string' && sale.items && typeof sale.items === 'object' && keep(sale.at)) out.sale = sale;
+  if (sale && typeof sale.sets === 'string' && sale.items && typeof sale.items === 'object' && keep(sale.at)) {
+    out.sale = { ...sale, pages: Number.isInteger(sale.pages) && sale.pages > 0 ? sale.pages : 1, end: sale.end === true };
+  }
   return out;
 }

@@ -26,6 +26,8 @@ test('parsePrices: kopecks, discount, end date; free/unknown → null', () => {
   assert.match(decodeURIComponent(pricesUrl([620])), /"country_code":"UA"/);
   assert.match(decodeURIComponent(discoverUrl([1742], { sale: true })), /"price_filters":\{"min_discount_percent":1\}/);
   assert.doesNotMatch(decodeURIComponent(discoverUrl([1742])), /price_filters/);
+  assert.match(decodeURIComponent(discoverUrl([1742], { sale: true, page: 2 })), /"start":200,"count":100/);
+  assert.match(decodeURIComponent(discoverUrl([1742], { page: 2 })), /"start":0,/);
 });
 
 test('parseWishlist and ITAD lookup', () => {

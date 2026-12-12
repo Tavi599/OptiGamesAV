@@ -182,6 +182,8 @@ export const DICT = {
   'deals.sort.cut': ['Biggest discount', 'Найбільша знижка'],
   'deals.sort.price': ['Cheapest', 'Найдешевші'],
   'deals.sort.ends': ['Ending soon', 'Скоро закінчаться'],
+  'deals.more': ['Search further', 'Шукати далі'],
+  'deals.noMore': ['No more games on sale for your taste', 'Більше ігор зі знижкою під твій смак не знайшлося'],
   'deals.refresh': ['Refresh', 'Оновити'],
   'deals.loading': ['Checking prices…', 'Перевіряю ціни…'],
   'deals.updated': ['Prices checked at {time}', 'Ціни перевірено о {time}'],

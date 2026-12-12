@@ -3,7 +3,7 @@
 // tells the Deals page when something arrives. Pure rules are in deals.js.
 import { getJson, proxyReady, discoverSale } from './steam.js';
 import { store } from './store.js';
-import { dealCandidates, recCandidates, needPrices, needLows, fresh, WISHLIST_TTL, SALE_TTL } from './deals.js';
+import { dealCandidates, recCandidates, needPrices, needLows, fresh, WISHLIST_TTL, SALE_TTL, RECS_IN_DEALS } from './deals.js';
 import { tasteWeights, seedSets, setsParam } from './recs.js';
 
 // Taste tag sets, as on the Recommendations page (pages.js).
@@ -32,9 +32,32 @@ export function candidates() {
     ownedIds: ownedIds(),
     wishlist: w && w.steamId === steamId ? w.games : [],
     // Games on sale that fit the taste; before the first answer, the Recommendations page's candidates.
-    recs: recCandidates(store.dealsCache().sale?.items || store.recsCache()?.items || {}, store.all(), { hidden: exclude }),
+    recs: recCandidates(store.dealsCache().sale?.items || store.recsCache()?.items || {}, store.all(),
+      { hidden: exclude, limit: RECS_IN_DEALS * (store.dealsCache().sale?.pages || 1) }),
     exclude,
   });
+}
+
+// "Search further": the next page of games on sale for every taste tag set,
+// added to the candidates; then prices and records as usual.
+export const SALE_MAX_PAGES = 20;
+export async function moreDeals() {
+  const cache = store.dealsCache();
+  const sale = cache.sale;
+  if (!sale || sale.end || dealsState.busy || sale.pages >= SALE_MAX_PAGES) return;
+  dealsState.busy = true; notify();
+  let added = 0;
+  try {
+    const items = await discoverSale(sale.sets, sale.pages);
+    const next = { ...sale.items };
+    for (const [id, it] of Object.entries(items)) if (!next[id]) { next[id] = it; added++; }
+    store.setDealsCache({ ...store.dealsCache(), sale: { ...sale, items: next, pages: sale.pages + 1, end: !added } });
+  } catch (e) {
+    dealsState.error = e.code || 'other';
+  }
+  dealsState.busy = false;
+  await refreshDeals();
+  return added;
 }
 
 let running = null;
@@ -60,7 +83,7 @@ export function refreshDeals({ force = false } = {}) {
       const sale = cache.sale;
       if (param && (force || !sale || sale.sets !== param || !fresh(sale.at, SALE_TTL, now))) {
         try {
-          cache = { ...cache, sale: { at: now, sets: param, items: await discoverSale(param) } };
+          cache = { ...cache, sale: { at: now, sets: param, items: await discoverSale(param), pages: 1, end: false } };
           store.setDealsCache(cache);
         } catch { /* keep the old candidates; the wishlist still works */ }
       }

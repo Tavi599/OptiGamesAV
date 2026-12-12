@@ -17,7 +17,7 @@
 //   GET /discover?sets=122.1695,1742   (up to 10 sets of up to 3 Steam tag ids)
 //       → { items: { [appId]: { name, genres, tagIds, deck, reviewPercent, released, price, … } } }
 //       Best-selling released games that carry all tags of a set (for recommendations).
-//       &sale=1: only games on sale now, up to 100 per set (for deals).
+//       &sale=1: only games on sale now, up to 100 per set (for deals); &page=N: the next 100.
 //   GET /prices?ids=620,1145360,…   (up to 100)
 //       → { prices: { [appId]: { name, final, original, pct, ends, cover, header } | null } }
 //       Steam store prices in the Ukrainian region, in kopecks.
@@ -36,7 +36,7 @@
 //   ITAD_KEY         IsThereAnyDeal API key (secret; without it /lows answers no_itad_key)
 //   ALLOWED_ORIGINS  comma-separated, e.g. https://tavi599.github.io,http://localhost:8765
 import { pricesUrl, parsePrices, wishlistUrl, parseWishlist, itadLookupUrl, parseItadLookup, itadHistoryUrl, lowsFromHistory, WINDOWS } from './deals-core.mjs';
-import { parseSets, discoverUrl, parseDiscover, tokenInfo, familyGroupUrl, sharedAppsUrl, parseFamilyGroup, parseSharedApps, parseProfile, vanityUrl, ownedGamesUrl, recentGamesUrl, mergeRecent, itemsUrl, parseVanity, parseOwned, parseItems, parseIds, allowedOrigin, uaSearchUrls, parseUaFiles, kuliPageUrl, kuliFanMap, KULI_PAGE, KULI_MAX_PAGES, curatorPageUrl, parseCuratorPage, ruMap, RU_CURATORS, RU_MAX_PAGES } from './steam-core.mjs';
+import { DISCOVER_MAX_PAGE, parseSets, discoverUrl, parseDiscover, tokenInfo, familyGroupUrl, sharedAppsUrl, parseFamilyGroup, parseSharedApps, parseProfile, vanityUrl, ownedGamesUrl, recentGamesUrl, mergeRecent, itemsUrl, parseVanity, parseOwned, parseItems, parseIds, allowedOrigin, uaSearchUrls, parseUaFiles, kuliPageUrl, kuliFanMap, KULI_PAGE, KULI_MAX_PAGES, curatorPageUrl, parseCuratorPage, ruMap, RU_CURATORS, RU_MAX_PAGES } from './steam-core.mjs';
 
 const OWNED_TTL = 300;          // seconds: library and hours change while playing
 const ITEM_TTL = 24 * 3600;     // seconds: store data changes rarely
@@ -86,20 +86,20 @@ async function uaFiles(env, appId) {
 }
 
 // One cache entry per tag set, so a library that shifts one tag reuses the rest.
-const discoverKey = (tags, sale) => new Request(`https://optigames-cache/${sale ? 'discover-sale' : 'discover'}/v1/${tags.join('.')}`);
+const discoverKey = (tags, sale, page = 0) => new Request(`https://optigames-cache/${sale ? 'discover-sale' : 'discover'}/v1/${tags.join('.')}${page ? `/p${page}` : ''}`);
 const SALE_TTL = 3 * 3600;   // sales start and end during the day
-async function discoverSet(tags, sale = false) {
+async function discoverSet(tags, sale = false, page = 0) {
   const cache = caches.default;
-  const hit = await cache.match(discoverKey(tags, sale)).catch(() => null);
+  const hit = await cache.match(discoverKey(tags, sale, page)).catch(() => null);
   if (hit) return hit.json();
-  const list = parseDiscover(await steamJson(discoverUrl(tags, { sale })));
+  const list = parseDiscover(await steamJson(discoverUrl(tags, { sale, page })));
   if (!list) throw Object.assign(new Error('steam'), { status: 502 });
-  await cache.put(discoverKey(tags, sale), new Response(JSON.stringify(list), { headers: { 'cache-control': `max-age=${sale ? SALE_TTL : ITEM_TTL}` } })).catch(() => {});
+  await cache.put(discoverKey(tags, sale, page), new Response(JSON.stringify(list), { headers: { 'cache-control': `max-age=${sale ? SALE_TTL : ITEM_TTL}` } })).catch(() => {});
   return list;
 }
 
-async function discover(sets, sale = false) {
-  const answers = await Promise.all(sets.map(tags => discoverSet(tags, sale).catch(() => null)));
+async function discover(sets, sale = false, page = 0) {
+  const answers = await Promise.all(sets.map(tags => discoverSet(tags, sale, page).catch(() => null)));
   if (answers.every(a => !a)) throw Object.assign(new Error('steam'), { status: 502 });
   const out = {};
   for (const list of answers) for (const it of list || []) out[it.appId] = it;
@@ -247,7 +247,9 @@ export default {
         const sets = parseSets(url.searchParams.get('sets'));
         if (!sets.length) return reply({ error: 'no_ids' }, 400, origin);
         const sale = url.searchParams.get('sale') === '1';
-        return reply({ items: await discover(sets, sale) }, 200, origin, sale ? 900 : 3600);
+        // Next pages of the sale search ("search further" on the Deals page).
+        const page = sale ? Math.min(DISCOVER_MAX_PAGE, Math.max(0, Number(url.searchParams.get('page')) | 0)) : 0;
+        return reply({ items: await discover(sets, sale, page) }, 200, origin, sale ? 900 : 3600);
       }
       if (url.pathname === '/prices') {
         const ids = parseIds(url.searchParams.get('ids'));

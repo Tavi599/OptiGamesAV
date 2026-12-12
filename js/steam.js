@@ -144,7 +144,7 @@ export function startAutoSync() {
 // Recommendation candidates: best-selling Steam games for each tag set.
 export const discover = param => getJson(`/discover?sets=${encodeURIComponent(param)}`).then(r => r.items || {});
 // The same, only games on sale now (more per tag set): for the Deals page.
-export const discoverSale = param => getJson(`/discover?sale=1&sets=${encodeURIComponent(param)}`).then(r => r.items || {});
+export const discoverSale = (param, page = 0) => getJson(`/discover?sale=1${page ? `&page=${page}` : ''}&sets=${encodeURIComponent(param)}`).then(r => r.items || {});
 
 // Ukrainian fan translations among the game's Steam guides and Workshop items.
 // Kept for the session so reopening a card does not ask again.

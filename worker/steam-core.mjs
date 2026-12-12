@@ -221,10 +221,11 @@ export function parseSets(param) {
 
 // sale: only games discounted right now (for the Deals page), more of them.
 export const DISCOVER_SALE_COUNT = 100;
-export function discoverUrl(tagIds, { sale = false } = {}) {
+export const DISCOVER_MAX_PAGE = 20;
+export function discoverUrl(tagIds, { sale = false, page = 0 } = {}) {
   const input = {
     query: {
-      start: 0, count: sale ? DISCOVER_SALE_COUNT : DISCOVER_COUNT, sort: DISCOVER_SORT,
+      start: sale ? page * DISCOVER_SALE_COUNT : 0, count: sale ? DISCOVER_SALE_COUNT : DISCOVER_COUNT, sort: DISCOVER_SORT,
       filters: {
         released_only: true,
         type_filters: { include_games: true },
