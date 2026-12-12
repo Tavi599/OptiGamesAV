@@ -5,9 +5,7 @@ import { sanitize, mergeEntry } from './logic.js';
 import { defaultLang } from './i18n.js';
 import { DEFAULT_VIEW } from './filters.js';
 import { sanitizeCollections } from './lists.js';
-
-const ENTRIES_KEY = 'ogav.entries.v1';
-const SETTINGS_KEY = 'ogav.settings.v1';
+import { sanitizeProfiles, profileKeys, MAIN_ID } from './profiles.js';
 
 function load(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
@@ -15,6 +13,12 @@ function load(key, fallback) {
 function persist(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private window: live in memory */ }
 }
+
+// Several lists on one device: the active one decides which keys are read.
+// Switching lists reloads the page, so everything below sees one list only.
+const PROFILES_KEY = 'ogav.profiles.v1';
+let profiles = sanitizeProfiles(load(PROFILES_KEY, null));
+const { entries: ENTRIES_KEY, settings: SETTINGS_KEY } = profileKeys(profiles.active);
 
 let entries = {};
 for (const raw of Object.values(load(ENTRIES_KEY, {}))) {
@@ -42,6 +46,21 @@ export const store = {
   setCollections(list) { settings.collections = sanitizeCollections(list); persist(SETTINGS_KEY, settings); emit(); },
 
   onChange(fn) { subscribers.add(fn); },
+
+  // Lists on this device. The caller reloads the page after switching.
+  profiles: () => profiles,
+  seedProfile(id, startSettings) { persist(profileKeys(id).settings, startSettings); },
+  setProfiles(next) {
+    const clean = sanitizeProfiles(next);
+    // A removed list takes its data with it.
+    for (const p of profiles.list) {
+      if (p.id === MAIN_ID || clean.list.some(q => q.id === p.id)) continue;
+      const keys = profileKeys(p.id);
+      try { localStorage.removeItem(keys.entries); localStorage.removeItem(keys.settings); } catch { /* ignore */ }
+    }
+    profiles = clean;
+    persist(PROFILES_KEY, profiles);
+  },
 
   all: () => Object.values(entries),
   list: () => Object.values(entries).filter(e => !e.deleted),

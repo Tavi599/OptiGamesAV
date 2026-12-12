@@ -14,7 +14,7 @@ recommendations and deals. What it is and how to use it — `README.md`; the pla
 
 ## Layers
 
-- `schema.js`, `logic.js`, `filters.js`, `lists.js`, `steamsync.js`, `i18n.js` and `worker/steam-core.mjs` are pure: no DOM, no network, no storage. They are covered by `tests/`.
+- `schema.js`, `logic.js`, `filters.js`, `lists.js`, `profiles.js`, `steamsync.js`, `i18n.js` and `worker/steam-core.mjs` are pure: no DOM, no network, no storage. They are covered by `tests/`.
 - `store.js` is the only place that touches `localStorage`. It emits `onChange`; it draws nothing.
 - `ui.js`, `views.js`, `pages.js`, `panel.js`, `app.js` draw the page (routes: `#` library, `#priority`, `#collections`) and call `store`.
 - A new sort or filter is one object in `filters.js` (`SORTS`) plus its label in `i18n.js`.
@@ -25,6 +25,7 @@ recommendations and deals. What it is and how to use it — `README.md`; the pla
 - Changing the format = bump `SCHEMA_VERSION` in `schema.js` and add a migration.
 - Everything going into `href`/`src` passes `safeUrl()`; everything put into HTML passes `esc()`.
 - Score: 1–10 in steps of 0.5, never above 10 (`clampScore`).
+- Lists on one device: registry `ogav.profiles.v1`; list `main` uses the original keys `ogav.entries.v1`/`ogav.settings.v1`, any other list `ogav.p.<id>.entries.v1`/`.settings.v1` (`profiles.js`). Switching a list reloads the page.
 - Deleted entries stay as `{ id, deleted, updated }` marks; merge rule: newer `updated` wins, tie → incoming.
 
 ## Before committing
