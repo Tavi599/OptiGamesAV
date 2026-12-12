@@ -1,7 +1,7 @@
 // Library screen: toolbar (search, status, filters, sort) and the cover grid.
 import { t, genreName } from './i18n.js';
 import { STATUSES, MARKS, SOURCES, GENRES, FAMILY_VIEWS } from './schema.js';
-import { esc, fmtScore, fmtHours, coverUrls, hasMark } from './logic.js';
+import { esc, fmtScore, fmtHours, coverUrls, hasMark, uaFileId } from './logic.js';
 import { SORTS, visibleGames, statusCounts, favoriteCount, familyCounts, isFiltered, DEFAULT_VIEW, DECK_KEYS, deckKey, UA_KEYS, UA_MARKS } from './filters.js';
 import { icon, coverImg, toast } from './ui.js';
 import { store } from './store.js';
@@ -40,8 +40,16 @@ function welcome() {
 
 const sameView = (a, b) => JSON.stringify(collectionView(a)) === JSON.stringify(collectionView(b));
 
+// Badge tooltip: for a fan translation, also where it was found.
+function markTitle(e, m) {
+  if (m !== 'uaFanTranslation') return t('mark.' + m);
+  const no = e.uaNotFan || [];
+  const from = [e.uaFanTranslation && t('badge.uaFan.hand'), e.steam?.kuli && !no.includes('kuli') && 'KULI',
+    e.steam?.uaFan && !no.includes(uaFileId(e.steam.uaFan)) && 'Steam'].filter(Boolean);
+  return t('badge.uaFan.from', { from: from.join(', ') });
+}
 const markBadges = e => MARKS.filter(m => hasMark(e, m))
-  .map(m => `<span class="badge mark-${m}" title="${esc(t('mark.' + m))}">${esc(t(`mark.${m}.short`))}</span>`).join('');
+  .map(m => `<span class="badge mark-${m}" title="${esc(markTitle(e, m))}">${esc(t(`mark.${m}.short`))}</span>`).join('');
 
 // Steam Deck category as a small coloured icon (nothing while Steam has not checked the game).
 const deckBadge = e => {
