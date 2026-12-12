@@ -16,7 +16,7 @@
 // Secrets / variables (Cloudflare dashboard → Worker → Settings → Variables):
 //   STEAM_KEY        Steam Web API key (secret)
 //   ALLOWED_ORIGINS  comma-separated, e.g. https://tavi599.github.io,http://localhost:8765
-import { tokenInfo, familyGroupUrl, sharedAppsUrl, parseFamilyGroup, parseSharedApps, parseProfile, vanityUrl, ownedGamesUrl, recentGamesUrl, mergeRecent, itemsUrl, parseVanity, parseOwned, parseItems, parseIds, allowedOrigin, uaSearchUrls, parseUaFiles } from './steam-core.mjs';
+import { tokenInfo, familyGroupUrl, sharedAppsUrl, parseFamilyGroup, parseSharedApps, lastPlayedUrl, parseLastPlayed, withOwnPlaytime, parseProfile, vanityUrl, ownedGamesUrl, recentGamesUrl, mergeRecent, itemsUrl, parseVanity, parseOwned, parseItems, parseIds, allowedOrigin, uaSearchUrls, parseUaFiles } from './steam-core.mjs';
 
 const OWNED_TTL = 300;          // seconds: library and hours change while playing
 const ITEM_TTL = 24 * 3600;     // seconds: store data changes rarely
@@ -92,7 +92,9 @@ async function family(request) {
     if (!group) return { error: 'no_family', status: 404, steamId: info.steamId };
     const games = parseSharedApps(await call(sharedAppsUrl(token, group.groupId, info.steamId)), info.steamId);
     if (!games) return { error: 'steam_unavailable', status: 502 };
-    return { steamId: info.steamId, familyName: group.name, games };
+    // Own hours are a bonus: without them the shared list still comes back.
+    const played = parseLastPlayed(await steamJson(lastPlayedUrl(token)).catch(() => null));
+    return { steamId: info.steamId, familyName: group.name, games: withOwnPlaytime(games, played) };
   } catch (e) {
     if (e.code) return { error: e.code, status: 401 };
     throw e;

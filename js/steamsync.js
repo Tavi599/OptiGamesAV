@@ -126,9 +126,11 @@ export function planFamilySync(entries, shared, items, now, ownIds = null) {
       if (!ownIds || ownIds.has(g.appId)) continue; // the person's own copy: /owned keeps it
       patch.family = true;
     }
-    // Family hours can only add to what is known (own sync may know more).
-    if (g.playtimeMinutes > current.playtimeMinutes) patch.playtimeMinutes = g.playtimeMinutes;
-    if (g.lastPlayed > current.lastPlayed) patch.lastPlayed = g.lastPlayed;
+    // ownHours: the person's own hours from Steam, taken as they are (this
+    // also undoes owner hours an older proxy put here). Otherwise they can
+    // only add to what is known.
+    if (g.ownHours ? g.playtimeMinutes !== current.playtimeMinutes : g.playtimeMinutes > current.playtimeMinutes) patch.playtimeMinutes = g.playtimeMinutes;
+    if (g.ownHours ? g.lastPlayed !== current.lastPlayed : g.lastPlayed > current.lastPlayed) patch.lastPlayed = g.lastPlayed;
     if (item) {
       const sp = steamPart(item, current.steam);
       if (!sameJson(sp, current.steam)) patch.steam = sp;

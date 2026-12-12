@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { planFamilySync, planSync, tokenFromInput, tokenInfo, DAY } from '../js/steamsync.js';
-import { tokenInfo as workerTokenInfo, parseFamilyGroup, parseSharedApps, sharedAppsUrl } from '../worker/steam-core.mjs';
+import { tokenInfo as workerTokenInfo, parseFamilyGroup, parseSharedApps, sharedAppsUrl, parseLastPlayed, withOwnPlaytime } from '../worker/steam-core.mjs';
 import { visibleGames, familyCounts } from '../js/filters.js';
 import { sanitize } from '../js/logic.js';
 
@@ -115,4 +115,20 @@ test('filters: family games are hidden by default, shown with "+ family" or alon
   assert.deepEqual(names({ family: 'only' }), ['Family']);
   assert.deepEqual(familyCounts(list, {}), { hide: 1, with: 2, only: 1 });
   assert.deepEqual(familyCounts(list, { status: 'playing' }), { hide: 1, with: 1, only: 0 });
+});
+
+test('family hours are the person\'s own: never started → 0 h → considering', () => {
+  const shared = [
+    { appId: 1091500, name: 'Cyberpunk 2077', playtimeMinutes: 5000, lastPlayed: NOW - DAY },
+    { appId: 990080, name: 'Hogwarts Legacy', playtimeMinutes: 9000, lastPlayed: NOW - DAY },
+  ];
+  const played = parseLastPlayed({ response: { games: [{ appid: 990080, playtime_forever: 120, last_playtime: Math.floor((NOW - 2 * DAY) / 1000) }] } });
+  const games = withOwnPlaytime(shared, played);
+  assert.deepEqual(games[0], { appId: 1091500, name: 'Cyberpunk 2077', playtimeMinutes: 0, lastPlayed: 0, ownHours: true });
+  assert.equal(games[1].playtimeMinutes, 120);
+  assert.equal(withOwnPlaytime(shared, null), shared);
+  // An entry imported earlier with the owner's hours goes back to 0 h and «На розгляді».
+  const entries = [sanitize({ id: 'steam:1091500', title: 'Cyberpunk 2077', family: true, status: 'playing', statusAuto: true, playtimeMinutes: 5000, lastPlayed: NOW - DAY, updated: 0 })];
+  const { meta } = planFamilySync(entries, games, {}, NOW);
+  assert.deepEqual(meta.find(m => m.id === 'steam:1091500').patch, { playtimeMinutes: 0, lastPlayed: 0, status: 'considering' });
 });

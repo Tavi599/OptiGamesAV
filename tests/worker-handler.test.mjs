@@ -84,6 +84,7 @@ test('family: token goes in the POST body, two Steam calls, no cache, own games 
       { appid: 1091500, name: 'Cyberpunk 2077', owner_steamids: ['76561198000000001'], app_type: 1 },
       { appid: 620, name: 'Portal 2', owner_steamids: [me], app_type: 1 },
     ] } });
+    if (url.includes('ClientGetLastPlayedTimes')) return Response.json({ response: { games: [{ appid: 620, playtime_forever: 900 }] } });
     return prevFetch(url);
   };
   const post = body => worker.fetch(new Request('https://proxy.example/family', {
@@ -92,8 +93,8 @@ test('family: token goes in the POST body, two Steam calls, no cache, own games 
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('cache-control'), null);
   const body = await res.json();
-  assert.deepEqual(body, { steamId: me, familyName: 'Home', games: [{ appId: 1091500, name: 'Cyberpunk 2077', playtimeMinutes: 0, lastPlayed: 0 }] });
-  assert.equal(calls.length, 2);
+  assert.deepEqual(body, { steamId: me, familyName: 'Home', games: [{ appId: 1091500, name: 'Cyberpunk 2077', playtimeMinutes: 0, lastPlayed: 0, ownHours: true }] });
+  assert.equal(calls.length, 3);
   assert.ok(!calls.some(c => c.includes('test-key')));
 
   assert.equal((await post('{"token":"nope"}')).status, 400);

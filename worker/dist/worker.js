@@ -133,7 +133,8 @@ function parseFamilyGroup(json) {
 }
 
 // Family games that are NOT the person's own (own ones come from /owned).
-// rt_playtime is the person's own minutes in the game, rt_last_played seconds.
+// rt_playtime / rt_last_played are not reliably the person's own numbers
+// (they can be the owner's), so withOwnPlaytime() replaces them below.
 function parseSharedApps(json, steamId) {
   const apps = json?.response?.apps;
   if (!Array.isArray(apps)) return null;
@@ -145,6 +146,33 @@ function parseSharedApps(json, steamId) {
       playtimeMinutes: Math.max(0, a.rt_playtime | 0),
       lastPlayed: a.rt_last_played > 0 ? a.rt_last_played * 1000 : 0,
     }));
+}
+
+// The person's own play times for every game they ever started, family
+// copies included (the Steam client asks the same). Needs the token.
+const lastPlayedUrl = token =>
+  `${API}/IPlayerService/ClientGetLastPlayedTimes/v1/?access_token=${encodeURIComponent(token)}&min_last_played=0`;
+
+// → Map appId → { playtimeMinutes, lastPlayed (ms) } or null.
+function parseLastPlayed(json) {
+  const games = json?.response?.games;
+  if (!Array.isArray(games)) return null;
+  const out = new Map();
+  for (const g of games) {
+    if (!Number.isInteger(g.appid) || g.appid <= 0) continue;
+    out.set(g.appid, {
+      playtimeMinutes: Math.max(0, g.playtime_forever | 0),
+      lastPlayed: g.last_playtime > 0 ? g.last_playtime * 1000 : 0,
+    });
+  }
+  return out;
+}
+
+// Family games with the person's own hours: a game they never started is 0 h
+// (→ «На розгляді»). ownHours marks numbers the app may take as they are.
+function withOwnPlaytime(games, played) {
+  if (!played) return games;
+  return games.map(g => ({ ...g, playtimeMinutes: 0, lastPlayed: 0, ...(played.get(g.appId) || {}), ownHours: true }));
 }
 
 // One store item → what the app keeps about it.
@@ -342,7 +370,9 @@ async function family(request) {
     if (!group) return { error: 'no_family', status: 404, steamId: info.steamId };
     const games = parseSharedApps(await call(sharedAppsUrl(token, group.groupId, info.steamId)), info.steamId);
     if (!games) return { error: 'steam_unavailable', status: 502 };
-    return { steamId: info.steamId, familyName: group.name, games };
+    // Own hours are a bonus: without them the shared list still comes back.
+    const played = parseLastPlayed(await steamJson(lastPlayedUrl(token)).catch(() => null));
+    return { steamId: info.steamId, familyName: group.name, games: withOwnPlaytime(games, played) };
   } catch (e) {
     if (e.code) return { error: e.code, status: 401 };
     throw e;
