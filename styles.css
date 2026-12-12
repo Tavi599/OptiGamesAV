@@ -104,7 +104,8 @@ textarea.inp{resize:vertical; min-height:80px}
 .badges{position:absolute; right:10px; top:10px; display:flex; flex-direction:column; gap:4px; align-items:flex-end}
 .badge{height:22px; padding:0 8px; border-radius:99px; font-size:11px; font-weight:800; line-height:22px; background:rgba(6,8,12,.82); color:#fff}
 .badge.mark-uaOfficial{background:linear-gradient(180deg,var(--ua-blue) 50%,var(--ua-yellow) 50%); color:#fff; text-shadow:0 1px 2px rgba(0,0,0,.6)}
-.badge.mark-uaFanTranslation{border:1px solid var(--ua-yellow); color:var(--ua-yellow)}
+.badge.mark-uaFanTranslation{display:grid; place-items:center; width:26px; height:26px; padding:0; font-size:9.5px; letter-spacing:.02em; border:1.5px solid var(--ua-yellow); color:var(--ua-yellow)}
+.badge.mark-uaFanTranslation.ok{border-color:var(--accent); color:var(--accent)}
 .badge.mark-deckLiked{background:var(--accent); color:var(--accent-ink)}
 .hours{position:absolute; right:10px; bottom:10px; display:inline-flex; align-items:center; gap:4px; height:24px; padding:0 8px; border-radius:99px; background:rgba(6,8,12,.82); color:#fff; font-size:12px; font-weight:700}
 .hours .ic{width:13px; height:13px}
