@@ -4,6 +4,7 @@
 import { PROXY_URL, SYNC_EVERY } from './config.js';
 import { planSync, planFamilySync, idsNeedingItems, tokenInfo, uaCheckQueue, uaCheckPatch, kuliPatches } from './steamsync.js';
 import { store } from './store.js';
+import { RU_CURATORS, buildRuIndex } from './ru.js';
 
 const BATCH = 100;
 let running = null;
@@ -110,11 +111,29 @@ export function syncNow() {
   return running;
 }
 
+// Trusted curators' warnings about Russian developers (ru.js): once a day, for
+// every list, with or without a Steam profile (recommendations need it too).
+const RU_EVERY = 24 * 3600 * 1000;
+let ruBusy = false;
+export async function ruSync(force = false) {
+  if (ruBusy || !proxyReady()) return;
+  if (!force && Date.now() - (store.ruIndex()?.at || 0) < RU_EVERY) return;
+  ruBusy = true;
+  try {
+    const answers = await Promise.all(RU_CURATORS.map(c => getJson(`/ru?curator=${c.id}`).then(r => r.apps, () => null)));
+    const index = buildRuIndex(answers, Date.now());
+    if (index) store.setRuIndex(index);
+  } finally {
+    ruBusy = false;
+  }
+}
+
 let timer = 0;
 export function startAutoSync() {
   clearInterval(timer);
   syncNow();
-  timer = setInterval(syncNow, SYNC_EVERY);
+  ruSync();
+  timer = setInterval(() => { syncNow(); ruSync(); }, SYNC_EVERY);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && Date.now() - syncState.lastSync > SYNC_EVERY) syncNow();
   });

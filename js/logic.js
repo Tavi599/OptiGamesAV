@@ -1,5 +1,6 @@
 // Pure logic: no DOM, no network, no storage. Covered by tests/logic.test.mjs.
 import { getLang } from './i18n.js';
+import { RU_MARKS } from './ru.js';
 import { SCHEMA_VERSION, STATUSES, SOURCES, MARKS, GENRES, SCORE_MIN, SCORE_MAX, SCORE_STEP, LIMITS } from './schema.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g,
@@ -111,6 +112,8 @@ export function sanitize(raw) {
     // A game from the Steam family library (someone else's copy): kept apart
     // from the person's own games.
     family: raw.family === true,
+    // "Game by Russian developers": '' = as the trusted Steam curators say (ru.js), 'yes' / 'no' = the person's word.
+    ruMark: RU_MARKS.includes(raw.ruMark) ? raw.ruMark : '',
     score: clampScore(raw.score),
     genres,
     ...marks,

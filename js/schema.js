@@ -8,7 +8,8 @@ import { GENRE_NAMES } from './i18n.js';
 // v3: favorite (a flag next to the status, not one of the statuses).
 // v4: priority (place in the "play next" queue, 0 = not in it); backups carry collections.
 // v5: family (a game from the Steam family library, shown apart from own games).
-export const SCHEMA_VERSION = 5;
+// v6: ruMark (the person's word on "Russian developers": '', 'yes', 'no'); cloud file carries the ignore list.
+export const SCHEMA_VERSION = 6;
 
 // Order = order of the chips in the game card and in the status filter.
 export const STATUSES = ['playing', 'planned', 'considering', 'dropped'];

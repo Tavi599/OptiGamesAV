@@ -4,7 +4,7 @@
 // the list's settings so a reload or a list switch does not ask again.
 import { GOOGLE_CLIENT_ID, DRIVE_EVERY } from './config.js';
 import { store } from './store.js';
-import { CLOUD_FILE, makeCloud, readCloud, needsUpload } from './cloud.js';
+import { CLOUD_FILE, makeCloud, readCloud, needsUpload, ignoredNeedsUpload } from './cloud.js';
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata openid email';
 const API = 'https://www.googleapis.com';
@@ -120,6 +120,7 @@ export function syncDrive() {
           const have = new Set(store.settings.collections.map(c => c.id));
           const extra = data.collections.filter(c => c?.id && !have.has(c.id));
           if (extra.length) store.setCollections([...store.settings.collections, ...extra]);
+          store.mergeIgnored(data.ignored);
           if (data.settings.steamProfile && !store.settings.steamProfile) store.setSetting('steamProfile', data.settings.steamProfile);
         }
       }
@@ -138,7 +139,7 @@ export function syncDrive() {
 async function pushIfNeeded() {
   const local = store.all();
   const cols = store.settings.collections;
-  if (remoteCopy && !needsUpload(local, remoteCopy.entries, cols, remoteCopy.collections)) return;
+  if (remoteCopy && !needsUpload(local, remoteCopy.entries, cols, remoteCopy.collections) && !ignoredNeedsUpload(store.settings.ignored, remoteCopy.ignored)) return;
   const body = makeCloud(local, cols, store.settings);
   fileId = await upload(fileId, body);
   remoteCopy = readCloud(JSON.parse(JSON.stringify(body)));

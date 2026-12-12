@@ -248,9 +248,24 @@ export function parseUaFiles(answers, appId) {
 export const KULI_CURATOR = 44691570;
 export const KULI_PAGE = 100;
 export const KULI_MAX_PAGES = 30;   // ~3000 games; stays under 50 subrequests
-export const kuliPageUrl = start =>
-  `https://store.steampowered.com/curator/${KULI_CURATOR}/ajaxgetfilteredrecommendations/` +
+export const curatorPageUrl = (curator, start) =>
+  `https://store.steampowered.com/curator/${curator}/ajaxgetfilteredrecommendations/` +
   `?query=&start=${start}&count=${KULI_PAGE}&tagids=&sort=recent&types=0&l=ukrainian`;
+export const kuliPageUrl = start => curatorPageUrl(KULI_CURATOR, start);
+
+// Curators the person trusts to warn about games by Russian developers
+// (a "not recommended" review from any of them flags the game):
+// Український Гік, Sho Po Razraby?, Sich vol.3. Same list in js/ru.js.
+export const RU_CURATORS = [43029389, 44983949, 45525669];
+// One curator per request: 1 cache.match + up to 45 pages + 1 cache.put < 50 subrequests.
+export const RU_MAX_PAGES = 45;
+export const RU_TEXT_MAX = 160;
+// { [appId]: text } for the curator's "not recommended" reviews.
+export function ruMap(recs) {
+  const map = {};
+  for (const r of recs) if (r.verdict === 'not_recommended') map[r.appId] = r.text.slice(0, RU_TEXT_MAX);
+  return map;
+}
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
 const decode = s => s.replace(/&(#\d+|#x[\da-f]+|\w+);/gi, (m, e) => {
@@ -274,7 +289,8 @@ function outLink(href) {
 // A fan (unofficial) translation, not an official one or a warning.
 const KULI_FAN_RE = /українізатор|неофіційн|фанатськ|машинн|unofficial|fan translation/i;
 
-export function parseKuliPage(json) {
+// Any curator's page of recommendations (KULI, the RU-warning curators).
+export function parseCuratorPage(json) {
   if (!json || !json.success || typeof json.results_html !== 'string') return null;
   const out = [];
   for (const block of json.results_html.split(/<div[^>]*class="recommendation"[^>]*>/).slice(1)) {
@@ -287,6 +303,8 @@ export function parseKuliPage(json) {
   }
   return { total: Number(json.total_count) || 0, recs: out };
 }
+
+export const parseKuliPage = parseCuratorPage;
 
 // { [appId]: { text, url } } for fan translations only.
 export function kuliFanMap(recs) {

@@ -14,6 +14,7 @@ const renderPage = () => (ROUTES[route()] || renderLibrary)(app);
 import { syncNow, startAutoSync, onSyncState, syncState, proxyReady, familyState, familyToken } from './steam.js';
 import { tokenFromInput, tokenInfo } from './steamsync.js';
 import { driveReady, driveState, onDriveState, driveAccount, driveSignedIn, signIn, signOut, syncDrive, startDriveSync } from './gdrive.js';
+import { RU_CURATORS, ignoredList } from './ru.js';
 import { MAIN_ID, addProfile, renameProfile, removeProfile, setActive, newProfileId } from './profiles.js';
 
 setLang(store.settings.lang);
@@ -67,6 +68,8 @@ function renderTop() {
         <hr>
         <div class="steam-box" id="family-box"></div>
         <hr>
+        <div class="steam-box" id="offers-box"></div>
+        <hr>
         <button type="button" id="export">${icon('download')}${esc(t('menu.export'))}</button>
         <button type="button" id="import">${icon('upload')}${esc(t('menu.import'))}</button>
       </div>
@@ -80,6 +83,7 @@ function renderTop() {
   renderGoogleBox();
   renderSteamBox();
   renderFamilyBox();
+  renderOffersBox();
   top.querySelector('#export').onclick = exportBackup;
   // Installed app (no browser bar): its own back / forward buttons.
   top.querySelector('#nav-back').onclick = () => history.back();
@@ -250,6 +254,31 @@ function renderFamilyBox() {
   if (sync) sync.onclick = () => syncNow();
 }
 
+// Recommendations and deals: hide games by Russian developers; the ignore list.
+function renderOffersBox() {
+  const box = top.querySelector('#offers-box');
+  if (!box) return;
+  const ign = ignoredList(store.settings.ignored);
+  const n = Object.keys(store.ruIndex()?.apps || {}).length;
+  box.innerHTML = `<b>${esc(t('offers.title'))}</b>
+    <label class="check"><input type="checkbox" id="hide-ru"${store.settings.hideRu ? ' checked' : ''}> ${esc(t('offers.hideRu'))}</label>
+    <p class="small muted">${esc(t('offers.ruHint', { names: RU_CURATORS.map(c => c.name).join(', ') }))}${n ? ` ${esc(t('offers.ruCount', { n }))}.` : ''}</p>
+    <details class="ign-dd"><summary class="small">${esc(t('offers.ignored', { n: ign.length }))}</summary>
+      ${ign.length ? `<ul class="ign-list">${ign.map(g => `<li><span>${esc(g.title || 'App ' + g.appId)}</span><button type="button" class="linkbtn" data-unign="${g.appId}">${esc(t('offers.unignore'))}</button></li>`).join('')}</ul>`
+        : `<p class="small muted">${esc(t('offers.ignoredEmpty'))}</p>`}
+    </details>`;
+  box.querySelector('#hide-ru').onchange = e => { store.setSetting('hideRu', e.target.checked); renderPage(); };
+  box.querySelectorAll('[data-unign]').forEach(b => {
+    b.onclick = () => {
+      const g = ign.find(x => x.appId === Number(b.dataset.unign));
+      store.setIgnored(g.appId, g.title, false);
+      renderOffersBox();
+      box.querySelector('.ign-dd').open = true;
+    };
+  });
+}
+store.onChange(() => { if (!top.querySelector('.menu-dd')?.open) renderOffersBox(); });
+
 onSyncState(st => {
   renderSteamBox();
   // The welcome card on an empty library shows the import progress.
@@ -262,7 +291,7 @@ onSyncState(st => {
 });
 
 function exportBackup() {
-  const data = JSON.stringify(makeBackup(store.all(), Date.now(), store.settings.collections), null, 1);
+  const data = JSON.stringify({ ...makeBackup(store.all(), Date.now(), store.settings.collections), ignored: store.settings.ignored }, null, 1);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
   a.download = `optigames-backup-${new Date().toISOString().slice(0, 10)}.json`;
@@ -287,6 +316,7 @@ function importBackup() {
       const have = new Set(store.settings.collections.map(c => c.id));
       store.setCollections([...store.settings.collections, ...raw.collections.filter(c => !have.has(c?.id))]);
     }
+    store.mergeIgnored(raw.ignored);
     toast(t('menu.imported', { n: store.importMany(list) }));
   };
   input.click();

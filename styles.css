@@ -374,3 +374,15 @@ button.sbar:hover{background:var(--surface2)}
 .csel-pop button:hover,.csel-pop button:focus-visible{background:var(--surface2); outline:0}
 .csel-pop button[aria-selected="true"]{color:var(--accent)}
 .csel-pop button:disabled{opacity:.4; cursor:default}
+
+/* "Russian developers" flag and the ignore list */
+.badge.ru{background:#b3261e; color:#fff}
+.ru-box{margin:12px 0 4px; padding:10px 12px; border:1px solid var(--line2); border-radius:12px; display:grid; gap:6px}
+.ru-box.on{border-color:#b3261e; background:rgba(179,38,30,.10)}
+.ru-box p{margin:0}
+.ru-list{font-size:13px}
+.ru-act{display:inline-block; margin:10px 0 2px}
+.favbtn.ign.on{border-color:var(--muted); color:var(--text); background:rgba(255,255,255,.06)}
+label.check{display:flex; align-items:center; gap:8px; font-size:14px; cursor:pointer}
+.ign-list{list-style:none; margin:6px 0 0; padding:0; display:grid; gap:6px; max-height:220px; overflow:auto; font-size:13px}
+.ign-list li{display:flex; justify-content:space-between; gap:8px}
