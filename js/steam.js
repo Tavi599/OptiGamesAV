@@ -18,8 +18,19 @@ export const proxyReady = () => Boolean(proxyUrl());
 // A dev override (localStorage 'ogav.proxy') helps test a new proxy without a commit.
 const proxyUrl = () => (globalThis.localStorage?.getItem('ogav.proxy') || PROXY_URL).replace(/\/+$/, '');
 
+// A request that hangs is given up after REQUEST_TIMEOUT, so nothing waits forever.
+const REQUEST_TIMEOUT = 30000;
 export async function getJson(path, init = {}) {
-  const res = await fetch(proxyUrl() + path, { ...init, headers: { accept: 'application/json' } });
+  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT) : 0;
+  let res;
+  try {
+    res = await fetch(proxyUrl() + path, { ...init, headers: { accept: 'application/json' }, ...(ctrl ? { signal: ctrl.signal } : {}) });
+  } catch (e) {
+    throw Object.assign(new Error('network'), { code: e?.name === 'AbortError' ? 'timeout' : 'network' });
+  } finally {
+    clearTimeout(timer);
+  }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(body.error || 'other'), { code: body.error || 'other' });
   return body;
