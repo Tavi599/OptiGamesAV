@@ -6,6 +6,7 @@ import { defaultLang } from './i18n.js';
 import { DEFAULT_VIEW } from './filters.js';
 import { sanitizeCollections } from './lists.js';
 import { sanitizeProfiles, profileKeys, MAIN_ID } from './profiles.js';
+import { sanitizePlaylog, addPlay, setRecent } from './playlog.js';
 
 function load(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
@@ -18,7 +19,14 @@ function persist(key, value) {
 // Switching lists reloads the page, so everything below sees one list only.
 const PROFILES_KEY = 'ogav.profiles.v1';
 let profiles = sanitizeProfiles(load(PROFILES_KEY, null));
-const { entries: ENTRIES_KEY, settings: SETTINGS_KEY } = profileKeys(profiles.active);
+const { entries: ENTRIES_KEY, settings: SETTINGS_KEY, playlog: PLAYLOG_KEY } = profileKeys(profiles.active);
+// Minutes gained per game per day (this device only): week / month on the stats page.
+let playlog = sanitizePlaylog(load(PLAYLOG_KEY, null));
+const savePlaylog = () => persist(PLAYLOG_KEY, playlog);
+// Every time a known game's hours grow — from Steam or from another device — note it.
+const notePlay = (prev, next, now) => {
+  if (prev && !prev.deleted && next && !next.deleted) playlog = addPlay(playlog, next.id, prev.playtimeMinutes || 0, next.playtimeMinutes || 0, now);
+};
 
 let entries = {};
 for (const raw of Object.values(load(ENTRIES_KEY, {}))) {
@@ -56,11 +64,15 @@ export const store = {
     for (const p of profiles.list) {
       if (p.id === MAIN_ID || clean.list.some(q => q.id === p.id)) continue;
       const keys = profileKeys(p.id);
-      try { localStorage.removeItem(keys.entries); localStorage.removeItem(keys.settings); } catch { /* ignore */ }
+      try { localStorage.removeItem(keys.entries); localStorage.removeItem(keys.settings); localStorage.removeItem(keys.playlog); } catch { /* ignore */ }
     }
     profiles = clean;
     persist(PROFILES_KEY, profiles);
   },
+
+  playlog: () => playlog,
+  // Steam's "last two weeks" numbers from the latest sync of own games.
+  setRecent(games, now = Date.now()) { playlog = setRecent(playlog, games, now); savePlaylog(); },
 
   all: () => Object.values(entries),
   list: () => Object.values(entries).filter(e => !e.deleted),
@@ -100,9 +112,9 @@ export const store = {
       const cur = store.get(id);
       if (!cur) continue;
       const clean = sanitize({ ...cur, ...patch, metaAt: now });
-      if (clean) entries[id] = clean;
+      if (clean) { notePlay(cur, clean, now); entries[id] = clean; }
     }
-    if (add.length || meta.length) { saveEntries(); emit(); }
+    if (add.length || meta.length) { saveEntries(); savePlaylog(); emit(); }
   },
   // Deleted entries stay as marks: otherwise an old copy on another device
   // would bring the game back after sync.
@@ -123,9 +135,9 @@ export const store = {
       const clean = sanitize(raw);
       if (!clean) continue;
       const merged = mergeEntry(entries[clean.id], clean);
-      if (merged !== entries[clean.id]) { entries[clean.id] = merged; n++; }
+      if (merged !== entries[clean.id]) { notePlay(entries[clean.id], merged, Date.now()); entries[clean.id] = merged; n++; }
     }
-    if (n) { saveEntries(); emit(); }
+    if (n) { saveEntries(); savePlaylog(); emit(); }
     return n;
   },
 };

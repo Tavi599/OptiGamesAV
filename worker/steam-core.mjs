@@ -62,7 +62,8 @@ export function parseVanity(json) {
   return r && r.success === 1 && /^\d{17}$/.test(r.steamid || '') ? r.steamid : null;
 }
 
-// Owned games → [{ appId, name, playtimeMinutes, lastPlayed (ms) }].
+// Owned games → [{ appId, name, playtimeMinutes, lastPlayed (ms), recentMinutes? }].
+// recentMinutes = minutes in the last two weeks, only when there are some.
 // An empty answer usually means "game details" are private in Steam.
 export function parseOwned(json) {
   const games = json?.response?.games;
@@ -72,6 +73,7 @@ export function parseOwned(json) {
     name: String(g.name || ''),
     playtimeMinutes: Math.max(0, g.playtime_forever | 0),
     lastPlayed: g.rtime_last_played > 0 ? g.rtime_last_played * 1000 : 0,
+    ...(g.playtime_2weeks > 0 ? { recentMinutes: g.playtime_2weeks | 0 } : {}),
   }));
 }
 
@@ -86,6 +88,7 @@ export function mergeRecent(games, json, now) {
     name: String(g.name || ''),
     playtimeMinutes: Math.max(0, g.playtime_forever | 0),
     lastPlayed: now,
+    ...(g.playtime_2weeks > 0 ? { recentMinutes: g.playtime_2weeks | 0 } : {}),
     // Not in GetOwnedGames: may be a free game, may be a family game.
     recent: true,
   }));

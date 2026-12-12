@@ -139,6 +139,13 @@ export const DICT = {
   'stats.genres': ['Genres', 'Жанри'],
   'stats.marks': ['Marks', 'Позначки'],
   'stats.sources': ['Where from', 'Звідки'],
+  'stats.recent': ['Played lately', 'Награно останнім часом'],
+  'stats.period': ['Period', 'Період'],
+  'stats.period.week': ['Week', 'Тиждень'],
+  'stats.period.twoWeeks': ['2 weeks', '2 тижні'],
+  'stats.period.month': ['Month', 'Місяць'],
+  'stats.recent.none': ['No play time in this period yet.', 'За цей період ще нічого не награно.'],
+  'stats.recent.partial': ['Steam only gives totals and the last two weeks, so this device counts hours itself, starting {date}. The numbers fill up as days pass.', 'Steam дає лише загальні години й останні 2 тижні, тож застосунок рахує сам, починаючи з {date}. Цифри наповнюватимуться з кожним днем.'],
   // statuses
   'status.playing': ['Playing', 'Граю'],
   'status.planned': ['Planned', 'Планую'],

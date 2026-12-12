@@ -4,7 +4,7 @@
 const CACHE = 'ogav-shell-v17';
 const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icon.svg',
   'js/app.js', 'js/i18n.js', 'js/schema.js', 'js/logic.js', 'js/filters.js', 'js/store.js', 'js/ui.js', 'js/views.js', 'js/panel.js',
-  'js/config.js', 'js/steam.js', 'js/steamsync.js', 'js/lists.js', 'js/pages.js', 'js/profiles.js', 'js/cloud.js', 'js/gdrive.js', 'js/stats.js'];
+  'js/config.js', 'js/steam.js', 'js/steamsync.js', 'js/lists.js', 'js/pages.js', 'js/profiles.js', 'js/cloud.js', 'js/gdrive.js', 'js/stats.js', 'js/playlog.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

@@ -7,8 +7,8 @@ export const MAX_PROFILES = 20;
 const ID_RE = /^p[a-z0-9]{4,20}$/;
 
 export function profileKeys(id) {
-  if (id === MAIN_ID) return { entries: 'ogav.entries.v1', settings: 'ogav.settings.v1' };
-  return { entries: `ogav.p.${id}.entries.v1`, settings: `ogav.p.${id}.settings.v1` };
+  if (id === MAIN_ID) return { entries: 'ogav.entries.v1', settings: 'ogav.settings.v1', playlog: 'ogav.playlog.v1' };
+  return { entries: `ogav.p.${id}.entries.v1`, settings: `ogav.p.${id}.settings.v1`, playlog: `ogav.p.${id}.playlog.v1` };
 }
 
 const cleanName = name => String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);

@@ -35,6 +35,7 @@ test('parseItems: genres from top tags, Deck, reviews, Ukrainian', () => {
 test('parseOwned and parseVanity', () => {
   const games = parseOwned({ response: { game_count: 1, games: [{ appid: 620, name: 'Portal 2', playtime_forever: 900, rtime_last_played: 1700000000 }] } });
   assert.deepEqual(games, [{ appId: 620, name: 'Portal 2', playtimeMinutes: 900, lastPlayed: 1700000000000 }]);
+  assert.deepEqual(parseOwned({ response: { games: [{ appid: 1, name: 'X', playtime_forever: 90, playtime_2weeks: 30 }] } })[0].recentMinutes, 30);
   assert.equal(parseOwned({ response: {} }), null);
   assert.equal(parseVanity({ response: { success: 1, steamid: '76561197960287930' } }), '76561197960287930');
   assert.equal(parseVanity({ response: { success: 42 } }), null);
@@ -65,7 +66,7 @@ test('mergeRecent adds played free games that GetOwnedGames left out', () => {
   const out = mergeRecent(owned, recent, 1234);
   assert.equal(out.length, 2);
   assert.deepEqual(out[0], owned[0]);
-  assert.deepEqual(out[1], { appId: 570, name: 'Dota 2', playtimeMinutes: 50000, lastPlayed: 1234, recent: true });
+  assert.deepEqual(out[1], { appId: 570, name: 'Dota 2', playtimeMinutes: 50000, lastPlayed: 1234, recentMinutes: 300, recent: true });
   assert.equal(mergeRecent(owned, null, 1), owned);
 });
 
