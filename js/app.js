@@ -234,8 +234,10 @@ function renderFamilyBox() {
   if (on) on.onclick = () => {
     const token = tokenFromInput(box.querySelector('#family-token').value);
     const info = token && tokenInfo(token);
-    if (!info) { familyState.error = 'bad_token'; renderFamilyBox(); return; }
-    if (info.exp && info.exp < Date.now()) { familyState.error = 'token_expired'; renderFamilyBox(); return; }
+    // On an error the pasted text stays in the field, so it can be checked.
+    const fail = code => { const v = box.querySelector('#family-token').value; familyState.error = code; renderFamilyBox(); box.querySelector('#family-token').value = v; };
+    if (!info) return fail('bad_token');
+    if (info.exp && info.exp < Date.now()) return fail('token_expired');
     familyState.error = '';
     store.setSetting('familyToken', token);
     renderFamilyBox();

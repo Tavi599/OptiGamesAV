@@ -242,7 +242,7 @@ export const DICT = {
   'family.step3': ['Tab “Application” → Cookies → https://store.steampowered.com → the steamLoginSecure line.', 'Вкладка «Application» (Програма) → Cookies → https://store.steampowered.com → рядок steamLoginSecure.'],
   'family.step4': ['Double-click its Value, copy it all (Ctrl+C) and paste it here.', 'Двічі клацни його значення (Value), скопіюй усе (Ctrl+C) і встав сюди.'],
   'family.token': ['Steam sign-in token', 'Токен входу Steam'],
-  'family.token.ph': ['76561198…%7C%7CeyJ…', '76561198…%7C%7CeyJ…'],
+  'family.token.ph': ['76561198…%7C%7CeyAi…', '76561198…%7C%7CeyAi…'],
   'family.load': ['Load family library', 'Завантажити сімейну бібліотеку'],
   'family.forget': ['Forget token', 'Забути токен'],
   'family.tokenUntil': ['Token works until {time}', 'Токен діє до {time}'],
