@@ -127,14 +127,16 @@ export function planFamilySync(entries, shared, items, now, ownIds = null) {
   return { add, meta };
 }
 
-// What the person pastes: the token itself or the whole answer of
-// store.steampowered.com/pointssummary/ajaxgetasyncconfig
-// ({"success":1,"data":{"webapi_token":"…"}}). Returns the token or ''.
+// What the person pastes: the value of the steamLoginSecure cookie of
+// store.steampowered.com ("7656…%7C%7CeyJ…", URL-encoded or not), the bare
+// token, or the old ajaxgetasyncconfig answer ({"data":{"webapi_token":"…"}}),
+// which Steam stopped giving to web pages in December 2026.
+// Returns the token (a JWT) or ''.
 export function tokenFromInput(input) {
-  const s = String(input ?? '').trim();
-  const m = s.match(/"webapi_token"\s*:\s*"([\w.-]+)"/);
-  const token = m ? m[1] : s;
-  return /^[\w-]+\.[\w-]+\.[\w-]+$/.test(token) ? token : '';
+  let s = String(input ?? '').trim();
+  try { s = decodeURIComponent(s); } catch { /* not URL-encoded */ }
+  const m = s.match(/eyJ[\w-]*\.[\w-]+\.[\w-]+/) || s.match(/^[\w-]+\.[\w-]+\.[\w-]+$/);
+  return m ? m[0] : '';
 }
 
 // JWT payload → { steamId, exp (ms) } or null. Same as worker/steam-core.mjs
