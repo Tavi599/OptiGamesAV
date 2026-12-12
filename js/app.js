@@ -183,7 +183,7 @@ function renderGoogleBox() {
          <button type="button" class="btn sm ghost" id="gd-out">${esc(t('gd.signOut'))}</button></div>`
       : `<div class="row"><button type="button" class="btn sm primary" id="gd-in" ${driveReady() ? '' : 'disabled'}>${esc(t('gd.link'))}</button></div>`}
     ${status}
-    <p class="small muted">${esc(t(acc ? 'gd.hint' : 'gd.link.hint'))}</p>`;
+    <p class="small muted">${esc(t(acc ? 'gd.hint' : 'gd.link.hint'))} <a href="privacy.html">${esc(t('privacy'))}</a></p>`;
   const q = sel => box.querySelector(sel);
   if (q('#gd-in')) q('#gd-in').onclick = () => signIn();
   if (q('#gd-out')) q('#gd-out').onclick = () => { signOut(); renderGoogleBox(); };
