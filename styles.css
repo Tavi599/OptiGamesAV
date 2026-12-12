@@ -157,9 +157,42 @@ textarea.inp{resize:vertical; min-height:80px}
 
 /* Favourites: a flag next to the status */
 .badge.fav{display:grid; place-items:center; width:26px; height:26px; padding:0; color:var(--fav)}
-.badge.fav .ic{width:15px; height:15px; fill:currentColor}
+.badge.fav .ic{width:14px; height:14px; fill:currentColor}
 .chip.on[data-fav]{border-color:var(--fav); color:var(--fav); background:rgba(255,92,138,.12)}
 .favbtn{display:inline-flex; align-items:center; gap:8px; height:36px; padding:0 14px; margin:6px 0 2px; border-radius:99px; border:1px solid var(--line2); background:transparent; color:var(--muted); font:inherit; font-weight:700; cursor:pointer}
 .favbtn .ic{width:16px; height:16px}
 .favbtn.on{border-color:var(--fav); color:var(--fav); background:rgba(255,92,138,.12)}
 .favbtn.on .ic{fill:currentColor}
+
+/* Priority queue & collections */
+.row-btns{display:flex; flex-wrap:wrap; gap:8px}
+.page-head{margin:8px 0 18px}
+.page-head h1{margin:0 0 6px; font-size:24px}
+.page-head p{max-width:640px}
+.queue{list-style:none; margin:0; padding:0; display:grid; gap:8px; max-width:900px}
+.qrow{display:flex; align-items:center; gap:12px; padding:8px 10px; border-radius:var(--r); background:var(--surface); border:1px solid var(--line2)}
+.qnum{width:30px; text-align:center; font-weight:800; font-size:18px; color:var(--accent)}
+.qopen{flex:1; min-width:0; display:flex; align-items:center; gap:12px; background:none; border:0; color:inherit; font:inherit; text-align:left; cursor:pointer; padding:0}
+.qcover{flex:none; width:46px; aspect-ratio:2/3; border-radius:8px; overflow:hidden; background:var(--surface2)}
+.qcover img{width:100%; height:100%; object-fit:cover}
+.qcover .cover-ph{padding:2px; font-size:0; gap:0}
+.qtext{display:grid; gap:3px; min-width:0}
+.qtext b{white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.qtext .dot{display:inline-block; margin-right:5px; vertical-align:middle}
+.qbtns{display:flex; gap:4px}
+.rb.sm{width:32px; height:32px; font-size:15px}
+.rb.sm .ic{width:15px; height:15px}
+.rb:disabled{opacity:.3; cursor:default}
+.colgrid{display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:16px}
+.colcard{position:relative}
+.colopen{width:100%; display:grid; gap:6px; padding:10px; border-radius:var(--r); background:var(--surface); border:1px solid var(--line2); color:inherit; font:inherit; text-align:left; cursor:pointer}
+.colopen:hover{border-color:var(--accent)}
+.colcovers{display:grid; grid-template-columns:repeat(4,1fr); gap:4px; aspect-ratio:8/3; overflow:hidden; border-radius:8px; background:var(--surface2)}
+.colcovers span{overflow:hidden}
+.colcovers img{width:100%; height:100%; object-fit:cover}
+.colcovers .cover-ph{font-size:0; padding:0}
+.coldel{position:absolute; top:16px; right:16px; background:rgba(6,8,12,.82)}
+.colbar{display:flex; align-items:center; gap:14px; margin:0 0 12px; padding:10px 14px; border-radius:var(--r); background:var(--surface2); border:1px solid var(--accent)}
+.colform{display:flex; gap:6px; align-items:center}
+.colform .inp{width:220px; height:36px}
+.favbtn.prio.on{border-color:var(--accent); color:var(--accent); background:rgba(56,217,169,.10)}

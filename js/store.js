@@ -4,6 +4,7 @@
 import { sanitize, mergeEntry } from './logic.js';
 import { defaultLang } from './i18n.js';
 import { DEFAULT_VIEW } from './filters.js';
+import { sanitizeCollections } from './lists.js';
 
 const ENTRIES_KEY = 'ogav.entries.v1';
 const SETTINGS_KEY = 'ogav.settings.v1';
@@ -25,6 +26,7 @@ const settings = {
   lang: defaultLang(globalThis.navigator?.language),
   ...stored,
   view: { ...DEFAULT_VIEW, ...(stored.view || {}) },
+  collections: sanitizeCollections(stored.collections),
 };
 
 const subscribers = new Set();
@@ -35,6 +37,9 @@ export const store = {
   settings,
   setSetting(key, value) { settings[key] = value; persist(SETTINGS_KEY, settings); },
   setView(patch) { settings.view = { ...settings.view, ...patch }; persist(SETTINGS_KEY, settings); emit(); },
+
+  // Collections live in settings (they hold filters, not games).
+  setCollections(list) { settings.collections = sanitizeCollections(list); persist(SETTINGS_KEY, settings); emit(); },
 
   onChange(fn) { subscribers.add(fn); },
 
@@ -49,6 +54,18 @@ export const store = {
     if (!next) return null;
     entries[id] = next; saveEntries(); emit();
     return next;
+  },
+  // Several small edits at once (e.g. renumbering the priority queue), one redraw.
+  saveMany(patches) {
+    const now = Date.now();
+    let n = 0;
+    for (const { id, ...patch } of patches) {
+      const prev = store.get(id);
+      if (!prev) continue;
+      const next = sanitize({ ...prev, ...patch, id, updated: now });
+      if (next) { entries[id] = next; n++; }
+    }
+    if (n) { saveEntries(); emit(); }
   },
   // Data from Steam: does not bump `updated`, so it never wins over the
   // person's own edits when devices merge; `metaAt` dates it instead.

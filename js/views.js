@@ -3,9 +3,12 @@ import { t, genreName } from './i18n.js';
 import { STATUSES, MARKS, SOURCES, GENRES } from './schema.js';
 import { esc, fmtScore, fmtHours, coverUrls, hasMark } from './logic.js';
 import { SORTS, visibleGames, statusCounts, favoriteCount, isFiltered, DEFAULT_VIEW } from './filters.js';
-import { icon, coverImg } from './ui.js';
+import { icon, coverImg, toast } from './ui.js';
 import { store } from './store.js';
 import { openGame } from './panel.js';
+import { collectionView, newCollectionId } from './lists.js';
+
+const sameView = (a, b) => JSON.stringify(collectionView(a)) === JSON.stringify(collectionView(b));
 
 const markBadges = e => MARKS.filter(m => hasMark(e, m))
   .map(m => `<span class="badge mark-${m}" title="${esc(t('mark.' + m))}">${esc(t(`mark.${m}.short`))}</span>`).join('');
@@ -18,7 +21,7 @@ function card(e) {
   return `<button class="tile" type="button" data-open="${esc(e.id)}">
     <div class="cover">${coverImg(coverUrls(e), e.title)}
       ${e.score ? `<span class="score">${icon('star')}${esc(fmtScore(e.score))}</span>` : ''}
-      <span class="badges">${e.favorite ? `<span class="badge fav" title="${esc(t('favorite'))}">${icon('heart')}</span>` : ''}${markBadges(e)}</span>
+      <span class="badges">${e.favorite ? `<span class="badge fav" title="${esc(t('favorite'))}">${icon('bookmark')}</span>` : ''}${markBadges(e)}</span>
       ${e.steam?.reviewPercent ? `<span class="review rv-${reviewTone(e.steam.reviewPercent)}" title="${esc(t('review.' + e.steam.reviewScore))}">${e.steam.reviewPercent}%</span>` : ''}
       ${hours ? `<span class="hours">${icon('clock')}${esc(hours)} ${esc(t('h'))}</span>` : ''}
     </div>
@@ -36,13 +39,16 @@ export function renderLibrary(root) {
   const games = visibleGames(all, view);
   const sortOptions = SORTS.map(s => `<option value="${s.id}"${s.id === view.sort ? ' selected' : ''}>${esc(t('sort.' + s.id))}</option>`).join('');
 
+  const active = store.settings.collections.find(c => sameView(c.view, view));
+  const canSave = !active && isFiltered(view);
   root.innerHTML = `
+  ${active ? `<div class="colbar"><b>${esc(t('col.active', { name: active.name }))}</b><button type="button" class="linkbtn" id="col-close">${esc(t('col.close'))}</button></div>` : ''}
   <section class="toolbar">
     <label class="field search">${icon('search')}<input id="q" type="search" value="${esc(view.q)}" placeholder="${esc(t('search'))}" aria-label="${esc(t('search'))}"></label>
     <div class="chips" role="group" aria-label="${esc(t('sort.status'))}">
       ${chip(view.status === 'all', 'data-status="all"', t('filter.status.all'), counts.all)}
       ${STATUSES.map(s => chip(view.status === s, `data-status="${s}"`, t('status.' + s), counts[s])).join('')}
-      ${chip(view.favorite, 'data-fav', '♥ ' + t('favorite'), favoriteCount(all, view))}
+      ${chip(view.favorite, 'data-fav', t('favorite'), favoriteCount(all, view))}
     </div>
     <label class="field sortsel">${icon('sort')}<span class="sr">${esc(t('sort'))}</span><select id="sort">${sortOptions}</select></label>
     <button type="button" class="rb" id="dir" title="${esc(t('sort.dir'))}" aria-label="${esc(t('sort.dir'))}">${view.dir > 0 ? '↑' : '↓'}</button>
@@ -59,7 +65,9 @@ export function renderLibrary(root) {
     <details class="dd genres-dd"><summary class="field">${esc(view.genres.length ? `${t('filter.genres')}: ${view.genres.map(genreName).join(', ')}` : t('filter.genres.any'))}</summary>
       <div class="pop chips wrapchips">${GENRES.map(g => chip(view.genres.includes(g), `data-genre="${g}"`, genreName(g))).join('')}</div>
     </details>
-    ${isFiltered(view) ? `<button type="button" class="linkbtn" id="reset">${esc(t('lib.reset'))}</button>` : ''}
+    ${isFiltered(view) && !active ? `<button type="button" class="linkbtn" id="reset">${esc(t('lib.reset'))}</button>` : ''}
+    ${canSave ? `<button type="button" class="btn sm" id="col-save">${esc(t('col.save'))}</button>
+      <form class="colform" id="col-form" hidden><input class="inp" id="col-name" maxlength="60" placeholder="${esc(t('col.name.ph'))}" aria-label="${esc(t('col.name'))}"><button class="btn sm primary" type="submit">${esc(t('col.create'))}</button><button class="btn sm ghost" type="button" id="col-cancel">${esc(t('cancel'))}</button></form>` : ''}
   </section>
   <p class="count">${esc(t('lib.count', { n: games.length }))}</p>
   ${games.length ? `<div class="grid">${games.map(card).join('')}</div>`
@@ -83,6 +91,21 @@ export function renderLibrary(root) {
   root.querySelector('#dir').onclick = () => store.setView({ dir: -view.dir });
   root.querySelector('#source').onchange = e => store.setView({ source: e.target.value });
   const reset = root.querySelector('#reset');
+  const colClose = root.querySelector('#col-close');
+  if (colClose) colClose.onclick = () => store.setView({ ...DEFAULT_VIEW, sort: view.sort, dir: view.dir });
+  const colSave = root.querySelector('#col-save');
+  if (colSave) {
+    const form = root.querySelector('#col-form');
+    colSave.onclick = () => { colSave.hidden = true; form.hidden = false; form.querySelector('input').focus(); };
+    root.querySelector('#col-cancel').onclick = () => { colSave.hidden = false; form.hidden = true; };
+    form.onsubmit = e => {
+      e.preventDefault();
+      const name = form.querySelector('input').value.trim();
+      if (!name) return;
+      store.setCollections([...store.settings.collections, { id: newCollectionId(), name, view: collectionView(store.settings.view) }]);
+      toast(t('col.saved', { name }));
+    };
+  }
   if (reset) reset.onclick = () => store.setView({ ...DEFAULT_VIEW, sort: view.sort, dir: view.dir });
   for (const id of ['#add', '#add2']) { const b = root.querySelector(id); if (b) b.onclick = () => openGame(null); }
   bindTiles(root);
