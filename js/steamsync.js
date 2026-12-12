@@ -3,7 +3,7 @@
 //
 // Rules the person set (2026-12-12):
 //   0 h, own game                 → planned
-//   0 h, from the family library  → considering
+//   0 h, from the family library  → considering  (planFamilySync)
 //   > 1 h, no activity > 3 months → dropped
 // and the gaps filled in:
 //   played in the last 3 months   → playing
@@ -46,6 +46,8 @@ export function planSync(entries, owned, items, now) {
     const item = items[g.appId] || null;
     const current = byId.get(id);
     if (current?.deleted) continue;
+    // A game Steam only knows from "recently played" may be a family game:
+    // it is added as the person's own, and the family sync moves it.
     if (!current) {
       add.push({
         id, source: 'steam', steamAppId: g.appId,
@@ -58,6 +60,8 @@ export function planSync(entries, owned, items, now) {
       continue;
     }
     const patch = {};
+    // Bought a game that was in the family library: it is the person's own now.
+    if (current.family && !g.recent) patch.family = false;
     if (g.playtimeMinutes !== current.playtimeMinutes) patch.playtimeMinutes = g.playtimeMinutes;
     if (g.lastPlayed !== current.lastPlayed) patch.lastPlayed = g.lastPlayed;
     if (item) {
@@ -73,6 +77,78 @@ export function planSync(entries, owned, items, now) {
     if (Object.keys(patch).length) meta.push({ id, patch });
   }
   return { add, meta };
+}
+
+// Family library (games of other family members, shared with the person).
+// They live apart from the person's own games: `family: true`, hidden from
+// the main list unless the family filter shows them.
+// shared: [{ appId, name, playtimeMinutes, lastPlayed }] from POST /family;
+// ownIds: Set of app ids GetOwnedGames listed in the same sync (or null when
+// that is unknown): an entry for a game outside it that Steam lists as a
+// family game moves to the family library.
+export function planFamilySync(entries, shared, items, now, ownIds = null) {
+  const byId = new Map(entries.map(e => [e.id, e]));
+  const add = [], meta = [];
+  for (const g of shared) {
+    const id = `steam:${g.appId}`;
+    const item = items[g.appId] || null;
+    const current = byId.get(id);
+    if (current?.deleted) continue;
+    if (!current) {
+      add.push({
+        id, source: 'steam', steamAppId: g.appId, family: true,
+        title: item?.name || g.name || `App ${g.appId}`,
+        status: autoStatus({ ...g, family: true }, now), statusAuto: true,
+        genres: (item?.genres || []).filter(x => GENRES.includes(x)),
+        playtimeMinutes: g.playtimeMinutes, lastPlayed: g.lastPlayed,
+        steam: steamPart(item),
+      });
+      continue;
+    }
+    const patch = {};
+    if (!current.family) {
+      if (!ownIds || ownIds.has(g.appId)) continue; // the person's own copy: /owned keeps it
+      patch.family = true;
+    }
+    // Family hours can only add to what is known (own sync may know more).
+    if (g.playtimeMinutes > current.playtimeMinutes) patch.playtimeMinutes = g.playtimeMinutes;
+    if (g.lastPlayed > current.lastPlayed) patch.lastPlayed = g.lastPlayed;
+    if (item) {
+      const sp = steamPart(item);
+      if (!sameJson(sp, current.steam)) patch.steam = sp;
+      if (!current.genres.length && item.genres.length) patch.genres = item.genres.filter(x => GENRES.includes(x));
+    }
+    if (current.statusAuto) {
+      const status = autoStatus({ ...current, ...patch, family: true }, now);
+      if (status !== current.status) patch.status = status;
+    }
+    if (Object.keys(patch).length) meta.push({ id, patch });
+  }
+  return { add, meta };
+}
+
+// What the person pastes: the token itself or the whole answer of
+// store.steampowered.com/pointssummary/ajaxgetasyncconfig
+// ({"success":1,"data":{"webapi_token":"…"}}). Returns the token or ''.
+export function tokenFromInput(input) {
+  const s = String(input ?? '').trim();
+  const m = s.match(/"webapi_token"\s*:\s*"([\w.-]+)"/);
+  const token = m ? m[1] : s;
+  return /^[\w-]+\.[\w-]+\.[\w-]+$/.test(token) ? token : '';
+}
+
+// JWT payload → { steamId, exp (ms) } or null. Same as worker/steam-core.mjs
+// tokenInfo; the page uses it to show whose token it is and when it ends.
+export function tokenInfo(token) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 3 || !/^[\w-]+$/.test(parts[1])) return null;
+  try {
+    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const json = JSON.parse(atob(b64 + '='.repeat((4 - b64.length % 4) % 4)));
+    const steamId = String(json.sub || '');
+    if (!/^7656119\d{10}$/.test(steamId)) return null;
+    return { steamId, exp: Number(json.exp) > 0 ? Number(json.exp) * 1000 : 0 };
+  } catch { return null; }
 }
 
 // App ids whose store data is missing or older than a week (reviews and

@@ -10,7 +10,8 @@ import { renderPriority, renderCollections } from './pages.js';
 const ROUTES = { priority: renderPriority, collections: renderCollections };
 const route = () => (location.hash.replace(/^#\/?/, '') in ROUTES ? location.hash.replace(/^#\/?/, '') : 'library');
 const renderPage = () => (ROUTES[route()] || renderLibrary)(app);
-import { syncNow, startAutoSync, onSyncState, syncState, proxyReady } from './steam.js';
+import { syncNow, startAutoSync, onSyncState, syncState, proxyReady, familyState, familyToken } from './steam.js';
+import { tokenFromInput, tokenInfo } from './steamsync.js';
 
 setLang(store.settings.lang);
 
@@ -37,6 +38,8 @@ function renderTop() {
       <div class="pop menu">
         <div class="steam-box" id="steam-box"></div>
         <hr>
+        <div class="steam-box" id="family-box"></div>
+        <hr>
         <button type="button" id="export">${icon('download')}${esc(t('menu.export'))}</button>
         <button type="button" id="import">${icon('upload')}${esc(t('menu.import'))}</button>
       </div>
@@ -47,6 +50,7 @@ function renderTop() {
     renderAll();
   };
   renderSteamBox();
+  renderFamilyBox();
   top.querySelector('#export').onclick = exportBackup;
   top.querySelector('#import').onclick = importBackup;
 }
@@ -90,8 +94,55 @@ function renderSteamBox() {
   if (sync) sync.onclick = () => syncNow();
 }
 
+// Steam family library: the person pastes their own short-lived Steam web
+// token; it stays on this device and is dropped when it expires.
+const TOKEN_PAGE = 'https://store.steampowered.com/pointssummary/ajaxgetasyncconfig';
+function renderFamilyBox() {
+  const box = top.querySelector('#family-box');
+  if (!box) return;
+  const tok = familyToken();
+  const fs = familyState;
+  let status = '';
+  if (syncState.busy && tok) status = `<p class="small muted">${esc(t('steam.syncing'))}</p>`;
+  else if (fs.error) {
+    const key = 'family.err.' + fs.error;
+    status = `<p class="err">${esc(t(key) === key ? t('steam.err.other') : t(key))}</p>`;
+  }
+  if (fs.lastSync) status += `<p class="small muted">${esc(t('family.synced', { n: fs.count, time: fmtTime(fs.lastSync) }))}</p>`;
+  box.innerHTML = `<b>${esc(t('family.title'))}${fs.name ? ` · ${esc(fs.name)}` : ''}</b>
+    ${tok
+      ? `<span class="small muted">${esc(t('family.tokenUntil', { time: fmtTime(tok.exp) }))}</span>
+         <div class="row"><button type="button" class="btn sm" id="family-sync" ${syncState.busy ? 'disabled' : ''}>${esc(t('steam.syncNow'))}</button>
+         <button type="button" class="btn sm ghost" id="family-off">${esc(t('family.forget'))}</button></div>`
+      : `<ol class="small">
+           <li>${esc(t('family.step1'))}</li>
+           <li><a href="${TOKEN_PAGE}" target="_blank" rel="noopener noreferrer">${esc(t('family.step2'))}</a></li>
+           <li>${esc(t('family.step3'))}</li>
+         </ol>
+         <textarea class="inp" id="family-token" spellcheck="false" autocomplete="off" placeholder="${esc(t('family.token.ph'))}" aria-label="${esc(t('family.token'))}"></textarea>
+         <div class="row"><button type="button" class="btn sm primary" id="family-on" ${proxyReady() ? '' : 'disabled'}>${esc(t('family.load'))}</button></div>`}
+    ${status}
+    <p class="small muted">${esc(t('family.hint'))}</p>`;
+  const on = box.querySelector('#family-on');
+  if (on) on.onclick = () => {
+    const token = tokenFromInput(box.querySelector('#family-token').value);
+    const info = token && tokenInfo(token);
+    if (!info) { familyState.error = 'bad_token'; renderFamilyBox(); return; }
+    if (info.exp && info.exp < Date.now()) { familyState.error = 'token_expired'; renderFamilyBox(); return; }
+    familyState.error = '';
+    store.setSetting('familyToken', token);
+    renderFamilyBox();
+    syncNow();
+  };
+  const off = box.querySelector('#family-off');
+  if (off) off.onclick = () => { store.setSetting('familyToken', ''); renderFamilyBox(); };
+  const sync = box.querySelector('#family-sync');
+  if (sync) sync.onclick = () => syncNow();
+}
+
 onSyncState(st => {
   renderSteamBox();
+  renderFamilyBox();
   // Only new games are worth a message; hour updates happen every sync.
   if (!st.busy && !st.error && st.result?.added) {
     toast(t('steam.result', st.result));

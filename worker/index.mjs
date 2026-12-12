@@ -5,11 +5,15 @@
 //       → { steamId, games: [{ appId, name, playtimeMinutes, lastPlayed }] }
 //   GET /items?ids=620,1145360,…   (up to 100)
 //       → { items: { [appId]: { genres, deck, uaOfficial, reviewPercent, … } } }
+//   POST /family   body: { "token": "<the person's Steam web token>" }
+//       → { steamId, familyName, games: [{ appId, name, playtimeMinutes, lastPlayed }] }
+//       The token travels in the body (never in the URL, so it is not in
+//       logs), is passed on to Steam and is not stored or cached anywhere.
 //
 // Secrets / variables (Cloudflare dashboard → Worker → Settings → Variables):
 //   STEAM_KEY        Steam Web API key (secret)
 //   ALLOWED_ORIGINS  comma-separated, e.g. https://tavi599.github.io,http://localhost:8765
-import { parseProfile, vanityUrl, ownedGamesUrl, recentGamesUrl, mergeRecent, itemsUrl, parseVanity, parseOwned, parseItems, parseIds, allowedOrigin } from './steam-core.mjs';
+import { tokenInfo, familyGroupUrl, sharedAppsUrl, parseFamilyGroup, parseSharedApps, parseProfile, vanityUrl, ownedGamesUrl, recentGamesUrl, mergeRecent, itemsUrl, parseVanity, parseOwned, parseItems, parseIds, allowedOrigin } from './steam-core.mjs';
 
 const OWNED_TTL = 300;          // seconds: library and hours change while playing
 const ITEM_TTL = 24 * 3600;     // seconds: store data changes rarely
@@ -57,11 +61,42 @@ async function owned(env, profileParam) {
   return { steamId, games: mergeRecent(games, recent, Date.now()) };
 }
 
+// Steam answers 401/403 to an expired or foreign token.
+async function family(request) {
+  const body = await request.json().catch(() => null);
+  const token = typeof body?.token === 'string' ? body.token.trim() : '';
+  const info = tokenInfo(token);
+  if (!info) return { error: 'bad_token', status: 400 };
+  const call = url => steamJson(url).catch(e => {
+    if (e.status === 401 || e.status === 403) throw Object.assign(new Error('token'), { code: 'token_expired' });
+    throw e;
+  });
+  try {
+    const group = parseFamilyGroup(await call(familyGroupUrl(token, info.steamId)));
+    if (!group) return { error: 'no_family', status: 404, steamId: info.steamId };
+    const games = parseSharedApps(await call(sharedAppsUrl(token, group.groupId, info.steamId)), info.steamId);
+    if (!games) return { error: 'steam_unavailable', status: 502 };
+    return { steamId: info.steamId, familyName: group.name, games };
+  } catch (e) {
+    if (e.code) return { error: e.code, status: 401 };
+    throw e;
+  }
+}
+
 export default {
   async fetch(request, env) {
     const origin = allowedOrigin(request.headers.get('origin') || '', env.ALLOWED_ORIGINS);
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') return reply(null, 204, origin);
+    if (url.pathname === '/family') {
+      if (request.method !== 'POST') return reply({ error: 'method' }, 405, origin);
+      try {
+        const r = await family(request);
+        return reply(r.error ? { error: r.error } : r, r.status || 200, origin);
+      } catch (e) {
+        return reply({ error: 'steam_unavailable', status: e.status || 0 }, 502, origin);
+      }
+    }
     if (request.method !== 'GET') return reply({ error: 'method' }, 405, origin);
     if (!env.STEAM_KEY) return reply({ error: 'no_key' }, 500, origin);
     try {

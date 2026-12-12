@@ -72,6 +72,7 @@ export function openGame(id) {
 
       <span class="lbl">${esc(t('card.status'))}</span>
       <div class="statuses">${STATUSES.map(s => `<button type="button" class="status${draft.status === s ? ' on' : ''}" data-status="${s}"><i class="dot st-${s}"></i>${esc(t('status.' + s))}</button>`).join('')}</div>
+      ${draft.family ? `<p class="hint">${esc(t('family.card'))}</p>` : ''}
       ${draft.statusAuto ? `<p class="hint">${esc(t('card.statusAuto'))}</p>` : ''}
 
       <span class="lbl">${esc(t('card.score'))} <em class="score-word">${draft.score ? esc(t('score.' + whole)) : ''}</em></span>

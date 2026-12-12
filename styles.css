@@ -196,3 +196,10 @@ textarea.inp{resize:vertical; min-height:80px}
 .colform{display:flex; gap:6px; align-items:center}
 .colform .inp{width:220px; height:36px}
 .favbtn.prio.on{border-color:var(--accent); color:var(--accent); background:rgba(56,217,169,.10)}
+/* Family library */
+.badge.fam{display:grid; place-items:center; width:26px; height:26px; padding:0; color:#9fd3ff}
+.badge.fam .ic{width:15px; height:15px}
+.family-chips{padding-right:8px; margin-right:4px; border-right:1px solid var(--line2)}
+.steam-box textarea.inp{min-height:64px; resize:vertical; font-size:12px}
+.steam-box ol{margin:4px 0; padding-left:18px}
+.steam-box ol li{margin:2px 0}

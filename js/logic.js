@@ -101,6 +101,9 @@ export function sanitize(raw) {
     favorite: raw.favorite === true,
     // Place in the "play next" queue: 1 = first; 0 = not in the queue.
     priority: Number.isInteger(raw.priority) && raw.priority > 0 && raw.priority < 100000 ? raw.priority : 0,
+    // A game from the Steam family library (someone else's copy): kept apart
+    // from the person's own games.
+    family: raw.family === true,
     score: clampScore(raw.score),
     genres,
     ...marks,

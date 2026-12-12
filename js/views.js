@@ -1,8 +1,8 @@
 // Library screen: toolbar (search, status, filters, sort) and the cover grid.
 import { t, genreName } from './i18n.js';
-import { STATUSES, MARKS, SOURCES, GENRES } from './schema.js';
+import { STATUSES, MARKS, SOURCES, GENRES, FAMILY_VIEWS } from './schema.js';
 import { esc, fmtScore, fmtHours, coverUrls, hasMark } from './logic.js';
-import { SORTS, visibleGames, statusCounts, favoriteCount, isFiltered, DEFAULT_VIEW } from './filters.js';
+import { SORTS, visibleGames, statusCounts, favoriteCount, familyCounts, isFiltered, DEFAULT_VIEW } from './filters.js';
 import { icon, coverImg, toast } from './ui.js';
 import { store } from './store.js';
 import { openGame } from './panel.js';
@@ -21,7 +21,7 @@ function card(e) {
   return `<button class="tile" type="button" data-open="${esc(e.id)}">
     <div class="cover">${coverImg(coverUrls(e), e.title)}
       ${e.score ? `<span class="score">${icon('star')}${esc(fmtScore(e.score))}</span>` : ''}
-      <span class="badges">${e.favorite ? `<span class="badge fav" title="${esc(t('favorite'))}">${icon('bookmark')}</span>` : ''}${markBadges(e)}</span>
+      <span class="badges">${e.family ? `<span class="badge fam" title="${esc(t('family.badge.title'))}">${icon('family')}</span>` : ''}${e.favorite ? `<span class="badge fav" title="${esc(t('favorite'))}">${icon('bookmark')}</span>` : ''}${markBadges(e)}</span>
       ${e.steam?.reviewPercent ? `<span class="review rv-${reviewTone(e.steam.reviewPercent)}" title="${esc(t('review.' + e.steam.reviewScore))}">${e.steam.reviewPercent}%</span>` : ''}
       ${hours ? `<span class="hours">${icon('clock')}${esc(hours)} ${esc(t('h'))}</span>` : ''}
     </div>
@@ -37,6 +37,11 @@ export function renderLibrary(root) {
   const all = store.list();
   const counts = statusCounts(all, view);
   const games = visibleGames(all, view);
+  const fam = familyCounts(all, view);
+  // The family switch appears once there are family games at all.
+  const familyChips = fam.only ? `<div class="chips family-chips" role="group" aria-label="${esc(t('family.filter'))}">
+      ${FAMILY_VIEWS.map(f => chip((view.family || 'hide') === f, `data-family="${f}"`, t('family.view.' + f), fam[f])).join('')}
+    </div>` : '';
   const sortOptions = SORTS.map(s => `<option value="${s.id}"${s.id === view.sort ? ' selected' : ''}>${esc(t('sort.' + s.id))}</option>`).join('');
 
   const active = store.settings.collections.find(c => sameView(c.view, view));
@@ -55,6 +60,7 @@ export function renderLibrary(root) {
     <button type="button" class="btn primary" id="add">${icon('plus')}${esc(t('add'))}</button>
   </section>
   <section class="toolbar second">
+    ${familyChips}
     <div class="chips" role="group" aria-label="${esc(t('filter.marks'))}">
       ${MARKS.map(m => chip(view.marks.includes(m), `data-mark="${m}"`, t('mark.' + m))).join('')}
     </div>
@@ -77,6 +83,7 @@ export function renderLibrary(root) {
   const q = root.querySelector('#q');
   q.oninput = () => { store.settings.view.q = q.value; rerenderGrid(root); store.setSetting('view', store.settings.view); };
   root.querySelectorAll('[data-status]').forEach(b => { b.onclick = () => store.setView({ status: b.dataset.status }); });
+  root.querySelectorAll('[data-family]').forEach(b => { b.onclick = () => store.setView({ family: b.dataset.family }); });
   root.querySelector('[data-fav]').onclick = () => store.setView({ favorite: !view.favorite });
   root.querySelectorAll('[data-mark]').forEach(b => {
     b.onclick = () => store.setView({ marks: toggle(view.marks, b.dataset.mark) });
@@ -106,7 +113,7 @@ export function renderLibrary(root) {
       toast(t('col.saved', { name }));
     };
   }
-  if (reset) reset.onclick = () => store.setView({ ...DEFAULT_VIEW, sort: view.sort, dir: view.dir });
+  if (reset) reset.onclick = () => store.setView({ ...DEFAULT_VIEW, family: view.family, sort: view.sort, dir: view.dir });
   for (const id of ['#add', '#add2']) { const b = root.querySelector(id); if (b) b.onclick = () => openGame(null); }
   bindTiles(root);
 }

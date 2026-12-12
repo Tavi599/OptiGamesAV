@@ -1,7 +1,7 @@
 // Filter and sort registry. A new sort or filter is one object here; the
 // library toolbar picks it up by itself. Pure: entries and view come in as
 // arguments. Covered by tests/filters.test.mjs.
-import { STATUSES, MARKS } from './schema.js';
+import { STATUSES, MARKS, FAMILY_VIEWS } from './schema.js';
 import { genreName } from './i18n.js';
 import { hasMark } from './logic.js';
 
@@ -27,7 +27,7 @@ export const SORTS = [
     (STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status)) * dir || byTitle(a, b) },
 ];
 
-export const DEFAULT_VIEW = { q: '', status: 'all', favorite: false, genres: [], marks: [], source: 'all', sort: 'score', dir: -1 };
+export const DEFAULT_VIEW = { q: '', status: 'all', favorite: false, genres: [], marks: [], source: 'all', family: 'hide', sort: 'score', dir: -1 };
 
 // Lower-case text a game can be found by: title, note and genre names in the
 // current language (so "стратегія" finds strategy games).
@@ -35,6 +35,9 @@ const haystack = e => [e.title, e.note, ...e.genres.map(genreName), ...e.genres]
 
 export function matches(entry, view) {
   const v = { ...DEFAULT_VIEW, ...view };
+  // Family games do not clutter the own list: shown only when asked.
+  const family = FAMILY_VIEWS.includes(v.family) ? v.family : 'hide';
+  if (family === 'hide' ? entry.family : family === 'only' && !entry.family) return false;
   if (v.status !== 'all' && entry.status !== v.status) return false;
   if (v.favorite && !entry.favorite) return false;
   if (v.source !== 'all' && entry.source !== v.source) return false;
@@ -61,6 +64,18 @@ export function statusCounts(entries, view) {
     if (e.deleted || !matches(e, rest)) continue;
     counts.all++;
     counts[e.status]++;
+  }
+  return counts;
+}
+
+// Count for the family chips: every filter except the family one itself.
+export function familyCounts(entries, view) {
+  const rest = { ...DEFAULT_VIEW, ...view, family: 'with' };
+  const counts = { hide: 0, with: 0, only: 0 };
+  for (const e of entries) {
+    if (e.deleted || !matches(e, rest)) continue;
+    counts.with++;
+    counts[e.family ? 'only' : 'hide']++;
   }
   return counts;
 }

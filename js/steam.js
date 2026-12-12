@@ -2,7 +2,7 @@
 // in steamsync.js and applies it to the store. Runs on start, every
 // SYNC_EVERY while the app is open, and when the tab comes back after a while.
 import { PROXY_URL, SYNC_EVERY } from './config.js';
-import { planSync, idsNeedingItems } from './steamsync.js';
+import { planSync, planFamilySync, idsNeedingItems, tokenInfo } from './steamsync.js';
 import { store } from './store.js';
 
 const BATCH = 100;
@@ -17,39 +17,92 @@ export const proxyReady = () => Boolean(proxyUrl());
 // A dev override (localStorage 'ogav.proxy') helps test a new proxy without a commit.
 const proxyUrl = () => (globalThis.localStorage?.getItem('ogav.proxy') || PROXY_URL).replace(/\/+$/, '');
 
-async function getJson(path) {
-  const res = await fetch(proxyUrl() + path, { headers: { accept: 'application/json' } });
+async function getJson(path, init = {}) {
+  const res = await fetch(proxyUrl() + path, { ...init, headers: { accept: 'application/json' } });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(body.error || 'other'), { code: body.error || 'other' });
   return body;
 }
 
+async function storeItems(games, now) {
+  const need = idsNeedingItems(store.all(), games, now);
+  const items = {};
+  for (let i = 0; i < need.length; i += BATCH) {
+    const part = await getJson(`/items?ids=${need.slice(i, i + BATCH).join(',')}`);
+    Object.assign(items, part.items || {});
+  }
+  return items;
+}
+
+// Family library: only while the person's Steam web token is valid (about a
+// day). The token stays on this device; the proxy passes it to Steam and
+// forgets it. An expired token is dropped so it is not sent again.
+// family: { busy, error, lastSync, count, name }
+export const familyState = { error: '', lastSync: store.settings.familyLastSync || 0, count: store.settings.familyCount || 0, name: store.settings.familyName || '' };
+export const familyToken = () => {
+  const token = store.settings.familyToken || '';
+  const info = tokenInfo(token);
+  return info && (!info.exp || info.exp > Date.now() + 60000) ? { token, ...info } : null;
+};
+
+async function syncFamily(ownIds) {
+  const tok = familyToken();
+  if (!tok) {
+    if (store.settings.familyToken) { store.setSetting('familyToken', ''); familyState.error = 'token_expired'; }
+    return { added: 0, updated: 0 };
+  }
+  try {
+    const { games, familyName } = await getJson('/family', {
+      method: 'POST',
+      // text/plain keeps it a "simple" request: no CORS preflight.
+      body: JSON.stringify({ token: tok.token }),
+    });
+    const now = Date.now();
+    const items = await storeItems(games, now);
+    const plan = planFamilySync(store.all(), games, items, now, ownIds);
+    store.applySteam(plan);
+    Object.assign(familyState, { error: '', lastSync: now, count: games.length, name: familyName || '' });
+    store.setSetting('familyLastSync', now);
+    store.setSetting('familyCount', games.length);
+    store.setSetting('familyName', familyState.name);
+    return { added: plan.add.length, updated: plan.meta.length };
+  } catch (e) {
+    familyState.error = e.code || 'other';
+    if (e.code === 'token_expired' || e.code === 'bad_token') store.setSetting('familyToken', '');
+    return { added: 0, updated: 0 };
+  }
+}
+
 export function syncNow() {
   const profile = store.settings.steamProfile;
-  if (!profile || !proxyReady()) return Promise.resolve(null);
+  const withFamily = Boolean(store.settings.familyToken);
+  if ((!profile && !withFamily) || !proxyReady()) return Promise.resolve(null);
   if (running) return running;
   syncState.busy = true; syncState.error = ''; notify();
   running = (async () => {
+    let added = 0, updated = 0, ownIds = null;
     try {
-      const { steamId, games } = await getJson(`/owned?profile=${encodeURIComponent(profile)}`);
-      if (steamId && steamId !== store.settings.steamId) store.setSetting('steamId', steamId);
-      const now = Date.now();
-      const need = idsNeedingItems(store.all(), games, now);
-      const items = {};
-      for (let i = 0; i < need.length; i += BATCH) {
-        const part = await getJson(`/items?ids=${need.slice(i, i + BATCH).join(',')}`);
-        Object.assign(items, part.items || {});
+      if (profile) {
+        const { steamId, games } = await getJson(`/owned?profile=${encodeURIComponent(profile)}`);
+        if (steamId && steamId !== store.settings.steamId) store.setSetting('steamId', steamId);
+        const now = Date.now();
+        const items = await storeItems(games, now);
+        const plan = planSync(store.all(), games, items, now);
+        store.applySteam(plan);
+        added += plan.add.length; updated += plan.meta.length;
+        ownIds = new Set(games.filter(g => !g.recent).map(g => g.appId));
+        syncState.lastSync = now;
+        store.setSetting('steamLastSync', now);
       }
-      const plan = planSync(store.all(), games, items, now);
-      store.applySteam(plan);
-      syncState.result = { added: plan.add.length, updated: plan.meta.length };
-      syncState.lastSync = now;
-      store.setSetting('steamLastSync', now);
     } catch (e) {
       syncState.error = e.code || 'other';
-    } finally {
-      syncState.busy = false; running = null; notify();
     }
+    if (withFamily) {
+      const r = await syncFamily(ownIds);
+      added += r.added; updated += r.updated;
+    }
+    syncState.result = { added, updated };
+    syncState.busy = false; running = null; notify();
     return syncState.result;
   })();
   return running;
