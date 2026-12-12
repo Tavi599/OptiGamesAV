@@ -12,6 +12,7 @@ const route = () => (location.hash.replace(/^#\/?/, '') in ROUTES ? location.has
 const renderPage = () => (ROUTES[route()] || renderLibrary)(app);
 import { syncNow, startAutoSync, onSyncState, syncState, proxyReady, familyState, familyToken } from './steam.js';
 import { tokenFromInput, tokenInfo } from './steamsync.js';
+import { driveReady, driveState, onDriveState, driveAccount, driveSignedIn, signIn, signOut, syncDrive, startDriveSync } from './gdrive.js';
 import { MAIN_ID, addProfile, renameProfile, removeProfile, setActive, newProfileId } from './profiles.js';
 
 setLang(store.settings.lang);
@@ -43,6 +44,7 @@ function renderTop() {
     <details class="dd menu-dd"><summary class="rb" aria-label="${esc(t('menu'))}">${icon('menu')}</summary>
       <div class="pop menu">
         <div class="steam-box" id="prof-box"></div>
+        <div class="steam-box" id="google-box"></div>
         <hr>
         <div class="steam-box" id="steam-box"></div>
         <hr>
@@ -58,6 +60,7 @@ function renderTop() {
     renderAll();
   };
   renderProfileBox();
+  renderGoogleBox();
   renderSteamBox();
   renderFamilyBox();
   top.querySelector('#export').onclick = exportBackup;
@@ -112,6 +115,35 @@ function renderProfileBox() {
   if (q('#prof-save')) q('#prof-save').onclick = save;
   if (q('#prof-name')) q('#prof-name').onkeydown = e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') { profEdit = null; renderProfileBox(); } };
 }
+
+// Google account of this list: sign-in, state, "sync now".
+function renderGoogleBox() {
+  const box = top.querySelector('#google-box');
+  if (!box) return;
+  const acc = driveAccount();
+  const st = driveState;
+  let status = '';
+  if (!driveReady()) status = `<p class="small muted">${esc(t('gd.notReady'))}</p>`;
+  else if (st.busy) status = `<p class="small muted">${esc(t('gd.syncing'))}</p>`;
+  else if (st.error) status = `<p class="err">${esc(t('gd.err.' + st.error) === 'gd.err.' + st.error ? t('steam.err.other') : t('gd.err.' + st.error))}</p>`;
+  else if (acc && driveSignedIn() && st.lastSync) status = `<p class="small muted">${esc(t('gd.synced', { time: fmtTime(st.lastSync) }))}</p>`;
+  else if (acc && !driveSignedIn()) status = `<p class="small muted">${esc(t('gd.paused'))}</p>`;
+  box.innerHTML = `<b>${esc(t('gd.title'))}</b>
+    ${acc
+      ? `<span class="small muted">${esc(acc.email || '')}</span>
+         <div class="row">${driveSignedIn()
+           ? `<button type="button" class="btn sm" id="gd-sync" ${st.busy ? 'disabled' : ''}>${esc(t('steam.syncNow'))}</button>`
+           : `<button type="button" class="btn sm primary" id="gd-in">${esc(t('gd.resume'))}</button>`}
+         <button type="button" class="btn sm ghost" id="gd-out">${esc(t('gd.signOut'))}</button></div>`
+      : `<div class="row"><button type="button" class="btn sm primary" id="gd-in" ${driveReady() ? '' : 'disabled'}>${esc(t('gd.signIn'))}</button></div>`}
+    ${status}
+    <p class="small muted">${esc(t('gd.hint'))}</p>`;
+  const q = sel => box.querySelector(sel);
+  if (q('#gd-in')) q('#gd-in').onclick = () => signIn();
+  if (q('#gd-out')) q('#gd-out').onclick = () => { signOut(); renderGoogleBox(); };
+  if (q('#gd-sync')) q('#gd-sync').onclick = () => syncDrive();
+}
+onDriveState(() => renderGoogleBox());
 
 const fmtTime = ms => new Date(ms).toLocaleString(getLang() === 'uk' ? 'uk-UA' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
@@ -250,6 +282,7 @@ store.onChange(renderPage);
 window.addEventListener('hashchange', () => { renderAll(); scrollTo(0, 0); });
 renderAll();
 startAutoSync();
+startDriveSync();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => { /* offline mode is a bonus */ });
