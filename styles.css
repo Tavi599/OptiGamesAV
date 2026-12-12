@@ -43,6 +43,7 @@ img{display:block}
 .nav a,.nav .soon{padding:8px 14px; border-radius:99px; text-decoration:none; color:var(--muted); font-weight:700; font-size:14px}
 .nav a.on{color:var(--text); background:var(--surface2)}
 .nav .soon{opacity:.45; cursor:default}
+.nav .ic{display:none; width:20px; height:20px}
 
 /* controls */
 .btn{display:inline-flex; align-items:center; justify-content:center; gap:8px; height:40px; padding:0 16px; border:1px solid var(--line);
@@ -74,6 +75,11 @@ textarea.inp{resize:vertical; min-height:80px}
 .genres-dd .pop{left:0; right:auto; width:min(560px,86vw)}
 .menu button{display:flex; width:100%; align-items:center; gap:10px; border:0; background:none; padding:10px 12px; border-radius:10px; font-size:14px; font-weight:600; text-align:left}
 .menu button:hover{background:var(--surface2)}
+/* real buttons inside a menu keep their button look */
+.menu .btn{display:inline-flex; width:auto; justify-content:center; padding:0 12px; border:1px solid var(--line); background:var(--surface); font-weight:700; font-size:13px}
+.menu .btn.ghost{background:transparent}
+.menu .btn.primary{background:var(--accent); border-color:var(--accent); color:var(--accent-ink)}
+.menu .btn:disabled{opacity:.5}
 .chips{display:flex; gap:6px; flex-wrap:wrap; align-items:center}
 .chip{height:34px; padding:0 14px; border-radius:99px; border:1px solid var(--line); background:var(--surface); color:var(--muted); font-weight:700; font-size:13px}
 .chip small{color:var(--faint); font-weight:600; margin-left:4px}
@@ -288,6 +294,19 @@ button.sbar:hover{background:var(--surface2)}
   .wrap{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
   #toast{bottom:calc(84px + env(safe-area-inset-bottom)); max-width:calc(100vw - 24px)}
 }
+/* A narrow window on a computer (mouse): sections stay in the header as icons;
+   the bottom bar is for touch screens. */
+@media (max-width:900px) and (pointer:fine){
+  .tabs{display:none}
+  .wrap{padding-bottom:120px}
+  #toast{bottom:24px}
+  .nav{display:flex; margin-left:0; gap:4px}
+  .nav a{display:grid; place-items:center; width:40px; height:40px; padding:0}
+  .nav a.on{color:var(--accent)}
+  .nav .ic{display:block}
+  .nav a span{display:none}
+}
+@media (max-width:640px) and (pointer:fine){ .logo b{display:none} }
 @media (max-width:720px){
   .top{padding:0 10px 0 14px; padding-top:env(safe-area-inset-top); height:calc(var(--top-h) - 8px + env(safe-area-inset-top))}
   /* drop-down menus: full width under the header */
