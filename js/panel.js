@@ -7,6 +7,7 @@ import { icon, openPanel, closePanel, coverImg, toast } from './ui.js';
 import { store } from './store.js';
 import { priorityPlace, priorityPatches } from './lists.js';
 import { uaFiles, proxyReady } from './steam.js';
+import { uaCheckPatch } from './steamsync.js';
 
 // What Steam says about the game (read-only).
 function steamInfo(e) {
@@ -32,9 +33,11 @@ export function openGame(id) {
   const panel = openPanel('<div class="panel-body"></div>');
   const body = panel.querySelector('.panel-body');
 
+  // Only the changed fields are saved, so Steam data that sync or the
+  // fan-translation check wrote while the card is open is kept.
   const commit = patch => {
     Object.assign(draft, patch);
-    if (existing) store.save(existing.id, draft);
+    if (existing) store.save(existing.id, patch);
   };
 
   // Steam guides / Workshop items with a Ukrainian translation. Drawn into its own
@@ -46,7 +49,11 @@ export function openGame(id) {
     if (ua.appId !== draft.steamAppId) {
       Object.assign(ua, { appId: draft.steamAppId, state: 'loading', files: [] });
       const asked = ua.appId;
-      uaFiles(asked).then(files => { if (ua.appId === asked) Object.assign(ua, { state: 'done', files: files || [] }); },
+      uaFiles(asked).then(files => {
+        const cur = existing && store.get(existing.id);
+        if (files && cur?.steam && cur.steamAppId === asked && cur.steam.uaFan !== (files[0]?.url || '')) store.applySteam({ meta: [uaCheckPatch(cur, files, Date.now())] });
+        if (ua.appId === asked) Object.assign(ua, { state: 'done', files: files || [] });
+      },
         () => { if (ua.appId === asked) ua.state = 'error'; }).then(drawUa);
     }
     const head = `<span class="lbl">${esc(t('card.uaSteam'))}</span>`;
@@ -211,7 +218,7 @@ export function openGame(id) {
         if (!sanitize({ ...draft, id })) return;
         store.save(id, draft);
       } else {
-        store.save(existing.id, draft);
+        store.save(existing.id, { title: draft.title, note: draft.note, coverUrl: draft.coverUrl });
       }
       closePanel();
     };

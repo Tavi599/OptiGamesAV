@@ -146,13 +146,21 @@ export function sanitizeSteam(raw) {
     cover: assetOrUndef(raw.cover),
     header: assetOrUndef(raw.header),
     developers: (Array.isArray(raw.developers) ? raw.developers : []).map(d => str(d, 120)).filter(Boolean).slice(0, 5),
+    // Ukrainian fan translation found among Steam guides / Workshop (proxy /uafiles):
+    // the best match's link ('' = none found) and when it was checked. Absent = never checked.
+    uaFan: typeof raw.uaFan === 'string' ? (UA_FAN_RE.test(raw.uaFan) ? raw.uaFan : '') : undefined,
+    uaFanAt: time(raw.uaFanAt) || undefined,
   };
 }
+const UA_FAN_RE = /^https:\/\/steamcommunity\.com\/sharedfiles\/filedetails\/\?id=\d{1,20}$/;
 
-// A mark counts if the person set it or Steam reports it (official Ukrainian).
+// A mark counts if the person set it or Steam reports it (official Ukrainian;
+// a fan translation among the game's Steam guides / Workshop items).
 export function hasMark(entry, mark) {
   if (entry[mark]) return true;
-  return mark === 'uaOfficial' && Boolean(entry.steam?.uaOfficial);
+  if (mark === 'uaOfficial') return Boolean(entry.steam?.uaOfficial);
+  if (mark === 'uaFanTranslation') return Boolean(entry.steam?.uaFan);
+  return false;
 }
 
 // Merge rule for sync and restore: the newer edit wins; on a tie the incoming

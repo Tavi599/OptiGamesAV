@@ -2,7 +2,7 @@
 // in steamsync.js and applies it to the store. Runs on start, every
 // SYNC_EVERY while the app is open, and when the tab comes back after a while.
 import { PROXY_URL, SYNC_EVERY } from './config.js';
-import { planSync, planFamilySync, idsNeedingItems, tokenInfo } from './steamsync.js';
+import { planSync, planFamilySync, idsNeedingItems, tokenInfo, uaCheckQueue, uaCheckPatch } from './steamsync.js';
 import { store } from './store.js';
 
 const BATCH = 100;
@@ -104,6 +104,7 @@ export function syncNow() {
     }
     syncState.result = { added, updated };
     syncState.busy = false; running = null; notify();
+    uaScan();
     return syncState.result;
   })();
   return running;
@@ -130,4 +131,28 @@ export function uaFiles(appId) {
     uaCache.set(appId, p);
   }
   return uaCache.get(appId);
+}
+
+// Background check of Steam guides / Workshop for Ukrainian fan translations,
+// so the "fan translation" filter knows about them. A part of the library per
+// sync (UA_SCAN_LIMIT games, a few at a time); the rest on the next syncs.
+const UA_SCAN_LIMIT = 40;
+const UA_SCAN_PARALLEL = 4;
+let scanning = false;
+export async function uaScan() {
+  if (scanning || !proxyReady()) return;
+  scanning = true;
+  try {
+    const queue = uaCheckQueue(store.all(), Date.now(), UA_SCAN_LIMIT);
+    for (let i = 0; i < queue.length; i += UA_SCAN_PARALLEL) {
+      const part = queue.slice(i, i + UA_SCAN_PARALLEL);
+      const answers = await Promise.all(part.map(e => uaFiles(e.steamAppId).catch(() => null)));
+      if (answers.every(a => a === null)) break;   // the proxy or Steam is down: try next time
+      const now = Date.now();
+      const meta = part.map((e, k) => (answers[k] ? uaCheckPatch(store.get(e.id) || e, answers[k], now) : null)).filter(Boolean);
+      store.applySteam({ meta });
+    }
+  } finally {
+    scanning = false;
+  }
 }
