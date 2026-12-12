@@ -135,6 +135,7 @@ export const DICT = {
   'card.score.clear': ['No score', 'Без оцінки'],
   'card.marks': ['Marks', 'Позначки'],
   'card.genres': ['Genres', 'Жанри'],
+  'card.findLbk': ['Find a fan translation on LBK Launcher', 'Шукати українізатор у LBK Launcher'],
   'card.fanUrl': ['Link to the fan translation', 'Посилання на українізатор'],
   'card.hours': ['Hours played', 'Наіграно годин'],
   'card.note': ['Note', 'Нотатка'],
