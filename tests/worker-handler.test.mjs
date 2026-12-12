@@ -12,8 +12,8 @@ beforeEach(() => {
   calls = [];
   const store = new Map();
   globalThis.caches = { default: {
-    match: async req => (store.has(req.url) ? new Response(store.get(req.url)) : undefined),
-    put: async (req, res) => { store.set(req.url, await res.text()); },
+    match: async req => { calls.push('cache'); return store.has(req.url) ? new Response(store.get(req.url)) : undefined; },
+    put: async (req, res) => { calls.push('cache'); store.set(req.url, await res.text()); },
   } };
   globalThis.fetch = async url => {
     calls.push(String(url));
@@ -38,7 +38,7 @@ test('owned: vanity name is resolved, CORS header only for allowed origins', asy
   const body = await res.json();
   assert.equal(body.steamId, '76561197960287930');
   assert.equal(body.games[0].appId, 1145360);
-  assert.ok(!calls.some(c => !c.includes('key=test-key') && !c.includes('GetItems')));
+  assert.ok(!calls.some(c => c !== 'cache' && !c.includes('key=test-key') && !c.includes('GetItems')));
   const other = await get('/owned?profile=someone', 'https://evil.example');
   assert.equal(other.headers.get('access-control-allow-origin'), null);
 });
@@ -48,14 +48,22 @@ test('owned: private library and bad profile', async () => {
   assert.equal((await get('/owned?profile=' + encodeURIComponent('a b c'))).status, 400);
 });
 
-test('items: second request is served from the cache', async () => {
+test('items: the same batch again is served from the cache', async () => {
   const first = await (await get('/items?ids=1145360,1643320,5')).json();
   assert.equal(first.items[1145360].deck, 3);
   assert.equal(first.items[5], null);
-  const n = calls.length;
-  const second = await (await get('/items?ids=1145360,5')).json();
+  const n = calls.filter(c => c.includes('GetItems')).length;
+  const second = await (await get('/items?ids=5,1643320,1145360')).json();
   assert.equal(second.items[1145360].reviewPercent, 97);
-  assert.equal(calls.length, n);
+  assert.equal(calls.filter(c => c.includes('GetItems')).length, n);
+});
+
+test('items: a batch of 100 stays far below the 50-subrequest limit', async () => {
+  const ids = Array.from({ length: 100 }, (_, i) => i + 1);
+  const res = await get('/items?ids=' + ids.join(','));
+  assert.equal(res.status, 200);
+  assert.equal(Object.keys((await res.json()).items).length, 100);
+  assert.ok(calls.length <= 3, `subrequests: ${calls.length}`);
 });
 
 test('no key → clear error; unknown path → 404', async () => {
