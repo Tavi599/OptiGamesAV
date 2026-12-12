@@ -35,7 +35,11 @@ img{display:block}
 .logo{display:flex; align-items:center; gap:8px; text-decoration:none; color:var(--text)}
 .logo b{font-weight:800; font-size:19px; letter-spacing:-.02em}
 .logo-mark{width:30px; height:30px; color:var(--accent)}
-.nav{display:flex; gap:2px; margin-left:12px}
+.top > *{flex:none}
+.top > .grow{flex:1}
+.logo-sub{white-space:nowrap}
+.nav{display:flex; gap:2px; margin-left:12px; flex:0 1 auto; min-width:0; overflow:hidden}
+.nav a,.nav .soon{white-space:nowrap}
 .nav a,.nav .soon{padding:8px 14px; border-radius:99px; text-decoration:none; color:var(--muted); font-weight:700; font-size:14px}
 .nav a.on{color:var(--text); background:var(--surface2)}
 .nav .soon{opacity:.45; cursor:default}
@@ -151,7 +155,6 @@ textarea.inp{resize:vertical; min-height:80px}
   .statuses{grid-template-columns:repeat(2,1fr)}
   .wrap{padding:4px 14px 100px}
   .top{padding:0 14px; gap:8px}
-  .nav,.logo-sub{display:none}
   .grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:16px 12px}
   .field.search{flex:1 1 100%}
   .panel-body{padding:22px 16px 0}
@@ -265,11 +268,18 @@ button.sbar:hover{background:var(--surface2)}
 .slist li{min-width:0}
 /* Phones: tab bar, compact header, filters behind a button */
 .tabs,.filt-btn,.lang-m{display:none}
-@media (max-width:720px){
+/* Narrower windows (also a resized desktop window): the header sheds parts
+   step by step instead of overflowing. */
+@media (max-width:1320px){ .nav .soon,.logo-sub{display:none} }
+@media (max-width:420px){ .logo b{font-size:16px} .top{gap:6px} .histnav{margin-right:0} }
+@media (max-width:1100px){
+  .top{padding:0 20px; gap:10px}
   .lang-d{display:none}
   .lang-m{display:flex; margin:4px 12px 8px}
   .lang-m select{flex:1}
-  .top{padding:0 10px 0 14px; padding-top:env(safe-area-inset-top); height:calc(var(--top-h) - 8px + env(safe-area-inset-top))}
+}
+@media (max-width:900px){
+  .nav{display:none}
   .tabs{position:fixed; left:0; right:0; bottom:0; z-index:30; display:grid; grid-template-columns:repeat(4,1fr);
     padding:6px 4px calc(6px + env(safe-area-inset-bottom)); background:var(--glass); backdrop-filter:saturate(1.4) blur(18px); border-top:1px solid var(--line2)}
   .tabs a{display:grid; justify-items:center; gap:3px; padding:6px 2px; border-radius:12px; color:var(--muted); text-decoration:none; font-size:11px; font-weight:700}
@@ -277,6 +287,9 @@ button.sbar:hover{background:var(--surface2)}
   .tabs a.on{color:var(--accent)}
   .wrap{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
   #toast{bottom:calc(84px + env(safe-area-inset-bottom)); max-width:calc(100vw - 24px)}
+}
+@media (max-width:720px){
+  .top{padding:0 10px 0 14px; padding-top:env(safe-area-inset-top); height:calc(var(--top-h) - 8px + env(safe-area-inset-top))}
   /* drop-down menus: full width under the header */
   .dd .pop{position:fixed; left:8px; right:8px; top:calc(var(--top-h) - 2px + env(safe-area-inset-top)); width:auto; min-width:0; max-height:calc(100dvh - var(--top-h) - 100px); overflow-y:auto}
   .genres-dd .pop{position:absolute; top:calc(100% + 8px); left:0; right:auto; width:calc(100vw - 28px)}
