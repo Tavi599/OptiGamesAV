@@ -96,6 +96,7 @@ export function renderLibrary(root) {
 
   const active = store.settings.collections.find(c => sameView(c.view, view));
   const canSave = !active && isFiltered(view);
+  const clean = store.settings.cleanCovers === true;
   const extraFilters = view.marks.length + view.genres.length + (view.source !== 'all' ? 1 : 0) + (DECK_KEYS.includes(view.deck) ? 1 : 0) + (UA_KEYS.includes(view.ua) ? 1 : 0) + ((view.family || 'hide') !== 'hide' ? 1 : 0);
   root.innerHTML = `
   ${active ? `<div class="colbar"><b>${esc(t('col.active', { name: active.name }))}</b><button type="button" class="linkbtn" id="col-close">${esc(t('col.close'))}</button></div>` : ''}
@@ -108,6 +109,7 @@ export function renderLibrary(root) {
     </div>
     <label class="field sortsel">${icon('sort')}<span class="sr">${esc(t('sort'))}</span><select id="sort">${sortOptions}</select></label>
     <button type="button" class="rb" id="dir" title="${esc(t('sort.dir'))}" aria-label="${esc(t('sort.dir'))}">${view.dir > 0 ? '↑' : '↓'}</button>
+    <button type="button" class="rb${clean ? ' on' : ''}" id="clean" title="${esc(t(clean ? 'lib.clean.off' : 'lib.clean.on'))}" aria-label="${esc(t('lib.clean'))}" aria-pressed="${clean}">${icon(clean ? 'eyeOff' : 'eye')}</button>
     <button type="button" class="btn filt-btn${filtersOpen ? ' on' : ''}" id="filt" aria-expanded="${filtersOpen}">${icon('filter')}${esc(t('filter.more'))}${extraFilters ? ` <small>${extraFilters}</small>` : ''}</button>
     <button type="button" class="btn primary" id="add">${icon('plus')}<span class="add-label">${esc(t('add'))}</span></button>
   </section>
@@ -136,7 +138,7 @@ export function renderLibrary(root) {
       <form class="colform" id="col-form" hidden><input class="inp" id="col-name" maxlength="60" placeholder="${esc(t('col.name.ph'))}" aria-label="${esc(t('col.name'))}"><button class="btn sm primary" type="submit">${esc(t('col.create'))}</button><button class="btn sm ghost" type="button" id="col-cancel">${esc(t('cancel'))}</button></form>` : ''}
   </section>
   <p class="count">${esc(t('lib.count', { n: games.length }))}</p>
-  ${games.length ? `<div class="grid">${games.map(card).join('')}</div>`
+  ${games.length ? `<div class="grid${clean ? ' clean' : ''}">${games.map(card).join('')}</div>`
     : all.length ? `<div class="empty"><p>${esc(t('lib.nothing'))}</p></div>` : welcome()}`;
 
   const wform = root.querySelector('#w-form');
@@ -163,6 +165,8 @@ export function renderLibrary(root) {
     store.setView({ sort: s.id, dir: s.defaultDir });
   };
   root.querySelector('#filt').onclick = () => { filtersOpen = !filtersOpen; renderLibrary(root); };
+  // Clean covers: hides every badge on the covers (score and title stay). Per device.
+  root.querySelector('#clean').onclick = () => { store.setSetting('cleanCovers', !clean); renderLibrary(root); };
   root.querySelector('#dir').onclick = () => store.setView({ dir: -view.dir });
   root.querySelector('#source').onchange = e => store.setView({ source: e.target.value });
   root.querySelector('#deck').onchange = e => store.setView({ deck: e.target.value });
