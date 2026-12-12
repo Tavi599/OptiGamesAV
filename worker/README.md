@@ -9,7 +9,7 @@ Steam Web API просить ключ і не пускає сторінку з �
 | `GET /items?ids=620,1145360,…` (до 100) | `{ items: { [appId]: { genres, deck, uaOfficial, uaAudio, reviewPercent, reviewCount, reviewScore, developers, tagIds } } }`; кеш доби на кожен пакет |
 | `GET /prices?ids=620,…` (до 100) | `{ prices: { [appId]: { name, final, original, pct, ends, cover, header } \| null } }` — ціни Steam для UA в копійках; кеш години |
 | `GET /wishlist?steamid=7656119…` | `{ games: [{ appId, added }] }` — список бажаного Steam (якщо відкритий); кеш години |
-| `GET /lows?appid=620` | `{ slug, lows: { m6: { cut, at } \| null, y2: { cut, at } \| null } }` — найбільша знижка Steam за 6 міс / 2 роки з IsThereAnyDeal; кеш 12 год; без ключа — `no_itad_key` (503) |
+| `GET /lows?ids=620,570` | `{ lows: { [appId]: { m6: { cut, at } \| null, y2: { cut, at } \| null } } }` — до 10 ігор за раз; найбільша знижка Steam за 6 міс / 2 роки з IsThereAnyDeal; кеш 12 год; без ключа — `no_itad_key` (503), ліміт ITAD — `itad_rate_limit` (429, `retryAfter`) |
 
 Помилки: `bad_profile` (400), `profile_not_found` (404), `library_private` (403 — у Steam приховані «Деталі ігор»),
 `steam_unavailable` (502), `no_key` (500).

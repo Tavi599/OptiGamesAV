@@ -22,7 +22,7 @@ export function pricesUrl(appIds) {
   const input = {
     ids: appIds.map(appid => ({ appid })),
     context: { language: 'english', country_code: DEALS_COUNTRY },
-    data_request: { include_assets: true, include_tag_count: 20 },
+    data_request: { include_assets: true, include_tag_count: 20, include_reviews: true },
   };
   return `${STEAM_API}/IStoreBrowseService/GetItems/v1/?input_json=${encodeURIComponent(JSON.stringify(input))}`;
 }
@@ -31,7 +31,8 @@ const cents = v => {
   const n = Number(v);
   return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
 };
-// GetItems answer → { [appId]: { name, final, original, pct, ends, cover, header, genres } | null }.
+// GetItems answer → { [appId]: { name, final, original, pct, ends, cover, header, genres,
+//   reviewPercent, reviewCount, reviewScore } | null }.
 // Prices are in kopecks; original = final when there is no sale; null = not sold
 // in the Ukrainian store (or free, or unknown).
 export function parsePrices(json) {
@@ -49,12 +50,14 @@ export function parsePrices(json) {
       ? bpo.discount_pct : (original > final ? Math.round((1 - final / original) * 100) : 0);
     const ends = Math.max(0, ...(Array.isArray(bpo.active_discounts) ? bpo.active_discounts : [])
       .map(d => Number(d?.discount_end_date) || 0)) * 1000;
+    const meta = parseItem(it);
     out[appId] = {
       name: String(it.name || '').slice(0, 200),
       final, original, pct, ends,
       cover: assetPath(it.assets, 'library_capsule'),
       header: assetPath(it.assets, 'header'),
-      genres: parseItem(it)?.genres || [],
+      genres: meta?.genres || [],
+      reviewPercent: meta?.reviewPercent || 0, reviewCount: meta?.reviewCount || 0, reviewScore: meta?.reviewScore || 0,
     };
   }
   return out;
@@ -71,6 +74,18 @@ export function parseWishlist(json) {
 }
 
 // IsThereAnyDeal: Steam app id → ITAD game id, then the Steam price history.
+// Many Steam apps at once: POST ["app/620", …] → { "app/620": "<ITAD game id>" | null }.
+export const LOWS_BATCH = 10;
+export const itadBulkLookupUrl = key => `${ITAD}/lookup/id/shop/${ITAD_STEAM_SHOP}/v1?key=${encodeURIComponent(key)}`;
+export const itadBulkBody = appIds => JSON.stringify(appIds.map(id => `app/${id}`));
+export function parseItadBulk(json, appIds) {
+  const out = {};
+  for (const id of appIds) {
+    const v = json?.[`app/${id}`];
+    out[id] = typeof v === 'string' && /^[\w-]{8,64}$/.test(v) ? v : null;
+  }
+  return out;
+}
 export const itadLookupUrl = (key, appId) =>
   `${ITAD}/games/lookup/v1?key=${encodeURIComponent(key)}&appid=${appId}`;
 export const parseItadLookup = json =>

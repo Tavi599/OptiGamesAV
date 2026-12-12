@@ -23,8 +23,11 @@
 //       Steam store prices in the Ukrainian region, in kopecks.
 //   GET /wishlist?steamid=7656119…
 //       → { games: [{ appId, added }] }   (the profile must be public)
-//   GET /lows?appid=620
-//       → { slug, lows: { m6: { cut, at } | null, y2: { cut, at } | null } }
+//   GET /lows?ids=620,1145360,…   (up to 10)
+//       → { lows: { [appId]: { m6: { cut, at } | null, y2: { cut, at } | null } } }
+//       One bulk ITAD lookup + one history call per game (games ITAD does not
+//       know come back with nulls; games whose history failed are left out).
+//       ITAD's rate limit → 429 { error: 'itad_rate_limit', retryAfter } (seconds).
 //       Biggest Steam discount (%) over 6 months and 2 years, from IsThereAnyDeal.
 //   POST /family   body: { "token": "<the person's Steam web token>" }
 //       → { steamId, familyName, games: [{ appId, name, playtimeMinutes, lastPlayed }] }
@@ -35,7 +38,7 @@
 //   STEAM_KEY        Steam Web API key (secret)
 //   ITAD_KEY         IsThereAnyDeal API key (secret; without it /lows answers no_itad_key)
 //   ALLOWED_ORIGINS  comma-separated, e.g. https://tavi599.github.io,http://localhost:8765
-import { pricesUrl, parsePrices, wishlistUrl, parseWishlist, itadLookupUrl, parseItadLookup, itadHistoryUrl, lowsFromHistory, WINDOWS } from './deals-core.mjs';
+import { pricesUrl, parsePrices, wishlistUrl, parseWishlist, itadBulkLookupUrl, itadBulkBody, parseItadBulk, itadHistoryUrl, lowsFromHistory, WINDOWS, LOWS_BATCH } from './deals-core.mjs';
 import { DISCOVER_MAX_PAGE, parseSets, discoverUrl, parseDiscover, tokenInfo, familyGroupUrl, sharedAppsUrl, parseFamilyGroup, parseSharedApps, parseProfile, vanityUrl, ownedGamesUrl, recentGamesUrl, mergeRecent, itemsUrl, parseVanity, parseOwned, parseItems, parseIds, allowedOrigin, uaSearchUrls, parseUaFiles, kuliPageUrl, kuliFanMap, KULI_PAGE, KULI_MAX_PAGES, curatorPageUrl, parseCuratorPage, ruMap, RU_CURATORS, RU_MAX_PAGES } from './steam-core.mjs';
 
 const OWNED_TTL = 300;          // seconds: library and hours change while playing
@@ -137,9 +140,9 @@ const ru = curator => curatorAll(new Request(`https://optigames-cache/ru/v1/${cu
 // subrequests (free plan: 50), never one per game.
 const PRICE_TTL = 3600;
 const LOWS_TTL = 12 * 3600;
-const pricesKey = ids => new Request(`https://optigames-cache/prices1/${[...ids].sort((a, b) => a - b).join(',')}`);
+const pricesKey = ids => new Request(`https://optigames-cache/prices2/${[...ids].sort((a, b) => a - b).join(',')}`);
 const wishKey = steamId => new Request(`https://optigames-cache/wishlist1/${steamId}`);
-const lowsKey = appId => new Request(`https://optigames-cache/lows1/${appId}`);
+const lowsKey = ids => new Request(`https://optigames-cache/lows2/${[...ids].sort((a, b) => a - b).join(',')}`);
 
 async function cached(key, ttl, make) {
   const cache = caches.default;
@@ -167,21 +170,38 @@ const wishlist = steamId => cached(wishKey(steamId), PRICE_TTL, async () => {
 // A key pasted into the dashboard can carry a stray space or line break.
 const itadKey = env => String(env.ITAD_KEY || '').trim();
 
-const lows = (env, appId) => cached(lowsKey(appId), LOWS_TTL, async () => {
-  const itad = async url => {
-    const res = await fetch(url, { headers: { accept: 'application/json' } });
-    if (!res.ok) {
-      const why = await res.json().catch(() => null);
-      throw Object.assign(new Error(`itad ${res.status}`), { status: res.status, reason: String(why?.reason_phrase || '').slice(0, 200), step: url.includes('/lookup/') ? 'lookup' : 'history' });
-    }
-    return res.json();
-  };
-  const game = parseItadLookup(await itad(itadLookupUrl(itadKey(env), appId)));
-  if (!game) return { slug: '', lows: { m6: null, y2: null } };
+async function itadJson(url, init) {
+  const res = await fetch(url, { ...init, headers: { accept: 'application/json', ...(init?.headers || {}) } });
+  if (!res.ok) {
+    const why = await res.json().catch(() => null);
+    throw Object.assign(new Error(`itad ${res.status}`), { status: res.status, retryAfter: Number(res.headers.get('retry-after')) || 0,
+      reason: String(why?.reason_phrase || '').slice(0, 200), step: url.includes('/lookup/') ? 'lookup' : 'history' });
+  }
+  return res.json();
+}
+
+// Subrequests per request: cache match + 1 lookup + up to LOWS_BATCH histories + cache put.
+async function lows(env, ids) {
+  const cache = caches.default;
+  const key = lowsKey(ids);
+  const hit = await cache.match(key).catch(() => null);
+  if (hit) return hit.json();
+  const gameIds = parseItadBulk(await itadJson(itadBulkLookupUrl(itadKey(env)),
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: itadBulkBody(ids) }), ids);
   const now = Date.now();
-  const history = await itad(itadHistoryUrl(itadKey(env), game.id, now - WINDOWS.y2));
-  return { slug: game.slug, lows: lowsFromHistory(history, now) };
-});
+  const out = {};
+  let failed = null;
+  await Promise.all(ids.map(async id => {
+    if (!gameIds[id]) { out[id] = { m6: null, y2: null }; return; }
+    try {
+      out[id] = lowsFromHistory(await itadJson(itadHistoryUrl(itadKey(env), gameIds[id], now - WINDOWS.y2)), now);
+    } catch (e) { failed = failed || e; }
+  }));
+  // Nothing at all: report the error. Partly done: give what there is, cache only a full answer.
+  if (failed && !Object.keys(out).length) throw failed;
+  if (!failed) await cache.put(key, new Response(JSON.stringify(out), { headers: { 'cache-control': `max-age=${LOWS_TTL}` } })).catch(() => {});
+  return out;
+}
 
 async function owned(env, profileParam) {
   const profile = parseProfile(profileParam);
@@ -262,14 +282,15 @@ export default {
         return reply({ games: await wishlist(steamId) }, 200, origin, 900);
       }
       if (url.pathname === '/lows') {
-        const appId = Number(url.searchParams.get('appid'));
-        if (!Number.isInteger(appId) || appId <= 0) return reply({ error: 'no_ids' }, 400, origin);
+        const ids = parseIds(url.searchParams.get('ids') || url.searchParams.get('appid')).slice(0, LOWS_BATCH);
+        if (!ids.length) return reply({ error: 'no_ids' }, 400, origin);
         if (!itadKey(env)) return reply({ error: 'no_itad_key' }, 503, origin);
         try {
-          return reply(await lows(env, appId), 200, origin, 3600);
+          return reply({ lows: await lows(env, ids) }, 200, origin, 3600);
         } catch (e) {
           // ITAD answers 403 "Invalid or expired api key" to a wrong key.
           if (e.status === 403) return reply({ error: 'itad_bad_key' }, 503, origin);
+          if (e.status === 429) return reply({ error: 'itad_rate_limit', retryAfter: e.retryAfter || 300 }, 429, origin);
           return reply({ error: 'itad_unavailable', status: e.status || 0, step: e.step || '', reason: e.reason || '' }, 502, origin);
         }
       }
