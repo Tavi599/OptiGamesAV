@@ -149,7 +149,7 @@ export function renderStats(root) {
   ${!s.total ? `<div class="empty"><p>${esc(t('stats.empty'))}</p><a class="btn primary" href="#">${esc(t('nav.library'))}</a></div>` : `
   <div class="stiles">
     ${tile(t('stats.games'), s.total, withFamily ? t('stats.familyN', { n: s.family }) : '')}
-    ${tile(t('stats.hours'), hours(s.minutes), s.played ? t('stats.perGame', { h: hours(s.minutes / s.played) }) : '')}
+    ${tile(t('stats.hours'), hours(s.minutes))}
     ${tile(t('stats.played'), s.played, t('stats.never', { n: s.neverPlayed }))}
     ${tile(t('stats.avgScore'), s.avgScore === null ? '—' : fmtScore(s.avgScore) || String(s.avgScore), t('stats.scoredN', { n: s.scored }))}
     ${tile(t('favorite'), s.favorites)}
