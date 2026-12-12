@@ -8,6 +8,7 @@ import { store } from './store.js';
 import { priorityPlace, priorityPatches } from './lists.js';
 import { uaFiles, proxyReady } from './steam.js';
 import { uaCheckPatch } from './steamsync.js';
+import { deckKey } from './filters.js';
 
 // What Steam says about the game (read-only).
 function steamInfo(e) {
@@ -15,7 +16,8 @@ function steamInfo(e) {
   if (!st) return '';
   const lines = [];
   if (st.reviewCount) lines.push(esc(t('card.reviews', { label: t('review.' + st.reviewScore), percent: st.reviewPercent, count: st.reviewCount.toLocaleString(getLang() === 'uk' ? 'uk-UA' : 'en-US') })));
-  lines.push(esc(t('deck.' + st.deck)));
+  const dk = deckKey(e);
+  lines.push(`<span class="deckline dk-${dk}">${icon('deck')}Steam Deck: ${esc(t('deck.cat.' + dk))}</span>`);
   if (st.uaOfficial) lines.push(esc(t('mark.uaOfficial')) + (st.uaAudio ? ` · ${esc(t('card.uaAudio'))}` : ''));
   if (st.developers.length) lines.push(`${esc(t('card.developers'))}: ${esc(st.developers.join(', '))}`);
   return `<span class="lbl">${esc(t('card.steamInfo'))}</span><div class="steam-info">${lines.map(l => `<span>${l}</span>`).join('')}</div>`;

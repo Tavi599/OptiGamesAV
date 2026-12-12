@@ -86,6 +86,7 @@ export const DICT = {
   'sort.updated': ['Recently changed', 'Нещодавно змінені'],
   'sort.status': ['Status', 'Статус'],
   'sort.review': ['Steam reviews', 'Відгуки Steam'],
+  'sort.deck': ['Steam Deck', 'Steam Deck'],
   'filter.status.all': ['All', 'Усі'],
   'favorite': ['Favorites', 'Обране'],
   'card.favorite.add': ['Add to favorites', 'Додати в обране'],
@@ -118,6 +119,12 @@ export const DICT = {
   'filter.marks': ['Marks', 'Позначки'],
   'filter.source': ['Store', 'Магазин'],
   'filter.source.any': ['Any store', 'Будь-який магазин'],
+  'filter.deck': ['Steam Deck', 'Steam Deck'],
+  'filter.deck.any': ['Steam Deck: any', 'Steam Deck: будь-який'],
+  'deck.cat.verified': ['Verified', 'Перевірено'],
+  'deck.cat.playable': ['Playable', 'Можна грати'],
+  'deck.cat.unsupported': ['Unsupported', 'Не підтримується'],
+  'deck.cat.unknown': ['Not checked', 'Не перевірено'],
 
   // statistics page
   'stats.title': ['Statistics', 'Статистика'],

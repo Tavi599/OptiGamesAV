@@ -344,3 +344,12 @@ button.sbar:hover{background:var(--surface2)}
   .qbtns{gap:2px}
   .page-head h1{font-size:21px}
 }
+/* Steam Deck category: green = verified, amber = playable, red = unsupported */
+.badge.deck{display:grid; place-items:center; width:26px; height:26px; padding:0}
+.badge.deck .ic{width:16px; height:16px}
+.dk-verified{color:var(--accent)} .dk-playable{color:var(--amber)} .dk-unsupported{color:var(--red)} .dk-unknown{color:var(--muted)}
+.badge.deck.dk-verified{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.badge.deck.dk-playable{box-shadow:inset 0 0 0 1.5px var(--amber)}
+.badge.deck.dk-unsupported{box-shadow:inset 0 0 0 1.5px var(--red)}
+.deckline{display:inline-flex; align-items:center; gap:6px; font-weight:700}
+.deckline .ic{width:16px; height:16px}

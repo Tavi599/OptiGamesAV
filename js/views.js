@@ -2,7 +2,7 @@
 import { t, genreName } from './i18n.js';
 import { STATUSES, MARKS, SOURCES, GENRES, FAMILY_VIEWS } from './schema.js';
 import { esc, fmtScore, fmtHours, coverUrls, hasMark } from './logic.js';
-import { SORTS, visibleGames, statusCounts, favoriteCount, familyCounts, isFiltered, DEFAULT_VIEW } from './filters.js';
+import { SORTS, visibleGames, statusCounts, favoriteCount, familyCounts, isFiltered, DEFAULT_VIEW, DECK_KEYS, deckKey } from './filters.js';
 import { icon, coverImg, toast } from './ui.js';
 import { store } from './store.js';
 import { openGame } from './panel.js';
@@ -43,6 +43,12 @@ const sameView = (a, b) => JSON.stringify(collectionView(a)) === JSON.stringify(
 const markBadges = e => MARKS.filter(m => hasMark(e, m))
   .map(m => `<span class="badge mark-${m}" title="${esc(t('mark.' + m))}">${esc(t(`mark.${m}.short`))}</span>`).join('');
 
+// Steam Deck category as a small coloured icon (nothing while Steam has not checked the game).
+const deckBadge = e => {
+  const k = deckKey(e);
+  return k === 'unknown' ? '' : `<span class="badge deck dk-${k}" title="${esc('Steam Deck: ' + t('deck.cat.' + k))}">${icon('deck')}</span>`;
+};
+
 // Colour of the Steam review badge, like Steam's own: blue / yellow / red.
 export const reviewTone = p => (p >= 70 ? 'good' : p >= 40 ? 'mixed' : 'bad');
 
@@ -51,7 +57,7 @@ function card(e) {
   return `<button class="tile" type="button" data-open="${esc(e.id)}">
     <div class="cover">${coverImg(coverUrls(e), e.title)}
       ${e.score ? `<span class="score">${icon('star')}${esc(fmtScore(e.score))}</span>` : ''}
-      <span class="badges">${e.family ? `<span class="badge fam" title="${esc(t('family.badge.title'))}">${icon('family')}</span>` : ''}${e.favorite ? `<span class="badge fav" title="${esc(t('favorite'))}">${icon('bookmark')}</span>` : ''}${markBadges(e)}</span>
+      <span class="badges">${e.family ? `<span class="badge fam" title="${esc(t('family.badge.title'))}">${icon('family')}</span>` : ''}${e.favorite ? `<span class="badge fav" title="${esc(t('favorite'))}">${icon('bookmark')}</span>` : ''}${deckBadge(e)}${markBadges(e)}</span>
       ${e.steam?.reviewPercent ? `<span class="review rv-${reviewTone(e.steam.reviewPercent)}" title="${esc(t('review.' + e.steam.reviewScore))}">${e.steam.reviewPercent}%</span>` : ''}
       ${hours ? `<span class="hours">${icon('clock')}${esc(hours)} ${esc(t('h'))}</span>` : ''}
     </div>
@@ -79,7 +85,7 @@ export function renderLibrary(root) {
 
   const active = store.settings.collections.find(c => sameView(c.view, view));
   const canSave = !active && isFiltered(view);
-  const extraFilters = view.marks.length + view.genres.length + (view.source !== 'all' ? 1 : 0) + ((view.family || 'hide') !== 'hide' ? 1 : 0);
+  const extraFilters = view.marks.length + view.genres.length + (view.source !== 'all' ? 1 : 0) + (DECK_KEYS.includes(view.deck) ? 1 : 0) + ((view.family || 'hide') !== 'hide' ? 1 : 0);
   root.innerHTML = `
   ${active ? `<div class="colbar"><b>${esc(t('col.active', { name: active.name }))}</b><button type="button" class="linkbtn" id="col-close">${esc(t('col.close'))}</button></div>` : ''}
   <section class="toolbar">
@@ -102,6 +108,10 @@ export function renderLibrary(root) {
     <label class="field">${icon('game')}<select id="source" aria-label="${esc(t('filter.source'))}">
       <option value="all">${esc(t('filter.source.any'))}</option>
       ${SOURCES.map(s => `<option value="${s}"${view.source === s ? ' selected' : ''}>${esc(t('source.' + s))}</option>`).join('')}
+    </select></label>
+    <label class="field">${icon('deck')}<select id="deck" aria-label="${esc(t('filter.deck'))}">
+      <option value="all">${esc(t('filter.deck.any'))}</option>
+      ${[...DECK_KEYS].reverse().map(k => `<option value="${k}"${view.deck === k ? ' selected' : ''}>${esc(t('deck.cat.' + k))}</option>`).join('')}
     </select></label>
     <details class="dd genres-dd"><summary class="field">${esc(view.genres.length ? `${t('filter.genres')}: ${view.genres.map(genreName).join(', ')}` : t('filter.genres.any'))}</summary>
       <div class="pop chips wrapchips">${GENRES.map(g => chip(view.genres.includes(g), `data-genre="${g}"`, genreName(g))).join('')}</div>
@@ -140,6 +150,7 @@ export function renderLibrary(root) {
   root.querySelector('#filt').onclick = () => { filtersOpen = !filtersOpen; renderLibrary(root); };
   root.querySelector('#dir').onclick = () => store.setView({ dir: -view.dir });
   root.querySelector('#source').onchange = e => store.setView({ source: e.target.value });
+  root.querySelector('#deck').onchange = e => store.setView({ deck: e.target.value });
   const reset = root.querySelector('#reset');
   const colClose = root.querySelector('#col-close');
   if (colClose) colClose.onclick = () => store.setView({ ...DEFAULT_VIEW, sort: view.sort, dir: view.dir });
