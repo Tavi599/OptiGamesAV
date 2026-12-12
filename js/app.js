@@ -22,7 +22,7 @@ const top = document.getElementById('top');
 const tabs = document.createElement('nav');
 tabs.className = 'tabs';
 document.body.append(tabs);
-const SECTIONS = [['library', '#', 'nav.library', 'game'], ['priority', '#priority', 'nav.priority', 'queue'], ['collections', '#collections', 'nav.collections', 'bookmark'], ['stats', '#stats', 'nav.stats', 'chart']];
+const SECTIONS = [['library', '#', 'nav.library', 'grid'], ['priority', '#priority', 'nav.priority', 'queue'], ['collections', '#collections', 'nav.collections', 'bookmark'], ['stats', '#stats', 'nav.stats', 'chart']];
 function renderTabs() {
   tabs.setAttribute('aria-label', t('nav.tabs'));
   tabs.innerHTML = SECTIONS.map(([r, href, key, ic]) =>
@@ -41,8 +41,8 @@ function renderTop() {
     </span>
     <a class="logo" href="./">${icon('game', 'logo-mark')}<b>${esc(t('brand.short'))}</b><span class="muted small logo-sub">Auto Vault</span></a>
     <nav class="nav" aria-label="${esc(t('nav.library'))}">
-      ${SECTIONS.map(([r, href, key]) =>
-        `<a href="${href}"${route() === r ? ' class="on" aria-current="page"' : ''}>${esc(t(key))}</a>`).join('')}
+      ${SECTIONS.map(([r, href, key, ic]) =>
+        `<a href="${href}" title="${esc(t(key))}"${route() === r ? ' class="on" aria-current="page"' : ''}>${icon(ic)}<span>${esc(t(key))}</span></a>`).join('')}
       <span class="soon" title="${esc(t('nav.soon'))}">${esc(t('nav.recommendations'))}</span>
       <span class="soon" title="${esc(t('nav.soon'))}">${esc(t('nav.deals'))}</span>
     </nav>
