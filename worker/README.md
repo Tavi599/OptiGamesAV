@@ -6,10 +6,16 @@ Steam Web API просить ключ і не пускає сторінку з �
 | Запит | Що повертає |
 |---|---|
 | `GET /owned?profile=<посилання на профіль / SteamID64 / власне ім'я>` | `{ steamId, games: [{ appId, name, playtimeMinutes, lastPlayed }] }`; кеш 5 хв |
-| `GET /items?ids=620,1145360,…` (до 100) | `{ items: { [appId]: { genres, deck, uaOfficial, uaAudio, reviewPercent, reviewCount, reviewScore, developers, tagIds } } }`; кеш доби на кожну гру |
+| `GET /items?ids=620,1145360,…` (до 100) | `{ items: { [appId]: { genres, deck, uaOfficial, uaAudio, reviewPercent, reviewCount, reviewScore, developers, tagIds } } }`; кеш доби на кожен пакет |
 
 Помилки: `bad_profile` (400), `profile_not_found` (404), `library_private` (403 — у Steam приховані «Деталі ігор»),
 `steam_unavailable` (502), `no_key` (500).
+
+## Автоматичне розгортання (зараз так)
+
+Воркер `optigames-proxy` підключено до цього репозиторію через Cloudflare Workers Builds:
+після кожного коміту в `main` Cloudflare сам виконує `npx wrangler deploy` у теці `worker/`.
+Секрет `STEAM_KEY` при цьому не змінюється.
 
 ## Розгортання через панель Cloudflare (без командного рядка)
 

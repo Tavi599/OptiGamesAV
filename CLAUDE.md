@@ -40,7 +40,8 @@ After changing any site file, bump `CACHE` in `sw.js` and add new files to `SHEL
 
 - Data from Steam goes through `store.applySteam()`: it never bumps `updated` (only `metaAt`), never overwrites score, status set by hand (`statusAuto: false`), marks, notes or non-empty genres, and never brings back a deleted game.
 - Auto-status rules live in `steamsync.js` (`autoStatus`) and are the person's decision; change them only when asked.
-- After changing `worker/*.mjs`, run `node tools/bundle-worker.mjs`.
+- After changing `worker/*.mjs`, run `node tools/bundle-worker.mjs`. The proxy deploys itself: Cloudflare Workers Builds runs `npx wrangler deploy` in `worker/` on every push to `main`.
+- Free Workers plan: at most 50 subrequests per request, and every `cache.match`/`cache.put` counts. Keep per-request subrequests constant, not per game.
 
 ## External data
 
