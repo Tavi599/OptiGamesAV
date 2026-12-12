@@ -16,7 +16,10 @@ export const WISHLIST_TTL = HOUR;
 export const DEAL_SORTS = ['record', 'fit', 'cut', 'price', 'ends'];
 export const DEAL_SHOW = ['all', 'records'];
 export const DEAL_FROM = ['all', 'wishlist', 'recs'];
-export const RECS_IN_DEALS = 60;
+// Minimum discount filter, %.
+export const DEAL_CUTS = [0, 20, 50, 75];
+export const RECS_IN_DEALS = 300;
+export const SALE_TTL = 3 * HOUR;
 
 // How current a game is (0.35..1): released in the last 3 years = 1, then less
 // each year; a game many people still review keeps more of it.
@@ -34,7 +37,7 @@ export function recCandidates(items, entries, { hidden = () => false, now = Date
   const ranked = rankRecs(items, entries, { minReview: 70, sort: 'match' }, { hidden, limit: limit * 3 });
   return ranked
     .map(r => ({ appId: r.item.appId, title: r.item.name, fit: r.score * relevance(r.item.released, r.item.reviewCount, now),
-      because: r.because.map(e => e.title) }))
+      because: r.because.map(e => e.title), genres: r.item.genres || [] }))
     .sort((a, b) => b.fit - a.fit || a.appId - b.appId)
     .slice(0, limit);
 }
@@ -61,7 +64,7 @@ export function dealCandidates({ entries = [], ownedIds = null, wishlist = [], r
     if (!Number.isInteger(r?.appId) || ownedIds?.has(r.appId)) continue;
     const have = out.get(r.appId);
     if (have) Object.assign(have, { rec: true, fit: r.fit, because: r.because || [] });
-    else out.set(r.appId, { appId: r.appId, entryId: null, title: r.title || '', wishlist: false, rec: true, fit: r.fit || 0, because: r.because || [] });
+    else out.set(r.appId, { appId: r.appId, entryId: null, title: r.title || '', wishlist: false, rec: true, fit: r.fit || 0, because: r.because || [], genres: r.genres || [] });
   }
   return [...out.values()].filter(c => !exclude(c.appId, c.entryId ? byApp.get(c.appId) : null));
 }
@@ -85,6 +88,7 @@ export function dealRow(cand, price, lowsAnswer) {
     title: cand.title || price.name || `App ${cand.appId}`,
     final: price.final, original: price.original, pct: price.pct, ends: price.ends || 0,
     cover: price.cover || '', header: price.header || '',
+    genres: Array.isArray(price.genres) && price.genres.length ? price.genres : (cand.genres || []),
     lowsKnown: Boolean(lows), m6, y2, record,
     itadSlug: lowsAnswer?.slug || '',
   };
@@ -104,8 +108,10 @@ export function sortDeals(rows, by = 'record') {
   return rows.slice().sort((a, b) => cmp(a, b) || a.title.localeCompare(b.title));
 }
 
-export function filterDeals(rows, { show = 'all', from = 'all' } = {}) {
+export function filterDeals(rows, { show = 'all', from = 'all', minCut = 0, genre = '' } = {}) {
   return rows.filter(r => (show !== 'records' || r.record)
+    && r.pct >= (Number(minCut) || 0)
+    && (!genre || (r.genres || []).includes(genre))
     && (from === 'all' || Boolean(from === 'wishlist' ? r.wishlist : r.rec)));
 }
 
@@ -126,10 +132,18 @@ export const needPrices = (cands, cache, now) =>
 // Which games on sale need their discount history (cached for LOWS_TTL).
 export const needLows = (appIds, cache, now) => appIds.filter(id => !fresh(cache?.[id]?.at, LOWS_TTL, now));
 
+// Genres present in the rows, most common first: the genre filter's options.
+export function dealGenres(rows) {
+  const n = new Map();
+  for (const r of rows) for (const g of r.genres || []) n.set(g, (n.get(g) || 0) + 1);
+  return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([g, count]) => ({ genre: g, count }));
+}
+
 // Device cache, as stored by store.js: { prices: { [appId]: { at, p } },
-// lows: { [appId]: { at, l } }, wishlist: { steamId, at, games } }.
+// lows: { [appId]: { at, l } }, wishlist: { steamId, at, games },
+// sale: { at, sets, items } (recommendation candidates on sale now) }.
 export function sanitizeDealsCache(raw, now = Date.now()) {
-  const out = { prices: {}, lows: {}, wishlist: null };
+  const out = { prices: {}, lows: {}, wishlist: null, sale: null };
   if (!raw || typeof raw !== 'object') return out;
   // Drop entries older than a week so the cache does not grow forever.
   const keep = at => Number(at) > 0 && now - at < 7 * 24 * HOUR;
@@ -137,5 +151,7 @@ export function sanitizeDealsCache(raw, now = Date.now()) {
   for (const [id, v] of Object.entries(raw.lows || {})) if (keep(v?.at)) out.lows[id] = v;
   const w = raw.wishlist;
   if (w && /^7656119\d{10}$/.test(w.steamId || '') && Array.isArray(w.games) && keep(w.at)) out.wishlist = w;
+  const sale = raw.sale;
+  if (sale && typeof sale.sets === 'string' && sale.items && typeof sale.items === 'object' && keep(sale.at)) out.sale = sale;
   return out;
 }

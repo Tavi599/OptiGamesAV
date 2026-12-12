@@ -2,11 +2,12 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { parsePrices, parseWishlist, parseItadLookup, lowsFromHistory, itadHistoryUrl, pricesUrl } from '../worker/deals-core.mjs';
 import worker from '../worker/index.mjs';
+import { discoverUrl } from '../worker/steam-core.mjs';
 
 const DAY = 24 * 3600 * 1000;
 // Recorded from IStoreBrowseService/GetItems, country_code UA (2026-12-12), trimmed.
 const getItems = { response: { store_items: [
-  { item_type: 0, id: 108600, success: 1, appid: 108600, name: 'Project Zomboid',
+  { item_type: 0, id: 108600, success: 1, appid: 108600, name: 'Project Zomboid', tags: [{ tagid: 1662, weight: 900 }, { tagid: 1667, weight: 500 }],
     best_purchase_option: { packageid: 34371, final_price_in_cents: '31800', original_price_in_cents: '53000',
       formatted_final_price: '318,00₴', discount_pct: 40, active_discounts: [{ discount_amount: '21200', discount_end_date: 1797271200 }] } },
   { item_type: 0, id: 620, success: 1, appid: 620, name: 'Portal 2',
@@ -17,12 +18,14 @@ const getItems = { response: { store_items: [
 
 test('parsePrices: kopecks, discount, end date; free/unknown → null', () => {
   const p = parsePrices(getItems);
-  assert.deepEqual(p[108600], { name: 'Project Zomboid', final: 31800, original: 53000, pct: 40, ends: 1797271200000, cover: '', header: '' });
-  assert.deepEqual(p[620], { name: 'Portal 2', final: 24000, original: 24000, pct: 0, ends: 0, cover: '', header: '' });
+  assert.deepEqual(p[108600], { name: 'Project Zomboid', final: 31800, original: 53000, pct: 40, ends: 1797271200000, cover: '', header: '', genres: ['survival', 'horror'] });
+  assert.deepEqual(p[620], { name: 'Portal 2', final: 24000, original: 24000, pct: 0, ends: 0, cover: '', header: '', genres: [] });
   assert.equal(p[1], null);
   assert.equal(p[2], null);
   assert.equal(parsePrices({}), null);
   assert.match(decodeURIComponent(pricesUrl([620])), /"country_code":"UA"/);
+  assert.match(decodeURIComponent(discoverUrl([1742], { sale: true })), /"price_filters":\{"min_discount_percent":1\}/);
+  assert.doesNotMatch(decodeURIComponent(discoverUrl([1742])), /price_filters/);
 });
 
 test('parseWishlist and ITAD lookup', () => {

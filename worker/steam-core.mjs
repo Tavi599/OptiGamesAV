@@ -219,16 +219,19 @@ export function parseSets(param) {
   return out;
 }
 
-export function discoverUrl(tagIds) {
+// sale: only games discounted right now (for the Deals page), more of them.
+export const DISCOVER_SALE_COUNT = 100;
+export function discoverUrl(tagIds, { sale = false } = {}) {
   const input = {
     query: {
-      start: 0, count: DISCOVER_COUNT, sort: DISCOVER_SORT,
+      start: 0, count: sale ? DISCOVER_SALE_COUNT : DISCOVER_COUNT, sort: DISCOVER_SORT,
       filters: {
         released_only: true,
         type_filters: { include_games: true },
         content_descriptors_excluded: DISCOVER_EXCLUDE_DESCRIPTORS,
         // Every group must match: the game has all tags of the set.
         tagids_must_match: tagIds.map(id => ({ tagids: [id] })),
+        ...(sale ? { price_filters: { min_discount_percent: 1 } } : {}),
       },
     },
     context: { language: 'english', country_code: 'UA' },

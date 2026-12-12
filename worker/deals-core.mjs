@@ -9,7 +9,7 @@
 // applies it to today's regular price in hryvnias. SteamDB is not used: it has no
 // public API and its FAQ forbids scraping.
 
-import { assetPath } from './steam-core.mjs';
+import { assetPath, parseItem } from './steam-core.mjs';
 
 const STEAM_API = 'https://api.steampowered.com';
 export const ITAD = 'https://api.isthereanydeal.com';
@@ -22,7 +22,7 @@ export function pricesUrl(appIds) {
   const input = {
     ids: appIds.map(appid => ({ appid })),
     context: { language: 'english', country_code: DEALS_COUNTRY },
-    data_request: { include_assets: true },
+    data_request: { include_assets: true, include_tag_count: 20 },
   };
   return `${STEAM_API}/IStoreBrowseService/GetItems/v1/?input_json=${encodeURIComponent(JSON.stringify(input))}`;
 }
@@ -31,7 +31,7 @@ const cents = v => {
   const n = Number(v);
   return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
 };
-// GetItems answer → { [appId]: { name, final, original, pct, ends, cover, header } | null }.
+// GetItems answer → { [appId]: { name, final, original, pct, ends, cover, header, genres } | null }.
 // Prices are in kopecks; original = final when there is no sale; null = not sold
 // in the Ukrainian store (or free, or unknown).
 export function parsePrices(json) {
@@ -54,6 +54,7 @@ export function parsePrices(json) {
       final, original, pct, ends,
       cover: assetPath(it.assets, 'library_capsule'),
       header: assetPath(it.assets, 'header'),
+      genres: parseItem(it)?.genres || [],
     };
   }
   return out;

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { relevance, recCandidates, dealCandidates, dealRow, sortDeals, filterDeals, fmtUah, priceAtCut, needPrices, needLows, sanitizeDealsCache, HOUR } from '../js/deals.js';
+import { dealGenres, relevance, recCandidates, dealCandidates, dealRow, sortDeals, filterDeals, fmtUah, priceAtCut, needPrices, needLows, sanitizeDealsCache, HOUR } from '../js/deals.js';
 
 const e = (appId, extra = {}) => ({ id: `steam:${appId}`, title: `Game ${appId}`, steamAppId: appId, status: 'planned', family: false, ...extra });
 const DAY = 24 * HOUR;
@@ -74,6 +74,10 @@ test('sort and filter', () => {
   assert.deepEqual(filterDeals(rows, { from: 'wishlist' }).map(r => r.title), ['A', 'C']);
   assert.deepEqual(filterDeals(rows, { from: 'recs' }).map(r => r.title), ['B', 'C']);
   assert.deepEqual(sortDeals(rows, 'fit').map(r => r.title), ['C', 'B', 'A']);
+  rows[0].genres = ['rpg']; rows[1].genres = ['rpg', 'horror']; rows[2].genres = ['horror'];
+  assert.deepEqual(filterDeals(rows, { minCut: 50 }).map(r => r.title), ['A', 'C']);
+  assert.deepEqual(filterDeals(rows, { genre: 'horror', minCut: 20 }).map(r => r.title), ['B', 'C']);
+  assert.deepEqual(dealGenres(rows), [{ genre: 'horror', count: 2 }, { genre: 'rpg', count: 2 }]);
 });
 
 test('money and cache helpers', () => {
@@ -88,5 +92,6 @@ test('money and cache helpers', () => {
     wishlist: { steamId: 'bad', at: now, games: [] } }, now);
   assert.deepEqual(Object.keys(clean.prices), ['2']);
   assert.equal(clean.wishlist, null);
-  assert.deepEqual(sanitizeDealsCache(null), { prices: {}, lows: {}, wishlist: null });
+  assert.deepEqual(sanitizeDealsCache(null), { prices: {}, lows: {}, wishlist: null, sale: null });
+  assert.equal(sanitizeDealsCache({ sale: { at: now, sets: '1.2', items: { 1: {} } } }, now).sale.sets, '1.2');
 });
