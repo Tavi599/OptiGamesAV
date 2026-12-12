@@ -50,6 +50,10 @@ const RU_KEY = 'ogav.ru.v1';
 let ruIndex = sanitizeRuIndex(load(RU_KEY, null));
 const entryOf = appId => (appId ? entries[`steam:${appId}`] : null) || null;
 const live = e => (e && !e.deleted ? e : null);
+// Recommendation candidates from the Steam store (proxy /discover): a cache of
+// this device, shared by its lists; never synced or backed up.
+const RECS_KEY = 'ogav.recs.v1';
+let recsCache = load(RECS_KEY, null);
 
 const subscribers = new Set();
 const emit = () => subscribers.forEach(fn => fn());
@@ -94,6 +98,9 @@ export const store = {
     profiles = clean;
     persist(PROFILES_KEY, profiles);
   },
+
+  recsCache: () => (recsCache && typeof recsCache === 'object' && recsCache.items ? recsCache : null),
+  setRecsCache(value) { recsCache = value; persist(RECS_KEY, value); },
 
   playlog: () => playlog,
   // Steam's "last two weeks" numbers from the latest sync of own games.

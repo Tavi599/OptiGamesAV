@@ -192,6 +192,76 @@ export function parseItems(json) {
   return out;
 }
 
+// --- Recommendations ------------------------------------------------------
+// New games come from the Steam store's own search (IStoreQueryService/Query,
+// no key needed): games that carry ALL tags of a set, best sellers first.
+// The app builds the tag sets from the person's library (js/recs.js).
+export const DISCOVER_SORT = 12;      // store "top sellers"
+export const DISCOVER_COUNT = 50;
+export const MAX_SETS = 10;           // 3 subrequests each (cache match, fetch, cache put)
+export const MAX_SET_TAGS = 3;
+// Adult-only sexual content, frequent nudity/sexual content.
+export const DISCOVER_EXCLUDE_DESCRIPTORS = [3, 4];
+
+// "122.1695,1742" → [[122, 1695], [1742]]: sets separated by commas, tags by dots.
+export function parseSets(param) {
+  const seen = new Set();
+  const out = [];
+  for (const part of String(param || '').split(',')) {
+    const tags = [...new Set(part.split('.').map(Number).filter(n => Number.isInteger(n) && n > 0 && n < 1e7))]
+      .sort((a, b) => a - b).slice(0, MAX_SET_TAGS);
+    const key = tags.join('.');
+    if (!tags.length || seen.has(key)) continue;
+    seen.add(key);
+    out.push(tags);
+    if (out.length >= MAX_SETS) break;
+  }
+  return out;
+}
+
+export function discoverUrl(tagIds) {
+  const input = {
+    query: {
+      start: 0, count: DISCOVER_COUNT, sort: DISCOVER_SORT,
+      filters: {
+        released_only: true,
+        type_filters: { include_games: true },
+        content_descriptors_excluded: DISCOVER_EXCLUDE_DESCRIPTORS,
+        // Every group must match: the game has all tags of the set.
+        tagids_must_match: tagIds.map(id => ({ tagids: [id] })),
+      },
+    },
+    context: { language: 'english', country_code: 'UA' },
+    data_request: { include_reviews: true, include_platforms: true, include_tag_count: 20,
+      include_basic_info: true, include_supported_languages: true, include_assets: true, include_release: true },
+  };
+  return `${API}/IStoreQueryService/Query/v1/?input_json=${encodeURIComponent(JSON.stringify(input))}`;
+}
+
+// One recommended game: the library's item shape plus release date and price.
+export function parseRec(item) {
+  const base = parseItem(item);
+  if (!base) return null;
+  const { developers, ...rest } = base;
+  const buy = item.best_purchase_option;
+  const released = Number(item.release?.steam_release_date || item.release?.original_release_date) || 0;
+  return {
+    ...rest,
+    developers: developers.slice(0, 3),
+    released: released > 0 ? released * 1000 : 0,
+    free: item.is_free === true,
+    price: typeof buy?.formatted_final_price === 'string' ? buy.formatted_final_price.slice(0, 30) : '',
+    discount: Math.max(0, Math.min(100, buy?.discount_pct | 0)),
+  };
+}
+
+// → [rec, …] in the store's order, or null when the answer is not a search result.
+export function parseDiscover(json) {
+  const list = json?.response?.store_items;
+  if (!Array.isArray(list)) return Array.isArray(json?.response?.ids) || json?.response?.metadata ? [] : null;
+  return list.map(parseRec).filter(Boolean);
+}
+
 export function parseIds(param) {
   const ids = [...new Set(String(param || '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0))];
   return ids.slice(0, MAX_IDS);

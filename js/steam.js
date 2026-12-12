@@ -139,6 +139,9 @@ export function startAutoSync() {
   });
 }
 
+// Recommendation candidates: best-selling Steam games for each tag set.
+export const discover = param => getJson(`/discover?sets=${encodeURIComponent(param)}`).then(r => r.items || {});
+
 // Ukrainian fan translations among the game's Steam guides and Workshop items.
 // Kept for the session so reopening a card does not ask again.
 const uaCache = new Map();

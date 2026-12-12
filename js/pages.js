@@ -8,6 +8,11 @@ import { priorityList, priorityPatches, collectionView } from './lists.js';
 import { icon, coverImg, toast } from './ui.js';
 import { store } from './store.js';
 import { openGame } from './panel.js';
+import { reviewTone } from './views.js';
+import { DECK_KEYS } from './filters.js';
+import { tasteWeights, seedSets, setsParam, rankRecs, sanitizeRecsView, entryFromRec, RECS_DECK, RECS_REVIEWS, RECS_SORTS } from './recs.js';
+import { discover, proxyReady } from './steam.js';
+import { entryId, steamStoreUrl } from './logic.js';
 
 export function renderPriority(root) {
   const list = priorityList(store.list());
@@ -180,6 +185,107 @@ export function renderStats(root) {
     b.onclick = () => {
       store.setView({ ...collectionView({}), family: withFamily ? 'with' : 'hide', ...JSON.parse(b.dataset.go) });
       location.hash = '';
+    };
+  });
+}
+
+// "Recommendations": new games from the Steam store like the ones the person
+// loves. Candidates are cached on this device for RECS_TTL; a new taste (other
+// tag sets) asks again.
+const RECS_TTL = 12 * 3600 * 1000;
+const STEAM_ASSETS = 'https://shared.akamai.steamstatic.com/store_item_assets';
+const recState = { busy: false, error: '' };
+let recRoot = null;
+const hiddenFromOffers = id => Boolean(store.hiddenFromOffers?.(id));
+
+function loadRecs(param, force = false) {
+  const cache = store.recsCache();
+  const fresh = cache && cache.sets === param && Date.now() - (cache.at || 0) < RECS_TTL;
+  if (recState.busy || !proxyReady() || (fresh && !force)) return;
+  recState.busy = true; recState.error = '';
+  discover(param)
+    .then(items => store.setRecsCache({ at: Date.now(), sets: param, items }))
+    .catch(e => { recState.error = e.code || 'other'; })
+    .finally(() => { recState.busy = false; if (recRoot && location.hash === '#recs') renderRecs(recRoot); });
+}
+
+const recCovers = it => [it.cover && `${STEAM_ASSETS}/${it.cover}`, `${STEAM_ASSETS}/steam/apps/${it.appId}/library_600x900.jpg`,
+  it.header && `${STEAM_ASSETS}/${it.header}`, `${STEAM_ASSETS}/steam/apps/${it.appId}/header.jpg`].filter(Boolean);
+
+function recCard({ item: it, because }) {
+  const deck = DECK_KEYS[it.deck] || 'unknown';
+  const price = it.free ? t('recs.free') : it.price;
+  return `<div class="tile rec">
+    <a class="cover" href="${esc(steamStoreUrl(it.appId))}" target="_blank" rel="noopener noreferrer" title="${esc(t('recs.open'))}">${coverImg(recCovers(it), it.name)}
+      <span class="badges">${deck !== 'unknown' ? `<span class="badge deck dk-${deck}" title="${esc('Steam Deck: ' + t('deck.cat.' + deck))}">${icon('deck')}</span>` : ''}${it.uaOfficial ? `<span class="badge mark-uaOfficial" title="${esc(t('mark.uaOfficial'))}">${esc(t('mark.uaOfficial.short'))}</span>` : ''}</span>
+      ${it.reviewPercent ? `<span class="review rv-${reviewTone(it.reviewPercent)}" title="${esc(t('review.' + it.reviewScore) + ' · ' + t('recs.reviews', { n: it.reviewCount.toLocaleString(getLang() === 'uk' ? 'uk-UA' : 'en-GB') }))}">${it.reviewPercent}%</span>` : ''}
+      ${price ? `<span class="hours price">${it.discount ? `<b>−${it.discount}%</b> ` : ''}${esc(price)}</span>` : ''}
+    </a>
+    <span class="tile-name"><span>${esc(it.name)}</span></span>
+    ${because.length ? `<span class="small muted rec-why">${esc(t('recs.because', { games: because.map(e => e.title).join(', ') }))}</span>` : ''}
+    <span class="rec-btns">
+      <button type="button" class="btn sm" data-add="${it.appId}" title="${esc(t('recs.add.title'))}">${icon('plus')}${esc(t('status.considering'))}</button>
+      ${store.setIgnored ? `<button type="button" class="btn sm ghost" data-ignore="${it.appId}">${esc(t('recs.ignore'))}</button>` : ''}
+    </span>
+  </div>`;
+}
+
+export function renderRecs(root) {
+  recRoot = root;
+  const view = sanitizeRecsView(store.settings.recsView);
+  const all = store.all();
+  const sets = seedSets(tasteWeights(all));
+  const param = setsParam(sets);
+  if (sets.length) loadRecs(param);
+  const cache = store.recsCache();
+  const items = cache?.items || {};
+  const list = sets.length ? rankRecs(items, all, view, { hidden: hiddenFromOffers }) : [];
+  const sel = (id, label, options) => `<label class="field"><span class="sr">${esc(label)}</span><select id="${id}" aria-label="${esc(label)}">${options}</select></label>`;
+  const opt = (value, label, on) => `<option value="${esc(value)}"${on ? ' selected' : ''}>${esc(label)}</option>`;
+
+  let body;
+  if (!proxyReady()) body = `<div class="empty"><p>${esc(t('steam.noProxy'))}</p></div>`;
+  else if (!sets.length) body = `<div class="empty"><p>${esc(t('recs.noTaste'))}</p><a class="btn primary" href="#">${esc(t('nav.library'))}</a></div>`;
+  else if (recState.busy && !cache) body = `<div class="empty"><p>${esc(t('recs.loading'))}</p></div>`;
+  else if (recState.error && !cache) body = `<div class="empty"><p class="err">${esc(t('steam.err.other'))}</p><button type="button" class="btn" id="recs-retry">${esc(t('recs.retry'))}</button></div>`;
+  else if (!list.length) body = `<div class="empty"><p>${esc(t('recs.none'))}</p></div>`;
+  else body = `<p class="count">${esc(t('lib.count', { n: list.length }))}${recState.busy ? ` · ${esc(t('recs.loading'))}` : ''}</p><div class="grid">${list.map(recCard).join('')}</div>`;
+
+  root.innerHTML = `
+  <section class="page-head">
+    <h1>${esc(t('recs.title'))}</h1>
+    <p class="muted small">${esc(t('recs.hint'))}</p>
+  </section>
+  ${sets.length && proxyReady() ? `<section class="toolbar">
+    ${sel('recs-deck', t('filter.deck'), RECS_DECK.map(k => opt(k, t('recs.deck.' + k), view.deck === k)).join(''))}
+    ${sel('recs-review', t('recs.minReview'), RECS_REVIEWS.map(n => opt(n, n ? t('recs.minReview.n', { n }) : t('recs.minReview.any'), view.minReview === n)).join(''))}
+    ${sel('recs-sort', t('sort'), RECS_SORTS.map(k => opt(k, t('recs.sort.' + k), view.sort === k)).join(''))}
+    <button type="button" class="chip${view.ua ? ' on' : ''}" id="recs-ua" aria-pressed="${view.ua}">${esc(t('mark.uaOfficial'))}</button>
+  </section>` : ''}
+  ${body}`;
+
+  const setView = patch => { store.setSetting('recsView', sanitizeRecsView({ ...view, ...patch })); renderRecs(root); };
+  const q = s => root.querySelector(s);
+  if (q('#recs-deck')) q('#recs-deck').onchange = e => setView({ deck: e.target.value });
+  if (q('#recs-review')) q('#recs-review').onchange = e => setView({ minReview: Number(e.target.value) });
+  if (q('#recs-sort')) q('#recs-sort').onchange = e => setView({ sort: e.target.value });
+  if (q('#recs-ua')) q('#recs-ua').onclick = () => setView({ ua: !view.ua });
+  if (q('#recs-retry')) q('#recs-retry').onclick = () => { loadRecs(param, true); renderRecs(root); };
+  root.querySelectorAll('[data-add]').forEach(b => {
+    b.onclick = () => {
+      const it = items[b.dataset.add];
+      if (!it) return;
+      const id = entryId({ source: 'steam', steamAppId: it.appId });
+      store.save(id, entryFromRec(it));
+      toast(t('recs.added', { name: it.name }), { action: t('recs.openCard'), onAction: () => openGame(id) });
+    };
+  });
+  root.querySelectorAll('[data-ignore]').forEach(b => {
+    b.onclick = () => {
+      const it = items[b.dataset.ignore];
+      if (!it) return;
+      store.setIgnored(it.appId, it.name, true);
+      toast(t('recs.ignored', { name: it.name }), { action: t('undo'), onAction: () => store.setIgnored(it.appId, it.name, false) });
     };
   });
 }

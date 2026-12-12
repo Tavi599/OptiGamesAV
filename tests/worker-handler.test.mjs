@@ -103,3 +103,15 @@ test('family: token goes in the POST body, two Steam calls, no cache, own games 
   assert.equal((await expired.json()).error, 'token_expired');
   assert.equal((await get('/family')).status, 405);
 });
+
+test('discover: one Steam search per tag set, cached per set', async () => {
+  const query = JSON.parse(readFileSync(new URL('./fixtures/query.json', import.meta.url), 'utf8'));
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async url => { calls.push(String(url)); return url.includes('IStoreQueryService') ? Response.json(query) : realFetch(url); };
+  const body = await (await get('/discover?sets=122.1695,1742')).json();
+  assert.equal(calls.filter(c => c.includes('IStoreQueryService')).length, 2);
+  assert.equal(body.items[1091500].deck, 3);
+  await get('/discover?sets=1742,4182');
+  assert.equal(calls.filter(c => c.includes('IStoreQueryService')).length, 3);
+  assert.equal((await get('/discover?sets=')).status, 400);
+});

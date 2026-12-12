@@ -14,6 +14,9 @@
 //   GET /ru?curator=43029389   (one of RU_CURATORS)
 //       → { apps: { [appId]: text } }
 //       Games the curator does not recommend: it warns about Russian developers.
+//   GET /discover?sets=122.1695,1742   (up to 10 sets of up to 3 Steam tag ids)
+//       → { items: { [appId]: { name, genres, tagIds, deck, reviewPercent, released, price, … } } }
+//       Best-selling released games that carry all tags of a set (for recommendations).
 //   POST /family   body: { "token": "<the person's Steam web token>" }
 //       → { steamId, familyName, games: [{ appId, name, playtimeMinutes, lastPlayed }] }
 //       The token travels in the body (never in the URL, so it is not in
@@ -22,7 +25,7 @@
 // Secrets / variables (Cloudflare dashboard → Worker → Settings → Variables):
 //   STEAM_KEY        Steam Web API key (secret)
 //   ALLOWED_ORIGINS  comma-separated, e.g. https://tavi599.github.io,http://localhost:8765
-import { tokenInfo, familyGroupUrl, sharedAppsUrl, parseFamilyGroup, parseSharedApps, parseProfile, vanityUrl, ownedGamesUrl, recentGamesUrl, mergeRecent, itemsUrl, parseVanity, parseOwned, parseItems, parseIds, allowedOrigin, uaSearchUrls, parseUaFiles, kuliPageUrl, kuliFanMap, KULI_PAGE, KULI_MAX_PAGES, curatorPageUrl, parseCuratorPage, ruMap, RU_CURATORS, RU_MAX_PAGES } from './steam-core.mjs';
+import { parseSets, discoverUrl, parseDiscover, tokenInfo, familyGroupUrl, sharedAppsUrl, parseFamilyGroup, parseSharedApps, parseProfile, vanityUrl, ownedGamesUrl, recentGamesUrl, mergeRecent, itemsUrl, parseVanity, parseOwned, parseItems, parseIds, allowedOrigin, uaSearchUrls, parseUaFiles, kuliPageUrl, kuliFanMap, KULI_PAGE, KULI_MAX_PAGES, curatorPageUrl, parseCuratorPage, ruMap, RU_CURATORS, RU_MAX_PAGES } from './steam-core.mjs';
 
 const OWNED_TTL = 300;          // seconds: library and hours change while playing
 const ITEM_TTL = 24 * 3600;     // seconds: store data changes rarely
@@ -69,6 +72,26 @@ async function uaFiles(env, appId) {
   const files = parseUaFiles(answers, appId);
   await cache.put(uaKey(appId), new Response(JSON.stringify(files), { headers: { 'cache-control': `max-age=${ITEM_TTL}` } })).catch(() => {});
   return files;
+}
+
+// One cache entry per tag set, so a library that shifts one tag reuses the rest.
+const discoverKey = tags => new Request(`https://optigames-cache/discover/v1/${tags.join('.')}`);
+async function discoverSet(tags) {
+  const cache = caches.default;
+  const hit = await cache.match(discoverKey(tags)).catch(() => null);
+  if (hit) return hit.json();
+  const list = parseDiscover(await steamJson(discoverUrl(tags)));
+  if (!list) throw Object.assign(new Error('steam'), { status: 502 });
+  await cache.put(discoverKey(tags), new Response(JSON.stringify(list), { headers: { 'cache-control': `max-age=${ITEM_TTL}` } })).catch(() => {});
+  return list;
+}
+
+async function discover(sets) {
+  const answers = await Promise.all(sets.map(tags => discoverSet(tags).catch(() => null)));
+  if (answers.every(a => !a)) throw Object.assign(new Error('steam'), { status: 502 });
+  const out = {};
+  for (const list of answers) for (const it of list || []) out[it.appId] = it;
+  return out;
 }
 
 // Every review of a Steam curator, page by page, cached under `key`;
@@ -157,6 +180,11 @@ export default {
         const ids = parseIds(url.searchParams.get('ids'));
         if (!ids.length) return reply({ error: 'no_ids' }, 400, origin);
         return reply({ items: await items(ids) }, 200, origin, 3600);
+      }
+      if (url.pathname === '/discover') {
+        const sets = parseSets(url.searchParams.get('sets'));
+        if (!sets.length) return reply({ error: 'no_ids' }, 400, origin);
+        return reply({ items: await discover(sets) }, 200, origin, 3600);
       }
       if (url.pathname === '/kuli') return reply({ apps: await kuli() }, 200, origin, 3600);
       if (url.pathname === '/ru') {
