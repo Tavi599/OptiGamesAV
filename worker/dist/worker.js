@@ -141,26 +141,21 @@ async function steamJson(url) {
   return res.json();
 }
 
-// Per-app cache in the Cloudflare edge cache, keyed by a synthetic URL.
-const itemKey = appId => new Request(`https://optigames-cache/item/${appId}`);
+// One edge-cache entry per batch of ids, keyed by a synthetic URL. A Worker on the
+// free plan may make only 50 subrequests per request, and every cache.match/put
+// counts, so a per-app cache broke on batches of 50+ games.
+const itemsKey = ids => new Request(`https://optigames-cache/items/${[...ids].sort((a, b) => a - b).join(',')}`);
 
 async function items(ids) {
   const cache = caches.default;
+  const key = itemsKey(ids);
+  const hit = await cache.match(key).catch(() => null);
+  if (hit) return hit.json();
+  const fresh = parseItems(await steamJson(itemsUrl(ids))) || {};
+  // Unknown or delisted apps come back as null so the app does not ask again every time.
   const out = {};
-  const missing = [];
-  for (const id of ids) {
-    const hit = await cache.match(itemKey(id));
-    if (hit) out[id] = await hit.json(); else missing.push(id);
-  }
-  if (missing.length) {
-    const fresh = parseItems(await steamJson(itemsUrl(missing))) || {};
-    for (const id of missing) {
-      // Unknown or delisted apps are cached as null so they are not asked again every time.
-      const value = fresh[id] || null;
-      out[id] = value;
-      await cache.put(itemKey(id), new Response(JSON.stringify(value), { headers: { 'cache-control': `max-age=${ITEM_TTL}` } }));
-    }
-  }
+  for (const id of ids) out[id] = fresh[id] || null;
+  await cache.put(key, new Response(JSON.stringify(out), { headers: { 'cache-control': `max-age=${ITEM_TTL}` } })).catch(() => {});
   return out;
 }
 
