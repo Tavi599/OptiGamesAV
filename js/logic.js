@@ -150,6 +150,9 @@ export function sanitizeSteam(raw) {
     // the best match's link ('' = none found) and when it was checked. Absent = never checked.
     uaFan: typeof raw.uaFan === 'string' ? (UA_FAN_RE.test(raw.uaFan) ? raw.uaFan : '') : undefined,
     uaFanAt: time(raw.uaFanAt) || undefined,
+    // Fan translation listed by the KULI catalog (its Steam curator): its note and link.
+    kuli: raw.kuli && typeof raw.kuli === 'object' && str(raw.kuli.text, 300)
+      ? { text: str(raw.kuli.text, 300), url: safeUrl(str(raw.kuli.url, LIMITS.url)) } : undefined,
   };
 }
 const UA_FAN_RE = /^https:\/\/steamcommunity\.com\/sharedfiles\/filedetails\/\?id=\d{1,20}$/;
@@ -159,7 +162,7 @@ const UA_FAN_RE = /^https:\/\/steamcommunity\.com\/sharedfiles\/filedetails\/\?i
 export function hasMark(entry, mark) {
   if (entry[mark]) return true;
   if (mark === 'uaOfficial') return Boolean(entry.steam?.uaOfficial);
-  if (mark === 'uaFanTranslation') return Boolean(entry.steam?.uaFan);
+  if (mark === 'uaFanTranslation') return Boolean(entry.steam?.uaFan || entry.steam?.kuli);
   return false;
 }
 

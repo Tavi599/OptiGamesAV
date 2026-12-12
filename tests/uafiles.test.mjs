@@ -98,3 +98,57 @@ test('store data refresh keeps the fan-translation check', () => {
   assert.equal(steam.uaFan, URL1);
   assert.equal(steam.uaFanAt, 9);
 });
+
+import { parseKuliPage, kuliFanMap } from '../worker/steam-core.mjs';
+import { kuliPatches } from '../js/steamsync.js';
+import { matches, isFiltered } from '../js/filters.js';
+
+const rec = (appId, verdict, desc, href = '') => `<div data-panel="{}" role="button" class="recommendation" ><div><a data-ds-appid="${appId}" data-ds-itemkey="App_${appId}" class="store_capsule" data-ds-appid="${appId}" href="x"></a></div>
+<a href="x" class="recommendation_link"><div class="recommendation_midcol"><div class="recommendation_stats"><div class="recommendation_type_ctn"><img src='x'>
+<span class='color_${verdict}'>X</span><span class="curator_review_date">1</span></div></div>
+<div class="recommendation_desc">${desc}</div>
+${href ? `<div class="recommendation_readmore"><a href="${href}" target="_blank" rel="noreferrer  noopener">Read<span class="bb_link_host">[x]</span></a></div>` : ''}
+</div></a></div>`;
+
+test('KULI curator page: fan translations only, link out of the link filter', () => {
+  const html = rec(10, 'informational', 'Українізатор від Parapando &amp; litarry', 'https://steamcommunity.com/linkfilter/?u=https%3A%2F%2Fkuli.com.ua%2Fgame-10')
+    + rec(11, 'recommended', 'Офіційна локалізація від розробника.')
+    + rec(12, 'informational', 'Повна текстова ручна неофіційна локалізація від RGM.')
+    + rec(13, 'not_recommended', 'Неофіційна локалізація від російського розробника.')
+    + rec(14, 'informational', 'Машинний переклад', 'javascript:alert(1)');
+  const page = parseKuliPage({ success: 1, total_count: '5', results_html: html });
+  assert.equal(page.total, 5);
+  assert.equal(page.recs.length, 5);
+  const map = kuliFanMap(page.recs);
+  assert.deepEqual(Object.keys(map), ['10', '12', '14']);
+  assert.equal(map[10].text, 'Українізатор від Parapando & litarry');
+  assert.equal(map[10].url, 'https://kuli.com.ua/game-10');
+  assert.equal(map[14].url, '');
+  assert.equal(parseKuliPage({ success: false }), null);
+});
+
+test('KULI list marks Steam games and is cleared when it disappears', () => {
+  const a = game(10, { deck: 1 }), b = game(11, { kuli: { text: 'Українізатор', url: '' } });
+  const meta = kuliPatches([a, b, null], { 10: { text: 'Українізатор від X', url: 'https://kuli.com.ua/g' } });
+  assert.deepEqual(meta.map(m => m.id), ['steam:10', 'steam:11']);
+  assert.deepEqual(meta[0].patch.steam.kuli, { text: 'Українізатор від X', url: 'https://kuli.com.ua/g' });
+  assert.equal(meta[1].patch.steam.kuli, undefined);
+  const marked = sanitize({ ...a, steam: meta[0].patch.steam });
+  assert.ok(hasMark(marked, 'uaFanTranslation'));
+  assert.deepEqual(kuliPatches([marked], { 10: { text: 'Українізатор від X', url: 'https://kuli.com.ua/g' } }), []);
+});
+
+test('Ukrainian filter: official and fan complement each other', () => {
+  const off = game(1, { uaOfficial: true });
+  const fan = sanitize({ ...game(2, {}), uaFanTranslation: true });
+  const both = game(3, { uaOfficial: true, uaFan: URL1 });
+  const none = game(4, {});
+  const pick = ua => [off, fan, both, none].filter(e => matches(e, { ua })).map(e => e.steamAppId);
+  assert.deepEqual(pick('any'), [1, 2, 3]);
+  assert.deepEqual(pick('official'), [1, 3]);
+  assert.deepEqual(pick('fan'), [2, 3]);
+  assert.deepEqual(pick('none'), [4]);
+  assert.deepEqual(pick('all'), [1, 2, 3, 4]);
+  assert.ok(isFiltered({ ua: 'fan' }));
+  assert.ok(!isFiltered({ ua: 'all' }));
+});

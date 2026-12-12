@@ -2,7 +2,7 @@
 import { t, genreName } from './i18n.js';
 import { STATUSES, MARKS, SOURCES, GENRES, FAMILY_VIEWS } from './schema.js';
 import { esc, fmtScore, fmtHours, coverUrls, hasMark } from './logic.js';
-import { SORTS, visibleGames, statusCounts, favoriteCount, familyCounts, isFiltered, DEFAULT_VIEW, DECK_KEYS, deckKey } from './filters.js';
+import { SORTS, visibleGames, statusCounts, favoriteCount, familyCounts, isFiltered, DEFAULT_VIEW, DECK_KEYS, deckKey, UA_KEYS, UA_MARKS } from './filters.js';
 import { icon, coverImg, toast } from './ui.js';
 import { store } from './store.js';
 import { openGame } from './panel.js';
@@ -85,7 +85,7 @@ export function renderLibrary(root) {
 
   const active = store.settings.collections.find(c => sameView(c.view, view));
   const canSave = !active && isFiltered(view);
-  const extraFilters = view.marks.length + view.genres.length + (view.source !== 'all' ? 1 : 0) + (DECK_KEYS.includes(view.deck) ? 1 : 0) + ((view.family || 'hide') !== 'hide' ? 1 : 0);
+  const extraFilters = view.marks.length + view.genres.length + (view.source !== 'all' ? 1 : 0) + (DECK_KEYS.includes(view.deck) ? 1 : 0) + (UA_KEYS.includes(view.ua) ? 1 : 0) + ((view.family || 'hide') !== 'hide' ? 1 : 0);
   root.innerHTML = `
   ${active ? `<div class="colbar"><b>${esc(t('col.active', { name: active.name }))}</b><button type="button" class="linkbtn" id="col-close">${esc(t('col.close'))}</button></div>` : ''}
   <section class="toolbar">
@@ -103,8 +103,12 @@ export function renderLibrary(root) {
   <section class="toolbar second${filtersOpen ? ' open' : ''}">
     ${familyChips}
     <div class="chips" role="group" aria-label="${esc(t('filter.marks'))}">
-      ${MARKS.map(m => chip(view.marks.includes(m), `data-mark="${m}"`, t('mark.' + m))).join('')}
+      ${MARKS.filter(m => !UA_MARKS.includes(m) || view.marks.includes(m)).map(m => chip(view.marks.includes(m), `data-mark="${m}"`, t('mark.' + m))).join('')}
     </div>
+    <label class="field"><span class="ua-flag" aria-hidden="true">UA</span><select id="ua" aria-label="${esc(t('filter.ua'))}">
+      <option value="all">${esc(t('filter.ua.all'))}</option>
+      ${UA_KEYS.map(k => `<option value="${k}"${view.ua === k ? ' selected' : ''}>${esc(t('ua.' + k))}</option>`).join('')}
+    </select></label>
     <label class="field">${icon('game')}<select id="source" aria-label="${esc(t('filter.source'))}">
       <option value="all">${esc(t('filter.source.any'))}</option>
       ${SOURCES.map(s => `<option value="${s}"${view.source === s ? ' selected' : ''}>${esc(t('source.' + s))}</option>`).join('')}
@@ -151,6 +155,7 @@ export function renderLibrary(root) {
   root.querySelector('#dir').onclick = () => store.setView({ dir: -view.dir });
   root.querySelector('#source').onchange = e => store.setView({ source: e.target.value });
   root.querySelector('#deck').onchange = e => store.setView({ deck: e.target.value });
+  root.querySelector('#ua').onchange = e => store.setView({ ua: e.target.value });
   const reset = root.querySelector('#reset');
   const colClose = root.querySelector('#col-close');
   if (colClose) colClose.onclick = () => store.setView({ ...DEFAULT_VIEW, sort: view.sort, dir: view.dir });

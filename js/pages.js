@@ -91,6 +91,7 @@ function describe(v) {
   parts.push(...v.genres.map(genreName));
   parts.push(...v.marks.map(m => t('mark.' + m)));
   if (v.source !== 'all') parts.push(t('source.' + v.source));
+  if (v.ua && v.ua !== 'all') parts.push(t('ua.' + v.ua));
   if (v.q) parts.push(`“${v.q}”`);
   return parts.length ? parts.join(', ') : t('col.all');
 }
@@ -165,7 +166,7 @@ export function renderStats(root) {
     ${card(t('stats.topScore'), s.topScore.length ? `<ol class="slist">${s.topScore.map(e => gameRow(e, fmtScore(e.score))).join('')}</ol>` : none)}
     ${card(t('stats.genres'), genres.length ? genres.map(r => bar(genreName(r.key), r.count, maxOf(genres),
       r.avgScore === null ? '' : `★ ${fmtScore(r.avgScore) || r.avgScore}`, { genres: [r.key] })).join('') : none)}
-    ${card(t('stats.marks'), '<div class="swide">' +  s.marks.map(r => bar(t('mark.' + r.key), r.count, s.total, '', { marks: [r.key] })).join('')
+    ${card(t('stats.marks'), '<div class="swide">' +  s.marks.map(r => bar(t('mark.' + r.key), r.count, s.total, '', r.key === 'uaOfficial' ? { ua: 'official' } : r.key === 'uaFanTranslation' ? { ua: 'fan' } : { marks: [r.key] })).join('')
       + `<h3>Steam Deck</h3>` + deckRows.map(([k, v]) => bar(cap(t('deck.' + v).replace(/^Steam Deck: /, '')), s.deck[k], s.total, '', null)).join('')
       + `<h3>${esc(t('stats.sources'))}</h3>` + s.sources.filter(r => r.count).map(r => bar(t('source.' + r.key), r.count, s.total, '', { source: r.key })).join('') + '</div>')}
   </div>`}`;

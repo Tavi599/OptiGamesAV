@@ -242,6 +242,62 @@ export function parseUaFiles(answers, appId) {
   return [...seen.values()].sort((a, b) => b.rank - a.rank).slice(0, UA_MAX).map(({ rank, ...rest }) => rest);
 }
 
+// KULI (kuli.com.ua, catalog of Ukrainian game localizations) publishes its
+// list as a Steam curator. Its recommendations come from the Steam store's
+// curator page in pages of 100: HTML inside JSON, parsed here.
+export const KULI_CURATOR = 44691570;
+export const KULI_PAGE = 100;
+export const KULI_MAX_PAGES = 30;   // ~3000 games; stays under 50 subrequests
+export const kuliPageUrl = start =>
+  `https://store.steampowered.com/curator/${KULI_CURATOR}/ajaxgetfilteredrecommendations/` +
+  `?query=&start=${start}&count=${KULI_PAGE}&tagids=&sort=recent&types=0&l=ukrainian`;
+
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
+const decode = s => s.replace(/&(#\d+|#x[\da-f]+|\w+);/gi, (m, e) => {
+  if (ENTITIES[e.toLowerCase()]) return ENTITIES[e.toLowerCase()];
+  if (e[0] === '#') { const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1)); return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : ''; }
+  return m;
+});
+const textOf = html => decode(String(html).replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim();
+
+// The "read more" link of a review goes through Steam's link filter.
+function outLink(href) {
+  let url = decode(href || '');
+  try {
+    const u = new URL(url);
+    if (u.hostname === 'steamcommunity.com' && u.pathname.startsWith('/linkfilter')) url = u.searchParams.get('u') || u.searchParams.get('url') || '';
+    const v = new URL(url);
+    return v.protocol === 'https:' || v.protocol === 'http:' ? v.href : '';
+  } catch { return ''; }
+}
+
+// A fan (unofficial) translation, not an official one or a warning.
+const KULI_FAN_RE = /українізатор|неофіційн|фанатськ|машинн|unofficial|fan translation/i;
+
+export function parseKuliPage(json) {
+  if (!json || !json.success || typeof json.results_html !== 'string') return null;
+  const out = [];
+  for (const block of json.results_html.split(/<div[^>]*class="recommendation"[^>]*>/).slice(1)) {
+    const appId = Number(block.match(/data-ds-appid="(\d+)"/)?.[1]);
+    if (!Number.isInteger(appId) || appId <= 0) continue;
+    const verdict = block.match(/class=['"]color_(\w+)['"]/)?.[1] || '';
+    const text = textOf(block.match(/class="recommendation_desc">([\s\S]*?)<\/div>/)?.[1] || '');
+    const url = outLink(block.match(/class="recommendation_readmore">\s*<a[^>]*href="([^"]*)"/)?.[1]);
+    out.push({ appId, verdict, text: text.slice(0, 300), url });
+  }
+  return { total: Number(json.total_count) || 0, recs: out };
+}
+
+// { [appId]: { text, url } } for fan translations only.
+export function kuliFanMap(recs) {
+  const map = {};
+  for (const r of recs) {
+    if (r.verdict === 'not_recommended' || !KULI_FAN_RE.test(r.text)) continue;
+    map[r.appId] = { text: r.text, url: r.url };
+  }
+  return map;
+}
+
 // CORS: only the app's own origins may read the answers.
 export function allowedOrigin(origin, list) {
   const allowed = String(list || '').split(',').map(s => s.trim()).filter(Boolean);

@@ -29,8 +29,22 @@ const steamPart = (item, prev) => (item ? {
   deck: item.deck, uaOfficial: item.uaOfficial, uaAudio: item.uaAudio,
   reviewPercent: item.reviewPercent, reviewCount: item.reviewCount, reviewScore: item.reviewScore,
   tagIds: item.tagIds, developers: item.developers, cover: item.cover || '', header: item.header || '',
-  uaFan: prev?.uaFan, uaFanAt: prev?.uaFanAt,
+  uaFan: prev?.uaFan, uaFanAt: prev?.uaFanAt, kuli: prev?.kuli,
 } : undefined);
+
+// KULI catalog's list of fan translations ({ [appId]: { text, url } }, proxy
+// /kuli) → meta patches for the Steam games whose entry changes.
+export function kuliPatches(entries, apps) {
+  const meta = [];
+  for (const e of entries) {
+    if (!e || e.deleted || !e.steamAppId || !e.steam) continue;
+    const a = apps?.[e.steamAppId];
+    const next = a && a.text ? { text: String(a.text), url: String(a.url || '') } : undefined;
+    if (sameJson(next, e.steam.kuli)) continue;
+    meta.push({ id: e.id, patch: { steam: { ...e.steam, kuli: next } } });
+  }
+  return meta;
+}
 
 // Fan-translation check (proxy /uafiles) for Steam games: never checked first,
 // then those checked longest ago; one check lasts UA_CHECK_EVERY.
