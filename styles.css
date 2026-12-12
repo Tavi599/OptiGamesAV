@@ -4,7 +4,7 @@
   --bg:#0B0D12; --bg2:#10131A; --surface:#161A22; --surface2:#1D222C; --line:#2A303B; --line2:#1F242D;
   --text:#EEF1F6; --muted:#9AA3B2; --faint:#6B7383;
   --accent:#3DD6B5; --accent-2:#64E3C8; --accent-ink:#04221C; --accent-soft:rgba(61,214,181,.13);
-  --amber:#F2B84B; --red:#F27A64; --blue:#6FA8FF; --gray:#8B93A1;
+  --fav:#FF5C8A; --amber:#F2B84B; --red:#F27A64; --blue:#6FA8FF; --gray:#8B93A1;
   --ua-blue:#2F7BFF; --ua-yellow:#FFD43B;
   --scrim:rgba(4,5,8,.68); --glass:rgba(11,13,18,.8);
   --shadow:0 1px 2px rgba(0,0,0,.5), 0 28px 60px -28px rgba(0,0,0,.9);
@@ -154,3 +154,12 @@ textarea.inp{resize:vertical; min-height:80px}
   .hero-cover{width:96px}
   .sc{width:38px; height:38px}
 }
+
+/* Favourites: a flag next to the status */
+.badge.fav{display:grid; place-items:center; width:26px; height:26px; padding:0; color:var(--fav)}
+.badge.fav .ic{width:15px; height:15px; fill:currentColor}
+.chip.on[data-fav]{border-color:var(--fav); color:var(--fav); background:rgba(255,92,138,.12)}
+.favbtn{display:inline-flex; align-items:center; gap:8px; height:36px; padding:0 14px; margin:6px 0 2px; border-radius:99px; border:1px solid var(--line2); background:transparent; color:var(--muted); font:inherit; font-weight:700; cursor:pointer}
+.favbtn .ic{width:16px; height:16px}
+.favbtn.on{border-color:var(--fav); color:var(--fav); background:rgba(255,92,138,.12)}
+.favbtn.on .ic{fill:currentColor}

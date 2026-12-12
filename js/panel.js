@@ -64,6 +64,8 @@ export function openGame(id) {
 
       ${steamInfo(draft)}
 
+      <button type="button" class="favbtn${draft.favorite ? ' on' : ''}" id="fav" aria-pressed="${draft.favorite}">${icon('heart')}${esc(t(draft.favorite ? 'card.favorite.on' : 'card.favorite.add'))}</button>
+
       <span class="lbl">${esc(t('card.status'))}</span>
       <div class="statuses">${STATUSES.map(s => `<button type="button" class="status${draft.status === s ? ' on' : ''}" data-status="${s}"><i class="dot st-${s}"></i>${esc(t('status.' + s))}</button>`).join('')}</div>
       ${draft.statusAuto ? `<p class="hint">${esc(t('card.statusAuto'))}</p>` : ''}
@@ -133,6 +135,7 @@ export function openGame(id) {
       };
     });
     $('[data-half]').onclick = () => { commit({ score: toggleHalf(draft.score) }); render(); };
+    body.querySelector('#fav').onclick = () => { commit({ favorite: !draft.favorite }); render(); };
     body.querySelectorAll('[data-mark]').forEach(b => { b.onclick = () => { commit({ [b.dataset.mark]: !draft[b.dataset.mark] }); render(); }; });
     body.querySelectorAll('[data-genre]').forEach(b => {
       b.onclick = () => {

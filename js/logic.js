@@ -97,6 +97,8 @@ export function sanitize(raw) {
   return {
     id, title, source, steamAppId,
     status: STATUSES.includes(raw.status) ? raw.status : 'planned',
+    // Independent of the status: a favourite can be playing, planned, dropped…
+    favorite: raw.favorite === true,
     score: clampScore(raw.score),
     genres,
     ...marks,
