@@ -91,8 +91,8 @@ export function openGame(id) {
     const files = ua.files.filter(f => !no.includes(String(f.id)));
     const useBtn = (url, attr) => (draft.uaFanTranslation && draft.uaFanTranslationUrl === url && url
       ? `<span class="muted small">· ${esc(t('card.uaSteam.used'))}</span>`
-      : `<button type="button" class="linkbtn" ${attr}>${esc(t('card.uaSteam.use'))}</button>`);
-    const notBtn = id => `<button type="button" class="linkbtn muted" data-ua-not="${esc(id)}">${esc(t('card.uaSteam.not'))}</button>`;
+      : `<button type="button" class="ua-btn ua-yes" ${attr}>${esc(t('card.uaSteam.use'))}</button>`);
+    const notBtn = id => `<button type="button" class="ua-btn ua-no" data-ua-not="${esc(id)}">${esc(t('card.uaSteam.not'))}</button>`;
     const rows = [];
     if (kuli && !no.includes('kuli')) rows.push(`<li><b>KULI</b> <span>${esc(kuli.text)}</span>
         ${kuli.url ? `<a href="${esc(safeUrl(kuli.url))}" target="_blank" rel="noopener noreferrer">${esc(t('card.uaKuli.link'))}</a>` : ''}
