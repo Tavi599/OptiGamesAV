@@ -134,3 +134,18 @@ export function needsSignIn(reg, unlockedId) {
   const cur = reg.list.find(p => p.id === reg.active);
   return Boolean(cur?.pin) && unlockedId !== cur.id;
 }
+
+// Google sign-in on the sign-in screen: the account already linked to this
+// email (emailOf(id) reads it from that account's settings), else null.
+export function accountForEmail(reg, email, emailOf) {
+  const e = String(email || '').toLowerCase();
+  return (e && reg.list.find(p => String(emailOf(p.id) || '').toLowerCase() === e)?.id) || null;
+}
+// A name for an account made by Google sign-in: the part before @, unique.
+export function nameFromEmail(reg, email) {
+  const base = cleanName(String(email || '').split('@')[0]).slice(0, 36) || 'Google';
+  for (let i = 1; ; i++) {
+    const name = i === 1 ? base : `${base} ${i}`;
+    if (!checkName(reg, name)) return name;
+  }
+}

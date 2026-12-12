@@ -439,3 +439,5 @@ body.gated .tabs{display:none}
 .auth-acc:hover{border-color:var(--accent)}
 .auth-acc span:first-of-type{flex:1}
 .auth-note{border-top:1px solid var(--line); padding-top:12px}
+.auth-acc small{display:block; font-size:12px}
+.auth-or{text-align:center}

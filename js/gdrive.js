@@ -64,6 +64,26 @@ export async function signIn() {
   client.requestAccessToken({ prompt: acc ? '' : 'select_account' });
 }
 
+// Sign-in screen: "Sign in with Google" before any account is open. Gets a
+// token and the email without touching the store; the caller picks (or
+// creates) the local account linked to that email. Must run from a click.
+export async function googleIdentity() {
+  if (!driveReady()) throw new Error('not_ready');
+  await loadGis().catch(() => { throw new Error('network'); });
+  const res = await new Promise((resolve, reject) => {
+    google.accounts.oauth2.initTokenClient({
+      client_id: GOOGLE_CLIENT_ID,
+      scope: SCOPE,
+      callback: r => (r.error || !r.access_token ? reject(new Error('denied')) : resolve(r)),
+      error_callback: () => reject(new Error('denied')),
+    }).requestAccessToken({ prompt: 'select_account' });
+  });
+  const me = await fetch(`${API}/oauth2/v3/userinfo`, { headers: { Authorization: `Bearer ${res.access_token}` } })
+    .then(r => (r.ok ? r.json() : Promise.reject(new Error('network'))));
+  if (!me.email) throw new Error('denied');
+  return { email: String(me.email), token: { value: res.access_token, exp: Date.now() + (Number(res.expires_in) || 3600) * 1000 } };
+}
+
 export function signOut() {
   const t = token();
   if (t && globalThis.google?.accounts?.oauth2) google.accounts.oauth2.revoke(t, () => {});
