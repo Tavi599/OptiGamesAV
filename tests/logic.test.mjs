@@ -105,3 +105,14 @@ test('covers: hashed Steam picture path from store data comes after own link', (
   assert.equal(urls[0], 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2988580/ab12/library_600x900.jpg?t=17');
   assert.equal(sanitize({ id: 'steam:1', title: 'Old', steam: {} }).steam.cover, undefined);
 });
+
+test('mergeEntry: newer edit wins, fresher Steam data is kept from the other copy', () => {
+  const edited = sanitize({ id: 'steam:620', title: 'P', favorite: true, playtimeMinutes: 10, steam: { cover: '' }, metaAt: 100, updated: 500 });
+  const synced = sanitize({ id: 'steam:620', title: 'P', playtimeMinutes: 90, steam: { cover: 'steam/apps/620/a/c.jpg' }, metaAt: 900, updated: 0 });
+  for (const m of [mergeEntry(edited, synced), mergeEntry(synced, edited)]) {
+    assert.equal(m.favorite, true);
+    assert.equal(m.playtimeMinutes, 90);
+    assert.equal(m.steam.cover, 'steam/apps/620/a/c.jpg');
+  }
+  assert.equal(mergeEntry(edited, { id: 'steam:620', deleted: true, updated: 600 }).deleted, true);
+});

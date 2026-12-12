@@ -91,7 +91,9 @@ export const store = {
   applySteam({ add = [], meta = [] }) {
     const now = Date.now();
     for (const a of add) {
-      const clean = sanitize({ ...a, added: now, updated: now, metaAt: now });
+      // updated: 0, so a game that another device imported and the person
+      // then edited is never overwritten by this device's fresh import.
+      const clean = sanitize({ ...a, added: now, updated: 0, metaAt: now });
       if (clean) entries[clean.id] = clean;
     }
     for (const { id, patch } of meta) {
