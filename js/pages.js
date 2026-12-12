@@ -97,7 +97,7 @@ function describe(v) {
 
 // "Statistics": numbers about the list. Bars lead to the library with that filter.
 let statsFamily = false; // count the Steam family library too
-let statsPeriod = 'week'; // "played lately" card: week | twoWeeks | month
+let statsPeriod = 'twoWeeks'; // "played lately" card: twoWeeks | fourWeeks
 export function renderStats(root) {
   const all = store.list();
   const hasFamily = all.some(e => e.family);
@@ -127,7 +127,7 @@ export function renderStats(root) {
     const p = playedIn(store.playlog(), statsPeriod);
     const rows = p.games.map(g => ({ e: store.get(g.id), minutes: g.minutes })).filter(r => r.e);
     const total = rows.reduce((a, r) => a + r.minutes, 0);
-    const seg = `<div class="seg" role="group" aria-label="${esc(t('stats.period'))}">${['week', 'twoWeeks', 'month'].map(k =>
+    const seg = `<div class="seg" role="group" aria-label="${esc(t('stats.period'))}">${['twoWeeks', 'fourWeeks'].map(k =>
       `<button type="button" data-period="${k}" class="${k === statsPeriod ? 'on' : ''}" aria-pressed="${k === statsPeriod}">${esc(t('stats.period.' + k))}</button>`).join('')}</div>`;
     const since = new Date(p.since).toLocaleDateString(getLang() === 'uk' ? 'uk-UA' : 'en-GB', { day: 'numeric', month: 'long' });
     return `<section class="scard wide">
