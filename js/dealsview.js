@@ -69,6 +69,7 @@ function status(all) {
   else if (dealsState.error) parts.push(t('deals.error'));
   else if (dealsState.at) parts.push(t('deals.updated', { time: new Date(dealsState.at).toLocaleTimeString(getLang() === 'uk' ? 'uk-UA' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) }));
   if (dealsState.itad === 'no_key') parts.push(t('deals.noItad'));
+  else if (dealsState.itad === 'bad_key') parts.push(t('deals.badItad'));
   else if (dealsState.itad === 'error') parts.push(t('deals.itadDown'));
   if (!store.settings.steamId) parts.push(t('deals.noWishlist'));
   else if (!store.dealsCache().wishlist?.games?.length && !dealsState.busy) parts.push(t('deals.emptyWishlist'));
