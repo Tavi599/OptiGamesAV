@@ -1,0 +1,129 @@
+// Pure logic: no DOM, no network, no storage. Covered by tests/logic.test.mjs.
+import { getLang } from './i18n.js';
+import { SCHEMA_VERSION, STATUSES, SOURCES, MARKS, GENRES, SCORE_MIN, SCORE_MAX, SCORE_STEP, LIMITS } from './schema.js';
+
+export const esc = s => String(s ?? '').replace(/[&<>"']/g,
+  c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Everything that ends up in href/src goes through here: links come from the
+// person, from backups and later from the network. Only http(s) is allowed.
+export function safeUrl(u) {
+  let s = String(u ?? '').trim();
+  if (!s) return '';
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(s) && /^[^\s/]+\.[^\s/]+/.test(s)) s = 'https://' + s;
+  try {
+    const x = new URL(s);
+    return /^https?:$/.test(x.protocol) ? x.href : '';
+  } catch { return ''; }
+}
+
+const str = (v, max) => (typeof v === 'string' ? v.trim() : '').slice(0, max);
+const time = v => (Number.isFinite(v) && v > 0 ? Math.round(v) : 0);
+
+// Score: 1..10 in steps of 0.5; anything else means "no score" (null).
+export function clampScore(v) {
+  const n = Number(v);
+  if (v === null || v === '' || !Number.isFinite(n) || n <= 0) return null;
+  const stepped = Math.round(n / SCORE_STEP) * SCORE_STEP;
+  return Math.min(SCORE_MAX, Math.max(SCORE_MIN, stepped));
+}
+// "+½" button: adds half a point to a whole score, removes it from a half one.
+// Never goes above 10 (the total cap).
+export function toggleHalf(score) {
+  const s = clampScore(score);
+  if (s === null) return null;
+  if (!Number.isInteger(s)) return s - 0.5;
+  return s >= SCORE_MAX ? s : s + 0.5;
+}
+// Whole score → "9", half → "9.5" / "9,5" (Ukrainian decimal comma).
+export function fmtScore(x, lang = getLang()) {
+  if (typeof x !== 'number' || x <= 0) return '';
+  if (Number.isInteger(x)) return String(x);
+  const s = x.toFixed(1);
+  return lang === 'uk' ? s.replace('.', ',') : s;
+}
+export const fmtHours = minutes => {
+  const h = (Number(minutes) || 0) / 60;
+  if (!h) return '';
+  return h < 10 ? String(Math.round(h * 10) / 10).replace('.', getLang() === 'uk' ? ',' : '.') : String(Math.round(h));
+};
+
+// Accepts "620", "https://store.steampowered.com/app/620/Portal_2/",
+// "steam://store/620" or a SteamDB link. Returns a number or null.
+export function steamAppIdFrom(input) {
+  const s = String(input ?? '').trim();
+  if (/^\d{1,9}$/.test(s)) return Number(s);
+  const m = s.match(/(?:\/app\/|steam:\/\/(?:store|run|rungameid)\/)(\d{1,9})/i);
+  return m ? Number(m[1]) : null;
+}
+export const steamStoreUrl = appId => (appId ? `https://store.steampowered.com/app/${appId}/` : '');
+
+// Covers. Steam games: the store CDN by App ID — no key and no API needed.
+// The tall library art is the main one; the wide header is the fallback for
+// games that have no tall art.
+const STEAM_CDN = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps';
+export function coverUrls(entry) {
+  const list = [];
+  if (entry?.coverUrl) list.push(entry.coverUrl);
+  if (entry?.steamAppId) {
+    list.push(`${STEAM_CDN}/${entry.steamAppId}/library_600x900.jpg`);
+    list.push(`${STEAM_CDN}/${entry.steamAppId}/header.jpg`);
+  }
+  return list;
+}
+
+// Entry id: stable per game, so the same Steam game added twice is one entry.
+export function entryId({ source, steamAppId }) {
+  if (source === 'steam' && steamAppId) return `steam:${steamAppId}`;
+  return `custom:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+}
+
+// Normalises anything (form, backup, later the network) into a valid entry,
+// or returns null. Unknown keys are dropped; deleted entries stay as marks.
+export function sanitize(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const id = str(raw.id, 80);
+  if (!/^(steam:\d{1,9}|custom:[a-z0-9]{4,40})$/.test(id)) return null;
+  if (raw.deleted) return { id, deleted: true, updated: time(raw.updated) };
+  const title = str(raw.title, LIMITS.title);
+  if (!title) return null;
+  const source = SOURCES.includes(raw.source) ? raw.source : (id.startsWith('steam:') ? 'steam' : 'other');
+  const appFromId = id.startsWith('steam:') ? Number(id.slice(6)) : null;
+  const steamAppId = appFromId || (Number.isInteger(raw.steamAppId) && raw.steamAppId > 0 ? raw.steamAppId : null);
+  const marks = {};
+  for (const k of MARKS) marks[k] = raw[k] === true;
+  const genres = [...new Set(Array.isArray(raw.genres) ? raw.genres : [])]
+    .filter(g => GENRES.includes(g)).slice(0, LIMITS.genres);
+  return {
+    id, title, source, steamAppId,
+    status: STATUSES.includes(raw.status) ? raw.status : 'planned',
+    score: clampScore(raw.score),
+    genres,
+    ...marks,
+    uaFanTranslationUrl: safeUrl(str(raw.uaFanTranslationUrl, LIMITS.url)),
+    coverUrl: safeUrl(str(raw.coverUrl, LIMITS.url)),
+    playtimeMinutes: time(raw.playtimeMinutes),
+    lastPlayed: time(raw.lastPlayed),
+    note: str(raw.note, LIMITS.note),
+    added: time(raw.added) || time(raw.updated) || 0,
+    updated: time(raw.updated),
+  };
+}
+
+// Merge rule for sync and restore: the newer edit wins; on a tie the incoming
+// copy wins. Deleted marks take part like any other edit.
+export function mergeEntry(local, incoming) {
+  if (!local) return incoming;
+  if (!incoming) return local;
+  return (incoming.updated || 0) >= (local.updated || 0) ? incoming : local;
+}
+
+// Backup file: { app, version, exported, entries: [...] }
+export const BACKUP_APP = 'optigames-auto-vault';
+export function makeBackup(entries, now = Date.now()) {
+  return { app: BACKUP_APP, version: SCHEMA_VERSION, exported: now, entries };
+}
+export function readBackup(data) {
+  if (!data || data.app !== BACKUP_APP || !Array.isArray(data.entries)) return null;
+  return data.entries.map(sanitize).filter(Boolean);
+}

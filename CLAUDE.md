@@ -1,0 +1,42 @@
+# OptiGames Auto Vault — rules for working on the code
+
+Personal game library: scores, statuses, genres, marks, sorting and filters; later Steam import,
+recommendations and deals. What it is and how to use it — `README.md`; the plan — `docs/specs/`.
+
+- Repository: https://github.com/Tavi599/OptiGamesAV (branch `main`), local folder `F:\My Projects\OptiGamesAV`.
+- Architecture follows MyWatchShelf (Ledron-mf-dude/MyWatchShelf): static site, ES modules in `js/`, no build, no npm dependencies, GitHub Pages, data in `localStorage`.
+
+## Language
+
+- All code, file names, schema keys, ids, CSS classes and code comments — English.
+- User-facing texts — both languages in `js/i18n.js`, every key is a pair `[English, Ukrainian]`. Add new texts in both languages; `tests/i18n.test.mjs` checks it.
+- The person writes in Ukrainian; README, commit messages and PR descriptions are in Ukrainian.
+
+## Layers
+
+- `schema.js`, `logic.js`, `filters.js`, `i18n.js` are pure: no DOM, no network, no storage. They are covered by `tests/`.
+- `store.js` is the only place that touches `localStorage`. It emits `onChange`; it draws nothing.
+- `ui.js`, `views.js`, `panel.js`, `app.js` draw the page and call `store`.
+- A new sort or filter is one object in `filters.js` (`SORTS`) plus its label in `i18n.js`.
+
+## Data: what must not break
+
+- Entry keys (`status`, `score`, `deckLiked`, `uaOfficial`, `uaFanTranslation`, …), status/source/mark/genre keys and `localStorage` keys (`ogav.*`) are data stored on devices and in backups. Labels may change, keys may not.
+- Changing the format = bump `SCHEMA_VERSION` in `schema.js` and add a migration.
+- Everything going into `href`/`src` passes `safeUrl()`; everything put into HTML passes `esc()`.
+- Score: 1–10 in steps of 0.5, never above 10 (`clampScore`).
+- Deleted entries stay as `{ id, deleted, updated }` marks; merge rule: newer `updated` wins, tie → incoming.
+
+## Before committing
+
+```
+for f in js/*.js sw.js; do node --check "$f"; done
+npm test
+```
+
+After changing any site file, bump `CACHE` in `sw.js` and add new files to `SHELL`.
+
+## External data (later stages)
+
+- Steam Web API needs a key and blocks browsers (CORS): it goes through a proxy (`worker/`, Cloudflare Workers), the key lives only in the proxy's secrets.
+- SteamDB is not used: no public API, scraping is forbidden by its FAQ. Prices/history come from the Steam store and IsThereAnyDeal.

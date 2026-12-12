@@ -1,0 +1,68 @@
+// Filter and sort registry. A new sort or filter is one object here; the
+// library toolbar picks it up by itself. Pure: entries and view come in as
+// arguments. Covered by tests/filters.test.mjs.
+import { STATUSES, MARKS } from './schema.js';
+import { genreName } from './i18n.js';
+
+const byTitle = (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true });
+// Empty values (no score, never played) always go last, whatever the direction.
+const numeric = field => (a, b, dir) => {
+  const x = a[field] || 0, y = b[field] || 0;
+  if (!x && !y) return byTitle(a, b);
+  if (!x) return 1;
+  if (!y) return -1;
+  return (x - y) * dir || byTitle(a, b);
+};
+
+export const SORTS = [
+  { id: 'score', defaultDir: -1, cmp: numeric('score') },
+  { id: 'title', defaultDir: 1, cmp: (a, b, dir) => byTitle(a, b) * dir },
+  { id: 'playtime', defaultDir: -1, cmp: numeric('playtimeMinutes') },
+  { id: 'lastPlayed', defaultDir: -1, cmp: numeric('lastPlayed') },
+  { id: 'added', defaultDir: -1, cmp: numeric('added') },
+  { id: 'updated', defaultDir: -1, cmp: numeric('updated') },
+  { id: 'status', defaultDir: 1, cmp: (a, b, dir) =>
+    (STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status)) * dir || byTitle(a, b) },
+];
+
+export const DEFAULT_VIEW = { q: '', status: 'all', genres: [], marks: [], source: 'all', sort: 'score', dir: -1 };
+
+// Lower-case text a game can be found by: title, note and genre names in the
+// current language (so "стратегія" finds strategy games).
+const haystack = e => [e.title, e.note, ...e.genres.map(genreName), ...e.genres].join(' ').toLowerCase();
+
+export function matches(entry, view) {
+  const v = { ...DEFAULT_VIEW, ...view };
+  if (v.status !== 'all' && entry.status !== v.status) return false;
+  if (v.source !== 'all' && entry.source !== v.source) return false;
+  // All chosen genres / marks must be present (narrowing, like the examples).
+  if (v.genres.some(g => !entry.genres.includes(g))) return false;
+  if (v.marks.some(m => MARKS.includes(m) && !entry[m])) return false;
+  const q = v.q.trim().toLowerCase();
+  if (q && !q.split(/\s+/).every(word => haystack(entry).includes(word))) return false;
+  return true;
+}
+
+export function visibleGames(entries, view) {
+  const v = { ...DEFAULT_VIEW, ...view };
+  const sort = SORTS.find(s => s.id === v.sort) || SORTS[0];
+  return entries.filter(e => !e.deleted && matches(e, v)).sort((a, b) => sort.cmp(a, b, v.dir || sort.defaultDir));
+}
+
+// Counts for the status chips: computed with every filter except status.
+export function statusCounts(entries, view) {
+  const rest = { ...DEFAULT_VIEW, ...view, status: 'all' };
+  const counts = { all: 0 };
+  for (const s of STATUSES) counts[s] = 0;
+  for (const e of entries) {
+    if (e.deleted || !matches(e, rest)) continue;
+    counts.all++;
+    counts[e.status]++;
+  }
+  return counts;
+}
+
+export const isFiltered = view => {
+  const v = { ...DEFAULT_VIEW, ...view };
+  return Boolean(v.q.trim() || v.status !== 'all' || v.source !== 'all' || v.genres.length || v.marks.length);
+};
