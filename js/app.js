@@ -12,6 +12,7 @@ const route = () => (location.hash.replace(/^#\/?/, '') in ROUTES ? location.has
 const renderPage = () => (ROUTES[route()] || renderLibrary)(app);
 import { syncNow, startAutoSync, onSyncState, syncState, proxyReady, familyState, familyToken } from './steam.js';
 import { tokenFromInput, tokenInfo } from './steamsync.js';
+import { MAIN_ID, addProfile, renameProfile, removeProfile, setActive, newProfileId } from './profiles.js';
 
 setLang(store.settings.lang);
 
@@ -35,11 +36,14 @@ function renderTop() {
       <span class="soon" title="${esc(t('nav.soon'))}">${esc(t('nav.deals'))}</span>
     </nav>
     <span class="grow"></span>
+    ${store.profiles().list.length > 1 ? `<span class="chip prof-chip" title="${esc(t('prof.active'))}">${icon('user')}${esc(profileName(activeProfile()))}</span>` : ''}
     <label class="field lang">${icon('globe')}<select id="lang" aria-label="${esc(t('language'))}">
       ${LANGS.map(([code, name]) => `<option value="${code}"${code === getLang() ? ' selected' : ''}>${esc(name)}</option>`).join('')}
     </select></label>
     <details class="dd menu-dd"><summary class="rb" aria-label="${esc(t('menu'))}">${icon('menu')}</summary>
       <div class="pop menu">
+        <div class="steam-box" id="prof-box"></div>
+        <hr>
         <div class="steam-box" id="steam-box"></div>
         <hr>
         <div class="steam-box" id="family-box"></div>
@@ -53,6 +57,7 @@ function renderTop() {
     setLang(e.target.value);
     renderAll();
   };
+  renderProfileBox();
   renderSteamBox();
   renderFamilyBox();
   top.querySelector('#export').onclick = exportBackup;
@@ -60,6 +65,52 @@ function renderTop() {
   top.querySelector('#nav-back').onclick = () => history.back();
   top.querySelector('#nav-fwd').onclick = () => history.forward();
   top.querySelector('#import').onclick = importBackup;
+}
+
+// Lists on this device: switch, add, rename, delete. Switching reloads the
+// page, because the store reads one list at start.
+const activeProfile = () => store.profiles().list.find(p => p.id === store.profiles().active);
+const profileName = p => p.name || (p.id === MAIN_ID ? t('prof.main') : '…');
+let profEdit = null; // null | 'new' | 'rename'
+let profConfirm = false;
+function renderProfileBox() {
+  const box = top.querySelector('#prof-box');
+  if (!box) return;
+  const reg = store.profiles();
+  const cur = activeProfile();
+  box.innerHTML = `<b>${esc(t('prof.title'))}</b>
+    <select class="inp" id="prof-sel" aria-label="${esc(t('prof.active'))}">
+      ${reg.list.map(p => `<option value="${esc(p.id)}"${p.id === reg.active ? ' selected' : ''}>${esc(profileName(p))}</option>`).join('')}
+    </select>
+    ${profEdit
+      ? `<input class="inp" id="prof-name" maxlength="40" placeholder="${esc(t('prof.name.ph'))}" aria-label="${esc(t('prof.name'))}" value="${profEdit === 'rename' ? esc(cur.name || profileName(cur)) : ''}">
+         <div class="row"><button type="button" class="btn sm primary" id="prof-save">${esc(t('prof.save'))}</button>
+         <button type="button" class="btn sm ghost" id="prof-cancel">${esc(t('prof.cancel'))}</button></div>`
+      : `<div class="row"><button type="button" class="btn sm" id="prof-new">${esc(t('prof.new'))}</button>
+         <button type="button" class="btn sm ghost" id="prof-ren">${esc(t('prof.rename'))}</button>
+         ${cur.id !== MAIN_ID ? `<button type="button" class="btn sm ghost${profConfirm ? ' danger' : ''}" id="prof-del">${esc(t(profConfirm ? 'prof.confirm' : 'prof.delete'))}</button>` : ''}</div>`}
+    <p class="small muted">${esc(t('prof.hint'))}</p>`;
+  const go = reg2 => { store.setProfiles(reg2); location.reload(); };
+  box.querySelector('#prof-sel').onchange = e => go(setActive(reg, e.target.value));
+  const q = sel => box.querySelector(sel);
+  if (q('#prof-new')) q('#prof-new').onclick = () => { profEdit = 'new'; profConfirm = false; renderProfileBox(); q('#prof-name')?.focus(); };
+  if (q('#prof-ren')) q('#prof-ren').onclick = () => { profEdit = 'rename'; profConfirm = false; renderProfileBox(); q('#prof-name')?.focus(); };
+  if (q('#prof-cancel')) q('#prof-cancel').onclick = () => { profEdit = null; renderProfileBox(); };
+  if (q('#prof-del')) q('#prof-del').onclick = () => {
+    if (!profConfirm) { profConfirm = true; renderProfileBox(); return; }
+    go(removeProfile(reg, cur.id));
+  };
+  const save = () => {
+    const name = q('#prof-name').value.trim();
+    if (profEdit === 'rename') { store.setProfiles(renameProfile(reg, cur.id, name)); profEdit = null; renderTop(); top.querySelector('.menu-dd').open = true; return; }
+    if (!name) return;
+    const id = newProfileId();
+    // A new list starts in the same language as this one.
+    store.seedProfile(id, { lang: getLang() });
+    go(setActive(addProfile(reg, name, id), id));
+  };
+  if (q('#prof-save')) q('#prof-save').onclick = save;
+  if (q('#prof-name')) q('#prof-name').onkeydown = e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') { profEdit = null; renderProfileBox(); } };
 }
 
 const fmtTime = ms => new Date(ms).toLocaleString(getLang() === 'uk' ? 'uk-UA' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });

@@ -216,3 +216,8 @@ textarea.inp{resize:vertical; min-height:80px}
 /* Back / forward: only in the installed app, where there is no browser bar */
 .histnav{display:none; gap:4px; margin-right:6px}
 @media (display-mode: standalone), (display-mode: window-controls-overlay){ .histnav{display:flex} }
+
+/* Lists on this device */
+.prof-chip{display:inline-flex; align-items:center; gap:6px; max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:default}
+.prof-chip svg{width:16px; height:16px; flex:none}
+@media (max-width:640px){ .prof-chip{display:none} }
