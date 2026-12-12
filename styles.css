@@ -203,3 +203,12 @@ textarea.inp{resize:vertical; min-height:80px}
 .steam-box textarea.inp{min-height:64px; resize:vertical; font-size:12px}
 .steam-box ol{margin:4px 0; padding-left:18px}
 .steam-box ol li{margin:2px 0}
+
+/* Welcome card on an empty library */
+.welcome{max-width:620px; margin:24px auto; padding:26px 28px; border-radius:calc(var(--r) + 4px); background:var(--surface); border:1px solid var(--line2)}
+.welcome h2{margin:0 0 8px; font-size:22px}
+.wsteps{margin:16px 0; padding-left:22px; display:grid; gap:8px; line-height:1.45}
+.wform{display:flex; gap:8px; margin:6px 0 10px}
+.wform .inp{flex:1; min-width:0}
+.wstatus{color:var(--accent); font-weight:700}
+.wor{margin-top:22px}

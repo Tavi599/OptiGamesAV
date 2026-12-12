@@ -7,6 +7,36 @@ import { icon, coverImg, toast } from './ui.js';
 import { store } from './store.js';
 import { openGame } from './panel.js';
 import { collectionView, newCollectionId } from './lists.js';
+import { syncNow, syncState, proxyReady } from './steam.js';
+
+// First visit (empty library): show how to bring the whole Steam library in.
+function welcome() {
+  const st = syncState;
+  const profile = store.settings.steamProfile || '';
+  let status = '';
+  if (st.busy) status = `<p class="wstatus">${esc(t('welcome.loading'))}</p>`;
+  else if (st.error) {
+    const key = 'steam.err.' + st.error;
+    status = `<p class="err">${esc(t(key) === key ? t('steam.err.other') : t(key))}</p>`;
+  }
+  return `<div class="welcome">
+    <h2>${esc(t('welcome.title'))}</h2>
+    <p class="muted">${esc(t('welcome.lead'))}</p>
+    ${proxyReady() ? `<ol class="wsteps">
+      <li>${esc(t('welcome.step1'))}</li>
+      <li>${esc(t('welcome.step2'))}</li>
+      <li>${esc(t('welcome.step3'))}</li>
+    </ol>
+    <form class="wform" id="w-form">
+      <input class="inp" id="w-profile" value="${esc(profile)}" placeholder="${esc(t('steam.profile.ph'))}" aria-label="${esc(t('steam.profile'))}" ${st.busy ? 'disabled' : ''}>
+      <button type="submit" class="btn primary" ${st.busy ? 'disabled' : ''}>${esc(t('welcome.import'))}</button>
+    </form>
+    ${status}
+    <p class="small muted">${esc(t('welcome.privacy'))}</p>` : ''}
+    <p class="small muted wor">${esc(t('welcome.manual'))}</p>
+    <button type="button" class="btn ghost" id="add2">${icon('plus')}${esc(t('add.first'))}</button>
+  </div>`;
+}
 
 const sameView = (a, b) => JSON.stringify(collectionView(a)) === JSON.stringify(collectionView(b));
 
@@ -77,9 +107,16 @@ export function renderLibrary(root) {
   </section>
   <p class="count">${esc(t('lib.count', { n: games.length }))}</p>
   ${games.length ? `<div class="grid">${games.map(card).join('')}</div>`
-    : `<div class="empty"><p>${esc(all.length ? t('lib.nothing') : t('lib.empty'))}</p>
-       ${all.length ? '' : `<button type="button" class="btn primary lg" id="add2">${icon('plus')}${esc(t('add.first'))}</button>`}</div>`}`;
+    : all.length ? `<div class="empty"><p>${esc(t('lib.nothing'))}</p></div>` : welcome()}`;
 
+  const wform = root.querySelector('#w-form');
+  if (wform) wform.onsubmit = e => {
+    e.preventDefault();
+    const v = root.querySelector('#w-profile').value.trim();
+    if (!v) { root.querySelector('#w-profile').focus(); return; }
+    store.setSetting('steamProfile', v);
+    syncNow();
+  };
   const q = root.querySelector('#q');
   q.oninput = () => { store.settings.view.q = q.value; rerenderGrid(root); store.setSetting('view', store.settings.view); };
   root.querySelectorAll('[data-status]').forEach(b => { b.onclick = () => store.setView({ status: b.dataset.status }); });
