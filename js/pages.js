@@ -1,6 +1,7 @@
-// "Play next" (the priority queue) and "Collections" screens.
+// "Play next" (the priority queue), "Collections" and "Statistics" screens.
 import { t, genreName } from './i18n.js';
-import { esc, fmtHours, coverUrls } from './logic.js';
+import { esc, fmtHours, fmtScore, coverUrls } from './logic.js';
+import { computeStats, statGames } from './stats.js';
 import { visibleGames } from './filters.js';
 import { priorityList, priorityPatches, collectionView } from './lists.js';
 import { icon, coverImg, toast } from './ui.js';
@@ -91,4 +92,74 @@ function describe(v) {
   if (v.source !== 'all') parts.push(t('source.' + v.source));
   if (v.q) parts.push(`“${v.q}”`);
   return parts.length ? parts.join(', ') : t('col.all');
+}
+
+// "Statistics": numbers about the list. Bars lead to the library with that filter.
+let statsFamily = false; // count the Steam family library too
+export function renderStats(root) {
+  const all = store.list();
+  const hasFamily = all.some(e => e.family);
+  const withFamily = hasFamily && statsFamily;
+  const s = computeStats(statGames(all, withFamily));
+  const hours = m => fmtHours(m) || '0';
+  const tile = (label, value, sub = '') => `<div class="stile"><span class="small muted">${esc(label)}</span><b>${esc(value)}</b>${sub ? `<span class="small muted">${esc(sub)}</span>` : ''}</div>`;
+  // One horizontal bar; `go` = library filter as JSON in data-go.
+  const bar = (label, n, max, extra, go, dot = '') => {
+    const inner = `<span class="sbar-label">${dot}${esc(label)}</span>
+      <span class="sbar-track"><i class="${go?.status ? 'st-' + go.status : ''}" data-w="${max && n ? Math.max(2, Math.round(n / max * 100)) : 0}"></i></span>
+      <span class="sbar-n">${esc(n)}${extra ? ` <small class="muted">${esc(extra)}</small>` : ''}</span>`;
+    return go ? `<button type="button" class="sbar" data-go='${esc(JSON.stringify(go))}'>${inner}</button>` : `<div class="sbar">${inner}</div>`;
+  };
+  const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
+  const maxOf = list => Math.max(0, ...list.map(r => r.count));
+  const gameRow = (e, right) => `<li><button type="button" class="srow" data-open="${esc(e.id)}">
+      <span class="qcover">${coverImg(coverUrls(e), e.title)}</span>
+      <span class="srow-t">${esc(e.title)}</span><b>${esc(right)}</b></button></li>`;
+  const card = (title, body, wide = false) => `<section class="scard${wide ? ' wide' : ''}"><h2>${esc(title)}</h2>${body}</section>`;
+  const none = `<p class="muted small">${esc(t('stats.none'))}</p>`;
+  const genres = s.genres.slice(0, 12);
+  const deckRows = [['verified', 3], ['playable', 2], ['unsupported', 1], ['unknown', 0]];
+
+  root.innerHTML = `
+  <section class="page-head stats-head">
+    <div><h1>${esc(t('stats.title'))}</h1>
+    <p class="muted small">${esc(t('stats.hint'))}</p></div>
+    ${hasFamily ? `<div class="seg" role="group" aria-label="${esc(t('stats.scope'))}">
+      <button type="button" data-fam="0" class="${withFamily ? '' : 'on'}" aria-pressed="${!withFamily}">${esc(t('stats.own'))}</button>
+      <button type="button" data-fam="1" class="${withFamily ? 'on' : ''}" aria-pressed="${withFamily}">${esc(t('stats.withFamily'))}</button>
+    </div>` : ''}
+  </section>
+  ${!s.total ? `<div class="empty"><p>${esc(t('stats.empty'))}</p><a class="btn primary" href="#">${esc(t('nav.library'))}</a></div>` : `
+  <div class="stiles">
+    ${tile(t('stats.games'), s.total, withFamily ? t('stats.familyN', { n: s.family }) : '')}
+    ${tile(t('stats.hours'), hours(s.minutes), s.played ? t('stats.perGame', { h: hours(s.minutes / s.played) }) : '')}
+    ${tile(t('stats.played'), s.played, t('stats.never', { n: s.neverPlayed }))}
+    ${tile(t('stats.avgScore'), s.avgScore === null ? '—' : fmtScore(s.avgScore) || String(s.avgScore), t('stats.scoredN', { n: s.scored }))}
+    ${tile(t('favorite'), s.favorites)}
+    ${tile(t('nav.priority'), s.queued)}
+  </div>
+  <div class="sgrid">
+    ${card(t('card.status'), s.byStatus.map(r => bar(t('status.' + r.key), r.count, maxOf(s.byStatus),
+      r.minutes ? `${hours(r.minutes)} ${t('h')}` : '', { status: r.key }, `<i class="dot st-${r.key}"></i>`)).join(''))}
+    ${card(t('stats.scores'), s.scored ? `<div class="scols">${s.scores.slice().reverse().map(r =>
+      bar(String(r.key), r.count, maxOf(s.scores), '', null)).join('')}</div>` : none)}
+    ${card(t('stats.topHours'), s.topHours.length ? `<ol class="slist">${s.topHours.map(e => gameRow(e, `${hours(e.playtimeMinutes)} ${t('h')}`)).join('')}</ol>` : none)}
+    ${card(t('stats.topScore'), s.topScore.length ? `<ol class="slist">${s.topScore.map(e => gameRow(e, fmtScore(e.score))).join('')}</ol>` : none)}
+    ${card(t('stats.genres'), genres.length ? genres.map(r => bar(genreName(r.key), r.count, maxOf(genres),
+      r.avgScore === null ? '' : `★ ${fmtScore(r.avgScore) || r.avgScore}`, { genres: [r.key] })).join('') : none)}
+    ${card(t('stats.marks'), '<div class="swide">' +  s.marks.map(r => bar(t('mark.' + r.key), r.count, s.total, '', { marks: [r.key] })).join('')
+      + `<h3>Steam Deck</h3>` + deckRows.map(([k, v]) => bar(cap(t('deck.' + v).replace(/^Steam Deck: /, '')), s.deck[k], s.total, '', null)).join('')
+      + `<h3>${esc(t('stats.sources'))}</h3>` + s.sources.filter(r => r.count).map(r => bar(t('source.' + r.key), r.count, s.total, '', { source: r.key })).join('') + '</div>')}
+  </div>`}`;
+
+  // Widths through the CSSOM: the page's CSP forbids inline style attributes.
+  root.querySelectorAll('[data-w]').forEach(i => { i.style.width = i.dataset.w + '%'; });
+  root.querySelectorAll('[data-fam]').forEach(b => { b.onclick = () => { statsFamily = b.dataset.fam === '1'; renderStats(root); }; });
+  root.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => openGame(b.dataset.open); });
+  root.querySelectorAll('[data-go]').forEach(b => {
+    b.onclick = () => {
+      store.setView({ ...collectionView({}), family: withFamily ? 'with' : 'hide', ...JSON.parse(b.dataset.go) });
+      location.hash = '';
+    };
+  });
 }

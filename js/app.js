@@ -4,10 +4,10 @@ import { esc, makeBackup, readBackup } from './logic.js';
 import { icon, toast } from './ui.js';
 import { store } from './store.js';
 import { renderLibrary } from './views.js';
-import { renderPriority, renderCollections } from './pages.js';
+import { renderPriority, renderCollections, renderStats } from './pages.js';
 
-// Screens by address: #priority, #collections, anything else = library.
-const ROUTES = { priority: renderPriority, collections: renderCollections };
+// Screens by address: #priority, #collections, #stats, anything else = library.
+const ROUTES = { priority: renderPriority, collections: renderCollections, stats: renderStats };
 const route = () => (location.hash.replace(/^#\/?/, '') in ROUTES ? location.hash.replace(/^#\/?/, '') : 'library');
 const renderPage = () => (ROUTES[route()] || renderLibrary)(app);
 import { syncNow, startAutoSync, onSyncState, syncState, proxyReady, familyState, familyToken } from './steam.js';
@@ -31,7 +31,7 @@ function renderTop() {
     </span>
     <a class="logo" href="./">${icon('game', 'logo-mark')}<b>${esc(t('brand.short'))}</b><span class="muted small logo-sub">Auto Vault</span></a>
     <nav class="nav" aria-label="${esc(t('nav.library'))}">
-      ${[['library', '#', 'nav.library'], ['priority', '#priority', 'nav.priority'], ['collections', '#collections', 'nav.collections']].map(([r, href, key]) =>
+      ${[['library', '#', 'nav.library'], ['priority', '#priority', 'nav.priority'], ['collections', '#collections', 'nav.collections'], ['stats', '#stats', 'nav.stats']].map(([r, href, key]) =>
         `<a href="${href}"${route() === r ? ' class="on" aria-current="page"' : ''}>${esc(t(key))}</a>`).join('')}
       <span class="soon" title="${esc(t('nav.soon'))}">${esc(t('nav.recommendations'))}</span>
       <span class="soon" title="${esc(t('nav.soon'))}">${esc(t('nav.deals'))}</span>

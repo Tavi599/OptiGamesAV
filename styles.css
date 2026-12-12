@@ -223,3 +223,33 @@ textarea.inp{resize:vertical; min-height:80px}
 .acc-btn.on{color:var(--accent); border-color:var(--accent)}
 .acc-name{max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; font-weight:700}
 @media (max-width:640px){ .acc-name{display:none} }
+/* Statistics */
+.stats-head{display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:12px}
+.seg{display:inline-flex; padding:3px; border-radius:99px; background:var(--surface); border:1px solid var(--line)}
+.seg button{height:34px; padding:0 14px; border:0; border-radius:99px; background:none; color:var(--muted); font:inherit; font-weight:700; font-size:13px; cursor:pointer}
+.seg button.on{background:var(--surface2); color:var(--text)}
+.stiles{display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:12px; margin-bottom:16px}
+.stile{display:grid; gap:2px; padding:14px 16px; border-radius:var(--r); background:var(--surface); border:1px solid var(--line2)}
+.stile b{font-size:28px; line-height:1.15; font-variant-numeric:tabular-nums}
+.sgrid{display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:16px; align-items:start}
+.scard{padding:14px 16px; border-radius:var(--r); background:var(--surface); border:1px solid var(--line2); min-width:0}
+.scard h2{margin:0 0 10px; font-size:16px}
+.scard h3{margin:14px 0 6px; font-size:13px; color:var(--muted)}
+.sbar{display:grid; grid-template-columns:minmax(90px,38%) 1fr auto; align-items:center; gap:10px; width:100%; padding:5px 6px; border:0; border-radius:8px; background:none; color:inherit; font:inherit; font-size:14px; text-align:left}
+button.sbar{cursor:pointer}
+button.sbar:hover{background:var(--surface2)}
+.sbar-label{display:flex; align-items:center; gap:7px; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.sbar-track{height:8px; border-radius:99px; background:var(--line2); overflow:hidden}
+.sbar-track i{display:block; height:100%; border-radius:99px; background:var(--accent)}
+.sbar-n{font-weight:800; font-variant-numeric:tabular-nums; white-space:nowrap}
+.scols .sbar{grid-template-columns:28px 1fr auto}
+.swide .sbar{grid-template-columns:minmax(120px,55%) 1fr auto}
+.sbar-track i.st-planned{background:var(--blue)} .sbar-track i.st-considering{background:var(--amber)} .sbar-track i.st-dropped{background:var(--red)}
+.scols .sbar-track i{background:var(--amber)}
+.slist{list-style:none; margin:0; padding:0; display:grid; gap:4px}
+.srow{display:flex; align-items:center; gap:10px; width:100%; padding:4px 6px; border:0; border-radius:8px; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer}
+.srow:hover{background:var(--surface2)}
+.srow .qcover{width:30px}
+.srow-t{flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.srow b{font-variant-numeric:tabular-nums; white-space:nowrap}
+@media (max-width:720px){ .sgrid{grid-template-columns:1fr} .stile b{font-size:22px} }
