@@ -8,6 +8,7 @@ import { sanitizeCollections } from './lists.js';
 import { sanitizeProfiles, profileKeys, MAIN_ID } from './profiles.js';
 import { sanitizePlaylog, addPlay, setRecent } from './playlog.js';
 import { sanitizeRuIndex, sanitizeIgnored, setIgnored, mergeIgnored, isRuDev, isIgnored, hiddenFromOffers, ruSources } from './ru.js';
+import { sanitizeDealsCache } from './deals.js';
 
 function load(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
@@ -50,6 +51,10 @@ const RU_KEY = 'ogav.ru.v1';
 let ruIndex = sanitizeRuIndex(load(RU_KEY, null));
 const entryOf = appId => (appId ? entries[`steam:${appId}`] : null) || null;
 const live = e => (e && !e.deleted ? e : null);
+// Deals (prices, discount history, Steam wishlist): a cache of what the proxy
+// said, shared by all lists on this device. Never synced, never in backups.
+const DEALS_KEY = 'ogav.deals.v1';
+let deals = sanitizeDealsCache(load(DEALS_KEY, null));
 
 const subscribers = new Set();
 const emit = () => subscribers.forEach(fn => fn());
@@ -94,6 +99,9 @@ export const store = {
     profiles = clean;
     persist(PROFILES_KEY, profiles);
   },
+
+  dealsCache: () => deals,
+  setDealsCache(next) { deals = sanitizeDealsCache(next); persist(DEALS_KEY, deals); },
 
   playlog: () => playlog,
   // Steam's "last two weeks" numbers from the latest sync of own games.
