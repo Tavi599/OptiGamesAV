@@ -18,6 +18,8 @@ export const DICT = {
   'nav.collections': ['Collections', 'Добірки'],
   'nav.soon': ['coming soon', 'скоро'],
   menu: ['Menu', 'Меню'],
+  'nav.back': ['Back', 'Назад'],
+  'nav.forward': ['Forward', 'Вперед'],
   language: ['Language / Мова', 'Language / Мова'],
   'menu.export': ['Download backup', 'Завантажити резервну копію'],
   'menu.import': ['Restore from backup…', 'Відновити з копії…'],

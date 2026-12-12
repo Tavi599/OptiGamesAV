@@ -212,3 +212,7 @@ textarea.inp{resize:vertical; min-height:80px}
 .wform .inp{flex:1; min-width:0}
 .wstatus{color:var(--accent); font-weight:700}
 .wor{margin-top:22px}
+
+/* Back / forward: only in the installed app, where there is no browser bar */
+.histnav{display:none; gap:4px; margin-right:6px}
+@media (display-mode: standalone), (display-mode: window-controls-overlay){ .histnav{display:flex} }

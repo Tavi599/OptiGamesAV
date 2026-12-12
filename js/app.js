@@ -23,6 +23,10 @@ function renderTop() {
   document.title = t('brand');
   document.querySelector('.skip').textContent = t('skip');
   top.innerHTML = `
+    <span class="histnav">
+      <button type="button" class="rb sm" id="nav-back" title="${esc(t('nav.back'))}" aria-label="${esc(t('nav.back'))}">${icon('back')}</button>
+      <button type="button" class="rb sm" id="nav-fwd" title="${esc(t('nav.forward'))}" aria-label="${esc(t('nav.forward'))}">${icon('forward')}</button>
+    </span>
     <a class="logo" href="./">${icon('game', 'logo-mark')}<b>${esc(t('brand.short'))}</b><span class="muted small logo-sub">Auto Vault</span></a>
     <nav class="nav" aria-label="${esc(t('nav.library'))}">
       ${[['library', '#', 'nav.library'], ['priority', '#priority', 'nav.priority'], ['collections', '#collections', 'nav.collections']].map(([r, href, key]) =>
@@ -52,6 +56,9 @@ function renderTop() {
   renderSteamBox();
   renderFamilyBox();
   top.querySelector('#export').onclick = exportBackup;
+  // Installed app (no browser bar): its own back / forward buttons.
+  top.querySelector('#nav-back').onclick = () => history.back();
+  top.querySelector('#nav-fwd').onclick = () => history.forward();
   top.querySelector('#import').onclick = importBackup;
 }
 
