@@ -1,0 +1,14 @@
+{
+  "name": "OptiGames Auto Vault",
+  "short_name": "OptiGames",
+  "description": "Your game library: scores, statuses, genres and marks",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0B0D12",
+  "theme_color": "#0B0D12",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

@@ -1,0 +1,103 @@
+// Library screen: toolbar (search, status, filters, sort) and the cover grid.
+import { t, genreName } from './i18n.js';
+import { STATUSES, MARKS, SOURCES, GENRES } from './schema.js';
+import { esc, fmtScore, fmtHours, coverUrls } from './logic.js';
+import { SORTS, visibleGames, statusCounts, isFiltered, DEFAULT_VIEW } from './filters.js';
+import { icon, coverImg } from './ui.js';
+import { store } from './store.js';
+import { openGame } from './panel.js';
+
+const markBadges = e => MARKS.filter(m => e[m])
+  .map(m => `<span class="badge mark-${m}" title="${esc(t('mark.' + m))}">${esc(t(`mark.${m}.short`))}</span>`).join('');
+
+function card(e) {
+  const hours = fmtHours(e.playtimeMinutes);
+  return `<button class="tile" type="button" data-open="${esc(e.id)}">
+    <div class="cover">${coverImg(coverUrls(e), e.title)}
+      ${e.score ? `<span class="score">${icon('star')}${esc(fmtScore(e.score))}</span>` : ''}
+      <span class="badges">${markBadges(e)}</span>
+      ${hours ? `<span class="hours">${icon('clock')}${esc(hours)} ${esc(t('h'))}</span>` : ''}
+    </div>
+    <span class="tile-name"><i class="dot st-${e.status}"></i><span>${esc(e.title)}</span></span>
+  </button>`;
+}
+
+const chip = (on, attrs, label, count) =>
+  `<button type="button" class="chip${on ? ' on' : ''}" ${attrs} aria-pressed="${on}">${esc(label)}${count !== undefined ? ` <small>${count}</small>` : ''}</button>`;
+
+export function renderLibrary(root) {
+  const view = store.settings.view;
+  const all = store.list();
+  const counts = statusCounts(all, view);
+  const games = visibleGames(all, view);
+  const sortOptions = SORTS.map(s => `<option value="${s.id}"${s.id === view.sort ? ' selected' : ''}>${esc(t('sort.' + s.id))}</option>`).join('');
+
+  root.innerHTML = `
+  <section class="toolbar">
+    <label class="field search">${icon('search')}<input id="q" type="search" value="${esc(view.q)}" placeholder="${esc(t('search'))}" aria-label="${esc(t('search'))}"></label>
+    <div class="chips" role="group" aria-label="${esc(t('sort.status'))}">
+      ${chip(view.status === 'all', 'data-status="all"', t('filter.status.all'), counts.all)}
+      ${STATUSES.map(s => chip(view.status === s, `data-status="${s}"`, t('status.' + s), counts[s])).join('')}
+    </div>
+    <label class="field sortsel">${icon('sort')}<span class="sr">${esc(t('sort'))}</span><select id="sort">${sortOptions}</select></label>
+    <button type="button" class="rb" id="dir" title="${esc(t('sort.dir'))}" aria-label="${esc(t('sort.dir'))}">${view.dir > 0 ? '↑' : '↓'}</button>
+    <button type="button" class="btn primary" id="add">${icon('plus')}${esc(t('add'))}</button>
+  </section>
+  <section class="toolbar second">
+    <div class="chips" role="group" aria-label="${esc(t('filter.marks'))}">
+      ${MARKS.map(m => chip(view.marks.includes(m), `data-mark="${m}"`, t('mark.' + m))).join('')}
+    </div>
+    <label class="field">${icon('game')}<select id="source" aria-label="${esc(t('filter.source'))}">
+      <option value="all">${esc(t('filter.source.any'))}</option>
+      ${SOURCES.map(s => `<option value="${s}"${view.source === s ? ' selected' : ''}>${esc(t('source.' + s))}</option>`).join('')}
+    </select></label>
+    <details class="dd genres-dd"><summary class="field">${esc(view.genres.length ? `${t('filter.genres')}: ${view.genres.map(genreName).join(', ')}` : t('filter.genres.any'))}</summary>
+      <div class="pop chips wrapchips">${GENRES.map(g => chip(view.genres.includes(g), `data-genre="${g}"`, genreName(g))).join('')}</div>
+    </details>
+    ${isFiltered(view) ? `<button type="button" class="linkbtn" id="reset">${esc(t('lib.reset'))}</button>` : ''}
+  </section>
+  <p class="count">${esc(t('lib.count', { n: games.length }))}</p>
+  ${games.length ? `<div class="grid">${games.map(card).join('')}</div>`
+    : `<div class="empty"><p>${esc(all.length ? t('lib.nothing') : t('lib.empty'))}</p>
+       ${all.length ? '' : `<button type="button" class="btn primary lg" id="add2">${icon('plus')}${esc(t('add.first'))}</button>`}</div>`}`;
+
+  const q = root.querySelector('#q');
+  q.oninput = () => { store.settings.view.q = q.value; rerenderGrid(root); store.setSetting('view', store.settings.view); };
+  root.querySelectorAll('[data-status]').forEach(b => { b.onclick = () => store.setView({ status: b.dataset.status }); });
+  root.querySelectorAll('[data-mark]').forEach(b => {
+    b.onclick = () => store.setView({ marks: toggle(view.marks, b.dataset.mark) });
+  });
+  root.querySelectorAll('[data-genre]').forEach(b => {
+    b.onclick = () => { store.setView({ genres: toggle(view.genres, b.dataset.genre) }); root.querySelector('.genres-dd')?.setAttribute('open', ''); };
+  });
+  root.querySelector('#sort').onchange = e => {
+    const s = SORTS.find(x => x.id === e.target.value);
+    store.setView({ sort: s.id, dir: s.defaultDir });
+  };
+  root.querySelector('#dir').onclick = () => store.setView({ dir: -view.dir });
+  root.querySelector('#source').onchange = e => store.setView({ source: e.target.value });
+  const reset = root.querySelector('#reset');
+  if (reset) reset.onclick = () => store.setView({ ...DEFAULT_VIEW, sort: view.sort, dir: view.dir });
+  for (const id of ['#add', '#add2']) { const b = root.querySelector(id); if (b) b.onclick = () => openGame(null); }
+  bindTiles(root);
+}
+
+// Typing in search redraws only the grid, so the input keeps focus.
+function rerenderGrid(root) {
+  const view = store.settings.view;
+  const games = visibleGames(store.list(), view);
+  const grid = root.querySelector('.grid');
+  if (!grid || !games.length) {
+    // Switching between the grid and the empty state: full redraw, keep the caret.
+    renderLibrary(root);
+    const q = root.querySelector('#q');
+    q.focus();
+    q.setSelectionRange(q.value.length, q.value.length);
+    return;
+  }
+  root.querySelector('.count').textContent = t('lib.count', { n: games.length });
+  grid.innerHTML = games.map(card).join('');
+  bindTiles(root);
+}
+const bindTiles = root => root.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => openGame(b.dataset.open); });
+const toggle = (list, x) => (list.includes(x) ? list.filter(y => y !== x) : [...list, x]);

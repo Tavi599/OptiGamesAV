@@ -1,0 +1,75 @@
+// Small UI helpers: icons, toast, the side panel layer. Nothing here knows
+// about games.
+import { t } from './i18n.js';
+import { esc } from './logic.js';
+
+const PATHS = {
+  plus: 'M12 5v14M5 12h14',
+  close: 'M6 6l12 12M18 6L6 18',
+  search: 'M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM20 20l-4-4',
+  sort: 'M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z',
+  deck: 'M4 6h16v12H4zM8 10v4M6 12h4M16 11h.01M18 13h.01',
+  clock: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
+  external: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+  download: 'M12 4v12M6 10l6 6 6-6M4 20h16',
+  upload: 'M12 20V8M6 14l6-6 6 6M4 4h16',
+  globe: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18',
+  game: 'M6 9h12a4 4 0 0 1 0 8c-1.5 0-2.5-1-3.5-2h-5C8.5 16 7.5 17 6 17a4 4 0 0 1 0-8zM8 11v3M6.5 12.5h3M16 12h.01M18 13.5h.01',
+};
+export const icon = (name, cls = 'ic') =>
+  `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${PATHS[name] || ''}"/></svg>`;
+
+let toastTimer = 0;
+// toast('text') or toast('text', { action: 'Undo', onAction })
+export function toast(text, opts = {}) {
+  const box = document.getElementById('toast');
+  box.innerHTML = `<span>${esc(text)}</span>${opts.action ? `<button class="linkbtn" type="button">${esc(opts.action)}</button>` : ''}`;
+  box.classList.add('on');
+  const btn = box.querySelector('button');
+  if (btn) btn.onclick = () => { box.classList.remove('on'); opts.onAction?.(); };
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => box.classList.remove('on'), opts.action ? 6000 : 3000);
+}
+
+// Side panel (game card). One at a time; Escape and the scrim close it.
+let onPanelClose = null;
+export function openPanel(html, onClose) {
+  const layer = document.getElementById('layer');
+  layer.innerHTML = `<div class="scrim" data-close></div><aside class="panel" role="dialog" aria-modal="true">
+    <button class="rb ghost panel-x" type="button" data-close aria-label="${esc(t('close'))}">${icon('close')}</button>${html}</aside>`;
+  document.documentElement.classList.add('locked');
+  onPanelClose = onClose || null;
+  layer.querySelectorAll('[data-close]').forEach(el => { el.onclick = closePanel; });
+  return layer.querySelector('.panel');
+}
+export function closePanel() {
+  const layer = document.getElementById('layer');
+  if (!layer.innerHTML) return;
+  const cb = onPanelClose;
+  onPanelClose = null;
+  layer.innerHTML = '';
+  document.documentElement.classList.remove('locked');
+  cb?.();
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closePanel(); });
+
+// <img> with fallbacks: tries each URL in turn, then shows the placeholder.
+export function coverImg(urls, alt) {
+  const [first, ...rest] = urls;
+  if (!first) return `<div class="cover-ph">${icon('game')}<span>${esc(alt)}</span></div>`;
+  return `<img src="${esc(first)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-fallback="${esc(rest.join(' '))}" data-alt="${esc(alt)}">`;
+}
+// One listener for every cover image on the page.
+document.addEventListener('error', e => {
+  const img = e.target;
+  if (!(img instanceof HTMLImageElement) || !img.hasAttribute('data-fallback')) return;
+  const rest = img.dataset.fallback.split(' ').filter(Boolean);
+  if (rest.length) { img.dataset.fallback = rest.slice(1).join(' '); img.src = rest[0]; return; }
+  const ph = document.createElement('div');
+  ph.className = 'cover-ph';
+  ph.innerHTML = `${icon('game')}<span>${esc(img.dataset.alt || '')}</span>`;
+  img.replaceWith(ph);
+}, true);

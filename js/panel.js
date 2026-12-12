@@ -1,0 +1,157 @@
+// Game card: a side panel to add or edit one game. An existing game is saved
+// on every change (nothing to lose by closing); a new one is saved by "Done".
+import { t, genreName } from './i18n.js';
+import { STATUSES, MARKS, SOURCES, GENRES, SCORE_MAX } from './schema.js';
+import { esc, fmtScore, toggleHalf, steamAppIdFrom, steamStoreUrl, coverUrls, entryId, sanitize } from './logic.js';
+import { icon, openPanel, closePanel, coverImg, toast } from './ui.js';
+import { store } from './store.js';
+
+export function openGame(id) {
+  const existing = id ? store.get(id) : null;
+  if (id && !existing) return;
+  // Draft: a plain copy the form edits; for a new game it starts empty.
+  const draft = existing ? { ...existing } : {
+    title: '', source: 'steam', steamAppId: null, status: 'planned', score: null, genres: [],
+    deckLiked: false, uaOfficial: false, uaFanTranslation: false, uaFanTranslationUrl: '', coverUrl: '',
+    playtimeMinutes: 0, note: '',
+  };
+  const panel = openPanel('<div class="panel-body"></div>');
+  const body = panel.querySelector('.panel-body');
+
+  const commit = patch => {
+    Object.assign(draft, patch);
+    if (existing) store.save(existing.id, draft);
+  };
+
+  function render() {
+    const whole = draft.score ? Math.floor(draft.score) : 0;
+    const steamUrl = draft.steamAppId ? steamStoreUrl(draft.steamAppId) : '';
+    body.innerHTML = `
+      <div class="hero">
+        <div class="hero-cover">${coverImg(coverUrls(draft), draft.title || t('card.new'))}</div>
+        <div class="hero-text">
+          <h2>${esc(draft.title || t('card.new'))}</h2>
+          <p class="muted small">${esc(t('source.' + draft.source))}${draft.steamAppId ? ` · App ID ${draft.steamAppId}` : ''}</p>
+          ${steamUrl ? `<a class="btn ghost sm" href="${esc(steamUrl)}" target="_blank" rel="noopener noreferrer">${icon('external')}${esc(t('card.openSteam'))}</a>` : ''}
+        </div>
+      </div>
+
+      <label class="lbl" for="f-title">${esc(t('card.title'))}</label>
+      <input class="inp" id="f-title" value="${esc(draft.title)}" placeholder="${esc(t('card.title.ph'))}" maxlength="200">
+
+      <div class="row2">
+        <div><span class="lbl">${esc(t('card.source'))}</span>
+          <div class="seg">${SOURCES.map(s => `<button type="button" class="${draft.source === s ? 'on' : ''}" data-source="${s}">${esc(t('source.' + s))}</button>`).join('')}</div>
+        </div>
+      </div>
+      ${draft.source === 'steam' ? `
+        <label class="lbl" for="f-steam">${esc(t('card.steam'))}</label>
+        <input class="inp" id="f-steam" value="${draft.steamAppId || ''}" placeholder="${esc(t('card.steam.ph'))}" inputmode="url" ${existing && existing.id.startsWith('steam:') ? 'readonly' : ''}>` : ''}
+      <label class="lbl" for="f-cover">${esc(t('card.cover'))}</label>
+      <input class="inp" id="f-cover" value="${esc(draft.coverUrl)}" placeholder="${esc(t('card.cover.ph'))}" inputmode="url">
+
+      <span class="lbl">${esc(t('card.status'))}</span>
+      <div class="statuses">${STATUSES.map(s => `<button type="button" class="status${draft.status === s ? ' on' : ''}" data-status="${s}"><i class="dot st-${s}"></i>${esc(t('status.' + s))}</button>`).join('')}</div>
+
+      <span class="lbl">${esc(t('card.score'))} <em class="score-word">${draft.score ? esc(t('score.' + whole)) : ''}</em></span>
+      <div class="scores">
+        ${Array.from({ length: SCORE_MAX }, (_, i) => i + 1).map(n => `<button type="button" class="sc${whole === n ? ' on' : ''}" data-score="${n}">${n}</button>`).join('')}
+        <button type="button" class="sc half${draft.score && !Number.isInteger(draft.score) ? ' on' : ''}" data-half aria-label="${esc(t('card.score.half.aria'))}" ${!draft.score || draft.score >= SCORE_MAX ? 'disabled' : ''}>${esc(t('card.score.half'))}</button>
+        ${draft.score ? `<span class="score-now">${esc(fmtScore(draft.score))}</span>` : ''}
+      </div>
+
+      <span class="lbl">${esc(t('card.marks'))}</span>
+      <div class="chips wrapchips">${MARKS.map(m => `<button type="button" class="chip${draft[m] ? ' on' : ''}" data-mark="${m}" aria-pressed="${draft[m]}">${esc(t('mark.' + m))}</button>`).join('')}</div>
+      ${draft.uaFanTranslation ? `
+        <label class="lbl" for="f-fan">${esc(t('card.fanUrl'))}</label>
+        <input class="inp" id="f-fan" value="${esc(draft.uaFanTranslationUrl)}" placeholder="https://…" inputmode="url">` : ''}
+
+      <span class="lbl">${esc(t('card.genres'))}</span>
+      <div class="chips wrapchips">${GENRES.map(g => `<button type="button" class="chip sm${draft.genres.includes(g) ? ' on' : ''}" data-genre="${g}" aria-pressed="${draft.genres.includes(g)}">${esc(genreName(g))}</button>`).join('')}</div>
+
+      <label class="lbl" for="f-hours">${esc(t('card.hours'))}</label>
+      <input class="inp short" id="f-hours" type="number" min="0" step="0.5" value="${draft.playtimeMinutes ? Math.round(draft.playtimeMinutes / 6) / 10 : ''}">
+
+      <label class="lbl" for="f-note">${esc(t('card.note'))}</label>
+      <textarea class="inp" id="f-note" placeholder="${esc(t('card.note.ph'))}" maxlength="4000">${esc(draft.note)}</textarea>
+
+      <div class="panel-foot">
+        ${existing ? `<button type="button" class="btn ghost danger" id="del">${icon('trash')}${esc(t('remove'))}</button>` : ''}
+        <span class="grow"></span>
+        <button type="button" class="btn primary" id="done">${esc(t('done'))}</button>
+      </div>`;
+    bind();
+  }
+
+  function bind() {
+    const $ = s => body.querySelector(s);
+    $('#f-title').onchange = e => { commit({ title: e.target.value }); render(); };
+    $('#f-cover').onchange = e => { commit({ coverUrl: e.target.value }); render(); };
+    const steam = $('#f-steam');
+    if (steam && !steam.readOnly) steam.onchange = e => {
+      const v = e.target.value.trim();
+      const appId = steamAppIdFrom(v);
+      if (v && !appId) { toast(t('card.steam.bad')); return; }
+      commit({ steamAppId: appId });
+      render();
+    };
+    const fan = $('#f-fan');
+    if (fan) fan.onchange = e => commit({ uaFanTranslationUrl: e.target.value });
+    $('#f-hours').onchange = e => commit({ playtimeMinutes: Math.max(0, Math.round(Number(e.target.value || 0) * 60)) });
+    $('#f-note').onchange = e => commit({ note: e.target.value });
+    body.querySelectorAll('[data-source]').forEach(b => {
+      b.onclick = () => {
+        // A saved Steam entry keeps its id (steam:<appid>); its store can't change.
+        if (existing && existing.id.startsWith('steam:')) return;
+        commit({ source: b.dataset.source });
+        render();
+      };
+    });
+    body.querySelectorAll('[data-status]').forEach(b => { b.onclick = () => { commit({ status: b.dataset.status }); render(); }; });
+    body.querySelectorAll('[data-score]').forEach(b => {
+      b.onclick = () => {
+        const n = Number(b.dataset.score);
+        // Clicking the current whole score again clears it.
+        commit({ score: draft.score && Math.floor(draft.score) === n ? null : n });
+        render();
+      };
+    });
+    $('[data-half]').onclick = () => { commit({ score: toggleHalf(draft.score) }); render(); };
+    body.querySelectorAll('[data-mark]').forEach(b => { b.onclick = () => { commit({ [b.dataset.mark]: !draft[b.dataset.mark] }); render(); }; });
+    body.querySelectorAll('[data-genre]').forEach(b => {
+      b.onclick = () => {
+        const g = b.dataset.genre;
+        commit({ genres: draft.genres.includes(g) ? draft.genres.filter(x => x !== g) : [...draft.genres, g] });
+        render();
+      };
+    });
+    const del = $('#del');
+    if (del) del.onclick = () => {
+      const removed = store.remove(existing.id);
+      closePanel();
+      toast(t('removed', { title: removed.title }), { action: t('undo'), onAction: () => store.restore(removed) });
+    };
+    $('#done').onclick = () => {
+      // Inputs commit on "change", which fires on blur; read them once more.
+      for (const [sel, key] of [['#f-title', 'title'], ['#f-note', 'note'], ['#f-cover', 'coverUrl']]) {
+        const el = $(sel); if (el) draft[key] = el.value;
+      }
+      if (!existing) {
+        if (!draft.title.trim()) { toast(t('card.needTitle')); $('#f-title').focus(); return; }
+        const steamEl = $('#f-steam');
+        if (steamEl) draft.steamAppId = steamAppIdFrom(steamEl.value);
+        if (draft.source === 'steam' && !draft.steamAppId) draft.source = 'other';
+        const id = entryId(draft);
+        if (store.get(id)) { toast(t('card.exists')); return; }
+        if (!sanitize({ ...draft, id })) return;
+        store.save(id, draft);
+      } else {
+        store.save(existing.id, draft);
+      }
+      closePanel();
+    };
+  }
+
+  render();
+  if (!existing) body.querySelector('#f-title').focus();
+}

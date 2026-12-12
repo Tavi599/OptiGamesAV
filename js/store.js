@@ -1,0 +1,77 @@
+// Device storage. localStorage is the source of truth for this device; sync
+// between devices (Google Drive) comes in a later stage and will merge into
+// it with mergeEntry(). Without network or sign-in everything works the same.
+import { sanitize, mergeEntry } from './logic.js';
+import { defaultLang } from './i18n.js';
+import { DEFAULT_VIEW } from './filters.js';
+
+const ENTRIES_KEY = 'ogav.entries.v1';
+const SETTINGS_KEY = 'ogav.settings.v1';
+
+function load(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+}
+function persist(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private window: live in memory */ }
+}
+
+let entries = {};
+for (const raw of Object.values(load(ENTRIES_KEY, {}))) {
+  const clean = sanitize(raw);
+  if (clean) entries[clean.id] = clean;
+}
+const stored = load(SETTINGS_KEY, {});
+const settings = {
+  lang: defaultLang(globalThis.navigator?.language),
+  ...stored,
+  view: { ...DEFAULT_VIEW, ...(stored.view || {}) },
+};
+
+const subscribers = new Set();
+const emit = () => subscribers.forEach(fn => fn());
+const saveEntries = () => persist(ENTRIES_KEY, entries);
+
+export const store = {
+  settings,
+  setSetting(key, value) { settings[key] = value; persist(SETTINGS_KEY, settings); },
+  setView(patch) { settings.view = { ...settings.view, ...patch }; persist(SETTINGS_KEY, settings); emit(); },
+
+  onChange(fn) { subscribers.add(fn); },
+
+  all: () => Object.values(entries),
+  list: () => Object.values(entries).filter(e => !e.deleted),
+  get: id => (entries[id] && !entries[id].deleted ? entries[id] : null),
+
+  save(id, patch) {
+    const now = Date.now();
+    const prev = entries[id] && !entries[id].deleted ? entries[id] : null;
+    const next = sanitize({ ...(prev || { added: now }), ...patch, id, updated: now });
+    if (!next) return null;
+    entries[id] = next; saveEntries(); emit();
+    return next;
+  },
+  // Deleted entries stay as marks: otherwise an old copy on another device
+  // would bring the game back after sync.
+  remove(id) {
+    const prev = store.get(id);
+    entries[id] = { id, deleted: true, updated: Date.now() };
+    saveEntries(); emit();
+    return prev;
+  },
+  restore(entry) {
+    const next = sanitize({ ...entry, updated: Date.now() });
+    if (next) { entries[next.id] = next; saveEntries(); emit(); }
+  },
+  // Restore from a backup with the same merge rule as sync.
+  importMany(list) {
+    let n = 0;
+    for (const raw of list) {
+      const clean = sanitize(raw);
+      if (!clean) continue;
+      const merged = mergeEntry(entries[clean.id], clean);
+      if (merged !== entries[clean.id]) { entries[clean.id] = merged; n++; }
+    }
+    if (n) { saveEntries(); emit(); }
+    return n;
+  },
+};
