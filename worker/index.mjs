@@ -17,6 +17,7 @@
 //   GET /discover?sets=122.1695,1742   (up to 10 sets of up to 3 Steam tag ids)
 //       → { items: { [appId]: { name, genres, tagIds, deck, reviewPercent, released, price, … } } }
 //       Best-selling released games that carry all tags of a set (for recommendations).
+//       &sale=1: only games on sale now, up to 100 per set (for deals).
 //   GET /prices?ids=620,1145360,…   (up to 100)
 //       → { prices: { [appId]: { name, final, original, pct, ends, cover, header } | null } }
 //       Steam store prices in the Ukrainian region, in kopecks.
@@ -85,19 +86,20 @@ async function uaFiles(env, appId) {
 }
 
 // One cache entry per tag set, so a library that shifts one tag reuses the rest.
-const discoverKey = tags => new Request(`https://optigames-cache/discover/v1/${tags.join('.')}`);
-async function discoverSet(tags) {
+const discoverKey = (tags, sale) => new Request(`https://optigames-cache/${sale ? 'discover-sale' : 'discover'}/v1/${tags.join('.')}`);
+const SALE_TTL = 3 * 3600;   // sales start and end during the day
+async function discoverSet(tags, sale = false) {
   const cache = caches.default;
-  const hit = await cache.match(discoverKey(tags)).catch(() => null);
+  const hit = await cache.match(discoverKey(tags, sale)).catch(() => null);
   if (hit) return hit.json();
-  const list = parseDiscover(await steamJson(discoverUrl(tags)));
+  const list = parseDiscover(await steamJson(discoverUrl(tags, { sale })));
   if (!list) throw Object.assign(new Error('steam'), { status: 502 });
-  await cache.put(discoverKey(tags), new Response(JSON.stringify(list), { headers: { 'cache-control': `max-age=${ITEM_TTL}` } })).catch(() => {});
+  await cache.put(discoverKey(tags, sale), new Response(JSON.stringify(list), { headers: { 'cache-control': `max-age=${sale ? SALE_TTL : ITEM_TTL}` } })).catch(() => {});
   return list;
 }
 
-async function discover(sets) {
-  const answers = await Promise.all(sets.map(tags => discoverSet(tags).catch(() => null)));
+async function discover(sets, sale = false) {
+  const answers = await Promise.all(sets.map(tags => discoverSet(tags, sale).catch(() => null)));
   if (answers.every(a => !a)) throw Object.assign(new Error('steam'), { status: 502 });
   const out = {};
   for (const list of answers) for (const it of list || []) out[it.appId] = it;
@@ -244,7 +246,8 @@ export default {
       if (url.pathname === '/discover') {
         const sets = parseSets(url.searchParams.get('sets'));
         if (!sets.length) return reply({ error: 'no_ids' }, 400, origin);
-        return reply({ items: await discover(sets) }, 200, origin, 3600);
+        const sale = url.searchParams.get('sale') === '1';
+        return reply({ items: await discover(sets, sale) }, 200, origin, sale ? 900 : 3600);
       }
       if (url.pathname === '/prices') {
         const ids = parseIds(url.searchParams.get('ids'));

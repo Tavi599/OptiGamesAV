@@ -1,15 +1,15 @@
 // Deals screen (#deals): Steam sales in the Ukrainian store for games the
 // person wants, with how today's discount compares to the last 6 months and 2 years.
-import { t, getLang } from './i18n.js';
+import { t, getLang, genreName } from './i18n.js';
 import { esc, safeUrl, coverUrls, steamStoreUrl } from './logic.js';
-import { dealRow, sortDeals, filterDeals, fmtUah, DEAL_SORTS, DEAL_SHOW, DEAL_FROM } from './deals.js';
+import { dealRow, sortDeals, filterDeals, dealGenres, fmtUah, DEAL_SORTS, DEAL_SHOW, DEAL_FROM, DEAL_CUTS } from './deals.js';
 import { candidates, refreshDeals, dealsState, onDeals } from './dealsync.js';
 import { icon, coverImg, toast } from './ui.js';
 import { store } from './store.js';
 import { openGame } from './panel.js';
 
 // Filters live for the session only.
-const ui = { show: 'all', from: 'all', sort: 'record' };
+const ui = { show: 'all', from: 'all', sort: 'record', minCut: 0, genre: '' };
 let mountedRoot = null;
 let started = false;
 
@@ -89,12 +89,14 @@ export function renderDeals(root) {
   }
   const watched = candidates().length;
   const every = rows();
+  const genres = dealGenres(every);
+  if (ui.genre && !genres.some(g => g.genre === ui.genre)) ui.genre = '';
   const list = sortDeals(filterDeals(every, ui), ui.sort);
   const seg = (key, values, label) => `<div class="seg" role="group" aria-label="${esc(t(label))}">${values.map(v =>
     `<button type="button" data-${key}="${v}" class="${ui[key] === v ? 'on' : ''}" aria-pressed="${ui[key] === v}">${esc(t(`deals.${key}.${v}`))}</button>`).join('')}</div>`;
   root.innerHTML = `
   <section class="page-head">
-    <h1>${esc(t('nav.deals'))} <small class="muted">${every.length}</small></h1>
+    <h1>${esc(t('nav.deals'))} <small class="muted">${list.length === every.length ? every.length : `${list.length} / ${every.length}`}</small></h1>
     <p class="muted small">${esc(t('deals.hint'))}</p>
   </section>
   <div class="deal-bar">
@@ -102,6 +104,13 @@ export function renderDeals(root) {
     ${seg('from', DEAL_FROM, 'deals.fromLabel')}
     <label class="field">${icon('sort')}<select id="deal-sort" aria-label="${esc(t('deals.sortLabel'))}">
       ${DEAL_SORTS.map(s => `<option value="${s}"${s === ui.sort ? ' selected' : ''}>${esc(t('deals.sort.' + s))}</option>`).join('')}
+    </select></label>
+    <label class="field">${icon('filter')}<select id="deal-cut" aria-label="${esc(t('deals.cutLabel'))}">
+      ${DEAL_CUTS.map(c => `<option value="${c}"${c === ui.minCut ? ' selected' : ''}>${esc(c ? t('deals.cutFrom', { n: c }) : t('deals.cutAny'))}</option>`).join('')}
+    </select></label>
+    <label class="field"><select id="deal-genre" aria-label="${esc(t('deals.genreLabel'))}">
+      <option value="">${esc(t('deals.genreAny'))}</option>
+      ${genres.map(g => `<option value="${esc(g.genre)}"${g.genre === ui.genre ? ' selected' : ''}>${esc(genreName(g.genre))} (${g.count})</option>`).join('')}
     </select></label>
     <button type="button" class="btn sm ghost" id="deal-refresh" ${dealsState.busy ? 'disabled' : ''}>${esc(t('deals.refresh'))}</button>
   </div>
@@ -112,6 +121,8 @@ export function renderDeals(root) {
   root.querySelectorAll('[data-show]').forEach(b => { b.onclick = () => { ui.show = b.dataset.show; renderDeals(root); }; });
   root.querySelectorAll('[data-from]').forEach(b => { b.onclick = () => { ui.from = b.dataset.from; renderDeals(root); }; });
   root.querySelector('#deal-sort').onchange = e => { ui.sort = e.target.value; renderDeals(root); };
+  root.querySelector('#deal-cut').onchange = e => { ui.minCut = Number(e.target.value) || 0; renderDeals(root); };
+  root.querySelector('#deal-genre').onchange = e => { ui.genre = e.target.value; renderDeals(root); };
   root.querySelector('#deal-refresh').onclick = () => refreshDeals({ force: true });
   root.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => openGame(b.dataset.open); });
   root.querySelectorAll('[data-ignore]').forEach(b => {

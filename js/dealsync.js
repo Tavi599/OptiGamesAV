@@ -1,19 +1,18 @@
 // Deals runner: asks the proxy for the Steam wishlist, Ukrainian store prices
 // and discount history, keeps them in the device cache (store.dealsCache) and
 // tells the Deals page when something arrives. Pure rules are in deals.js.
-import { getJson, proxyReady, discover } from './steam.js';
+import { getJson, proxyReady, discoverSale } from './steam.js';
 import { store } from './store.js';
-import { dealCandidates, recCandidates, needPrices, needLows, fresh, WISHLIST_TTL } from './deals.js';
+import { dealCandidates, recCandidates, needPrices, needLows, fresh, WISHLIST_TTL, SALE_TTL } from './deals.js';
 import { tasteWeights, seedSets, setsParam } from './recs.js';
 
-// Same cache and lifetime as the Recommendations page (pages.js).
-const RECS_TTL = 12 * 3600 * 1000;
+// Taste tag sets, as on the Recommendations page (pages.js).
 const recsParam = () => setsParam(seedSets(tasteWeights(store.list())));
 
 const PRICE_BATCH = 100;
-const LOWS_PARALLEL = 4;
+const LOWS_PARALLEL = 6;
 // At most this many history lookups per refresh; the rest come next time.
-const LOWS_PER_RUN = 60;
+const LOWS_PER_RUN = 150;
 
 // state: { busy, error ('' | code), itad ('' | 'no_key' | 'bad_key' | 'error'), at }
 export const dealsState = { busy: false, error: '', itad: '', at: 0 };
@@ -32,7 +31,8 @@ export function candidates() {
     entries: store.list(),
     ownedIds: ownedIds(),
     wishlist: w && w.steamId === steamId ? w.games : [],
-    recs: recCandidates(store.recsCache()?.items || {}, store.all(), { hidden: exclude }),
+    // Games on sale that fit the taste; before the first answer, the Recommendations page's candidates.
+    recs: recCandidates(store.dealsCache().sale?.items || store.recsCache()?.items || {}, store.all(), { hidden: exclude }),
     exclude,
   });
 }
@@ -55,12 +55,13 @@ export function refreshDeals({ force = false } = {}) {
           store.setDealsCache(cache);
         } catch { /* keep the old wishlist; library games still work */ }
       }
-      // 2. Recommendation candidates (shared with the Recommendations page).
+      // 2. Games on sale now that fit the taste.
       const param = recsParam();
-      const rc = store.recsCache();
-      if (param && (force || !rc || rc.sets !== param || !fresh(rc.at, RECS_TTL, now))) {
+      const sale = cache.sale;
+      if (param && (force || !sale || sale.sets !== param || !fresh(sale.at, SALE_TTL, now))) {
         try {
-          store.setRecsCache({ at: now, sets: param, items: await discover(param) });
+          cache = { ...cache, sale: { at: now, sets: param, items: await discoverSale(param) } };
+          store.setDealsCache(cache);
         } catch { /* keep the old candidates; the wishlist still works */ }
       }
       // 3. Today's prices.
