@@ -142,6 +142,8 @@ function renderFamilyBox() {
 
 onSyncState(st => {
   renderSteamBox();
+  // The welcome card on an empty library shows the import progress.
+  if (!store.list().length && route() === 'library') renderPage();
   renderFamilyBox();
   // Only new games are worth a message; hour updates happen every sync.
   if (!st.busy && !st.error && st.result?.added) {
