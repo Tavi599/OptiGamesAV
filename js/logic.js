@@ -99,6 +99,8 @@ export function sanitize(raw) {
     status: STATUSES.includes(raw.status) ? raw.status : 'planned',
     // Independent of the status: a favourite can be playing, planned, dropped…
     favorite: raw.favorite === true,
+    // Place in the "play next" queue: 1 = first; 0 = not in the queue.
+    priority: Number.isInteger(raw.priority) && raw.priority > 0 && raw.priority < 100000 ? raw.priority : 0,
     score: clampScore(raw.score),
     genres,
     ...marks,
@@ -146,10 +148,10 @@ export function mergeEntry(local, incoming) {
   return (incoming.updated || 0) >= (local.updated || 0) ? incoming : local;
 }
 
-// Backup file: { app, version, exported, entries: [...] }
+// Backup file: { app, version, exported, entries: [...], collections: [...] }
 export const BACKUP_APP = 'optigames-auto-vault';
-export function makeBackup(entries, now = Date.now()) {
-  return { app: BACKUP_APP, version: SCHEMA_VERSION, exported: now, entries };
+export function makeBackup(entries, now = Date.now(), collections = []) {
+  return { app: BACKUP_APP, version: SCHEMA_VERSION, exported: now, entries, collections };
 }
 export function readBackup(data) {
   if (!data || data.app !== BACKUP_APP || !Array.isArray(data.entries)) return null;

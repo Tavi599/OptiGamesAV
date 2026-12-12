@@ -5,6 +5,7 @@ import { STATUSES, MARKS, SOURCES, GENRES, SCORE_MAX } from './schema.js';
 import { esc, fmtScore, toggleHalf, steamAppIdFrom, steamStoreUrl, coverUrls, entryId, sanitize } from './logic.js';
 import { icon, openPanel, closePanel, coverImg, toast } from './ui.js';
 import { store } from './store.js';
+import { priorityPlace, priorityPatches } from './lists.js';
 
 // What Steam says about the game (read-only).
 function steamInfo(e) {
@@ -64,7 +65,10 @@ export function openGame(id) {
 
       ${steamInfo(draft)}
 
-      <button type="button" class="favbtn${draft.favorite ? ' on' : ''}" id="fav" aria-pressed="${draft.favorite}">${icon('heart')}${esc(t(draft.favorite ? 'card.favorite.on' : 'card.favorite.add'))}</button>
+      <div class="row-btns">
+        <button type="button" class="favbtn${draft.favorite ? ' on' : ''}" id="fav" aria-pressed="${draft.favorite}">${icon('bookmark')}${esc(t(draft.favorite ? 'card.favorite.on' : 'card.favorite.add'))}</button>
+        ${existing ? (() => { const n = priorityPlace(store.list(), existing.id); return `<button type="button" class="favbtn prio${n ? ' on' : ''}" id="prio" aria-pressed="${!!n}">${esc(n ? t('prio.in', { n }) : t('prio.add'))}</button>`; })() : ''}
+      </div>
 
       <span class="lbl">${esc(t('card.status'))}</span>
       <div class="statuses">${STATUSES.map(s => `<button type="button" class="status${draft.status === s ? ' on' : ''}" data-status="${s}"><i class="dot st-${s}"></i>${esc(t('status.' + s))}</button>`).join('')}</div>
@@ -136,6 +140,13 @@ export function openGame(id) {
     });
     $('[data-half]').onclick = () => { commit({ score: toggleHalf(draft.score) }); render(); };
     body.querySelector('#fav').onclick = () => { commit({ favorite: !draft.favorite }); render(); };
+    const prio = $('#prio');
+    if (prio) prio.onclick = () => {
+      const inQueue = priorityPlace(store.list(), existing.id) > 0;
+      store.saveMany(priorityPatches(store.list(), existing.id, inQueue ? 'remove' : 'add'));
+      draft.priority = store.get(existing.id)?.priority || 0;
+      render();
+    };
     body.querySelectorAll('[data-mark]').forEach(b => { b.onclick = () => { commit({ [b.dataset.mark]: !draft[b.dataset.mark] }); render(); }; });
     body.querySelectorAll('[data-genre]').forEach(b => {
       b.onclick = () => {

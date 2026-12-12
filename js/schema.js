@@ -6,7 +6,8 @@ import { GENRE_NAMES } from './i18n.js';
 
 // v2: status "considering", statusAuto, Steam store data (steam, metaAt).
 // v3: favorite (a flag next to the status, not one of the statuses).
-export const SCHEMA_VERSION = 3;
+// v4: priority (place in the "play next" queue, 0 = not in it); backups carry collections.
+export const SCHEMA_VERSION = 4;
 
 // Order = order of the chips in the game card and in the status filter.
 export const STATUSES = ['playing', 'planned', 'considering', 'dropped'];
