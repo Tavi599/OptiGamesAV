@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { clampScore, toggleHalf, fmtScore, steamAppIdFrom, safeUrl, sanitize, mergeEntry, coverUrls,
-  entryId, makeBackup, readBackup, lbkSearchUrl } from '../js/logic.js';
+  entryId, makeBackup, readBackup, LBK_CATALOG_URL } from '../js/logic.js';
 
 test('clampScore keeps 1..10 in steps of 0.5', () => {
   assert.equal(clampScore(7), 7);
@@ -90,12 +90,8 @@ test('backup round trip', () => {
   assert.equal(readBackup({ entries: [] }), null);
 });
 
-test('lbkSearchUrl searches LBK Launcher site by title', () => {
-  assert.equal(lbkSearchUrl(''), '');
-  assert.equal(lbkSearchUrl('  '), '');
-  const u = new URL(lbkSearchUrl('Alien: Isolation & Co'));
-  assert.equal(u.hostname, 'www.google.com');
-  assert.equal(u.searchParams.get('q'), 'site:lbklauncher.com Alien: Isolation & Co');
+test('LBK catalog link is a safe https URL', () => {
+  assert.equal(safeUrl(LBK_CATALOG_URL), 'https://lbklauncher.com/games');
 });
 
 test('covers: hashed Steam picture path from store data comes after own link', () => {

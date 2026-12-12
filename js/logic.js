@@ -57,11 +57,9 @@ export function steamAppIdFrom(input) {
   return m ? Number(m[1]) : null;
 }
 // LBK Launcher (Ukrainian fan translations) has no public API and its terms forbid automated
-// data collection, so we only link to a web search limited to its site.
-export const lbkSearchUrl = title => {
-  const q = String(title || '').trim();
-  return q ? `https://www.google.com/search?q=${encodeURIComponent('site:lbklauncher.com ' + q)}` : '';
-};
+// data collection, and search engines barely index it, so we open its catalog and copy the title
+// for the person to paste into the catalog's own search.
+export const LBK_CATALOG_URL = 'https://lbklauncher.com/games';
 export const steamStoreUrl = appId => (appId ? `https://store.steampowered.com/app/${appId}/` : '');
 
 // Covers. Steam games: the store CDN by App ID — no key and no API needed.
