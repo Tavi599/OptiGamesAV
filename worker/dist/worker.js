@@ -476,9 +476,11 @@ const itadLookupUrl = (key, appId) =>
 const parseItadLookup = json =>
   (json?.found && typeof json.game?.id === 'string' ? { id: json.game.id, slug: String(json.game.slug || '') } : null);
 
+// RFC 3339 without milliseconds: 2024-12-12T13:52:00Z (ITAD answers 400 to other forms).
+const isoSeconds = ms => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
 const itadHistoryUrl = (key, gameId, since) =>
   `${ITAD}/games/history/v2?key=${encodeURIComponent(key)}&id=${encodeURIComponent(gameId)}` +
-  `&country=${DEALS_COUNTRY}&shops=${ITAD_STEAM_SHOP}&since=${encodeURIComponent(new Date(since).toISOString())}`;
+  `&country=${DEALS_COUNTRY}&shops=${ITAD_STEAM_SHOP}&since=${encodeURIComponent(isoSeconds(since))}`;
 
 // History (price changes, newest first or any order) → the biggest cut in each
 // window: { m6: { cut, at } | null, y2: { cut, at } | null }. "at" = when that
@@ -667,7 +669,10 @@ const itadKey = env => String(env.ITAD_KEY || '').trim();
 const lows = (env, appId) => cached(lowsKey(appId), LOWS_TTL, async () => {
   const itad = async url => {
     const res = await fetch(url, { headers: { accept: 'application/json' } });
-    if (!res.ok) throw Object.assign(new Error(`itad ${res.status}`), { status: res.status });
+    if (!res.ok) {
+      const why = await res.json().catch(() => null);
+      throw Object.assign(new Error(`itad ${res.status}`), { status: res.status, reason: String(why?.reason_phrase || '').slice(0, 200), step: url.includes('/lookup/') ? 'lookup' : 'history' });
+    }
     return res.json();
   };
   const game = parseItadLookup(await itad(itadLookupUrl(itadKey(env), appId)));
@@ -761,7 +766,7 @@ export default {
         } catch (e) {
           // ITAD answers 403 "Invalid or expired api key" to a wrong key.
           if (e.status === 403) return reply({ error: 'itad_bad_key' }, 503, origin);
-          return reply({ error: 'itad_unavailable', status: e.status || 0 }, 502, origin);
+          return reply({ error: 'itad_unavailable', status: e.status || 0, step: e.step || '', reason: e.reason || '' }, 502, origin);
         }
       }
       if (url.pathname === '/kuli') return reply({ apps: await kuli() }, 200, origin, 3600);

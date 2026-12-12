@@ -31,7 +31,7 @@ test('parseWishlist and ITAD lookup', () => {
   assert.equal(parseWishlist(null), null);
   assert.deepEqual(parseItadLookup({ found: true, game: { id: 'uuid-1', slug: 'portal-2' } }), { id: 'uuid-1', slug: 'portal-2' });
   assert.equal(parseItadLookup({ found: false }), null);
-  assert.match(itadHistoryUrl('k', 'uuid-1', 0), /country=UA&shops=61&since=1970-01-01T00%3A00%3A00\.000Z/);
+  assert.match(itadHistoryUrl('k', 'uuid-1', 0), /country=UA&shops=61&since=1970-01-01T00%3A00%3A00Z/);
 });
 
 test('lowsFromHistory: biggest cut per window', () => {
