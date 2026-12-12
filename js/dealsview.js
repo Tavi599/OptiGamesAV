@@ -67,8 +67,9 @@ function status(all) {
   if (dealsState.error === 'no_proxy') return t('deals.noProxy');
   const parts = [];
   if (dealsState.busy) parts.push(t('deals.loading'));
-  else if (dealsState.error) parts.push(t('deals.error'));
+  else if (dealsState.error) parts.push(t(dealsState.error === 'timeout' ? 'deals.timeout' : 'deals.error'));
   else if (dealsState.at) parts.push(t('deals.updated', { time: new Date(dealsState.at).toLocaleTimeString(getLang() === 'uk' ? 'uk-UA' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) }));
+  if (dealsState.lows) parts.push(t('deals.lowsProgress', { done: dealsState.lows.done, total: dealsState.lows.total }));
   if (dealsState.itad === 'no_key') parts.push(t('deals.noItad'));
   else if (dealsState.itad === 'bad_key') parts.push(t('deals.badItad'));
   else if (dealsState.itad === 'error') parts.push(t('deals.itadDown'));
@@ -82,7 +83,7 @@ function moreBtn() {
   const sale = store.dealsCache().sale;
   if (!sale) return '';
   if (sale.end || sale.pages >= SALE_MAX_PAGES) return `<p class="muted small deal-more">${esc(t('deals.noMore'))}</p>`;
-  return `<div class="deal-more"><button type="button" class="btn" id="deal-more" ${dealsState.busy ? 'disabled' : ''}>${esc(t(dealsState.busy ? 'deals.loading' : 'deals.more'))}</button></div>`;
+  return `<div class="deal-more"><button type="button" class="btn" id="deal-more" ${dealsState.busy ? 'disabled' : ''}>${esc(t(dealsState.busy ? 'deals.searching' : 'deals.more'))}</button></div>`;
 }
 
 export function renderDeals(root) {

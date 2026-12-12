@@ -14,8 +14,9 @@ const LOWS_PARALLEL = 6;
 // At most this many history lookups per refresh; the rest come next time.
 const LOWS_PER_RUN = 150;
 
-// state: { busy, error ('' | code), itad ('' | 'no_key' | 'bad_key' | 'error'), at }
-export const dealsState = { busy: false, error: '', itad: '', at: 0 };
+// state: { busy (search and prices), error ('' | code), itad ('' | 'no_key' | 'bad_key' | 'error'), at,
+//   lows: { done, total } while records load in the background, else null }
+export const dealsState = { busy: false, error: '', itad: '', at: 0, lows: null };
 const listeners = new Set();
 export const onDeals = fn => listeners.add(fn);
 const notify = () => listeners.forEach(fn => fn(dealsState));
@@ -45,7 +46,7 @@ export async function moreDeals() {
   const cache = store.dealsCache();
   const sale = cache.sale;
   if (!sale || sale.end || dealsState.busy || sale.pages >= SALE_MAX_PAGES) return;
-  dealsState.busy = true; notify();
+  dealsState.busy = true; dealsState.error = ''; notify();
   let added = 0;
   try {
     const items = await discoverSale(sale.sets, sale.pages);
@@ -98,27 +99,46 @@ export function refreshDeals({ force = false } = {}) {
         store.setDealsCache(cache);
         notify();
       }
-      // 4. Discount history for games on sale.
-      const onSale = cands.map(c => c.appId).filter(id => cache.prices[id]?.p?.pct > 0);
-      const queue = needLows(onSale, cache.lows, now).slice(0, LOWS_PER_RUN);
-      dealsState.itad = '';
-      for (let i = 0; i < queue.length; i += LOWS_PARALLEL) {
-        const part = queue.slice(i, i + LOWS_PARALLEL);
-        const answers = await Promise.all(part.map(id => getJson(`/lows?appid=${id}`).catch(e => ({ error: e.code || 'other' }))));
-        if (answers.some(a => a.error === 'no_itad_key')) { dealsState.itad = 'no_key'; break; }
-        if (answers.some(a => a.error === 'itad_bad_key')) { dealsState.itad = 'bad_key'; break; }
-        const next = { ...cache.lows };
-        part.forEach((id, k) => { if (!answers[k].error) next[id] = { at: Date.now(), l: { slug: answers[k].slug || '', lows: answers[k].lows || null } }; });
-        cache = { ...cache, lows: next };
-        store.setDealsCache(cache);
-        if (answers.every(a => a.error)) { dealsState.itad = 'error'; break; }
-        notify();
-      }
       dealsState.at = Date.now();
     } catch (e) {
       dealsState.error = e.code || 'other';
     }
     dealsState.busy = false; running = null; notify();
+    // 4. Records: in the background, the page is usable meanwhile.
+    loadLows();
   })();
   return running;
+}
+
+// Discount history for games on sale, a few at a time, with progress.
+let lowsRunning = false;
+async function loadLows() {
+  if (lowsRunning) return;
+  lowsRunning = true;
+  try {
+    const now = Date.now();
+    let cache = store.dealsCache();
+    const onSale = candidates().map(c => c.appId).filter(id => cache.prices[id]?.p?.pct > 0);
+    const queue = needLows(onSale, cache.lows, now).slice(0, LOWS_PER_RUN);
+    dealsState.itad = '';
+    dealsState.lows = queue.length ? { done: 0, total: queue.length } : null;
+    notify();
+    for (let i = 0; i < queue.length; i += LOWS_PARALLEL) {
+      const part = queue.slice(i, i + LOWS_PARALLEL);
+      const answers = await Promise.all(part.map(id => getJson(`/lows?appid=${id}`).catch(e => ({ error: e.code || 'other' }))));
+      if (answers.some(a => a.error === 'no_itad_key')) { dealsState.itad = 'no_key'; break; }
+      if (answers.some(a => a.error === 'itad_bad_key')) { dealsState.itad = 'bad_key'; break; }
+      cache = store.dealsCache();
+      const next = { ...cache.lows };
+      part.forEach((id, k) => { if (!answers[k].error) next[id] = { at: Date.now(), l: { slug: answers[k].slug || '', lows: answers[k].lows || null } }; });
+      store.setDealsCache({ ...cache, lows: next });
+      if (answers.every(a => a.error)) { dealsState.itad = 'error'; break; }
+      dealsState.lows = { done: Math.min(queue.length, i + part.length), total: queue.length };
+      notify();
+    }
+  } finally {
+    lowsRunning = false;
+    dealsState.lows = null;
+    notify();
+  }
 }
