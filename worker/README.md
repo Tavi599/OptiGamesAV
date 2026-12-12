@@ -7,6 +7,9 @@ Steam Web API просить ключ і не пускає сторінку з �
 |---|---|
 | `GET /owned?profile=<посилання на профіль / SteamID64 / власне ім'я>` | `{ steamId, games: [{ appId, name, playtimeMinutes, lastPlayed }] }`; кеш 5 хв |
 | `GET /items?ids=620,1145360,…` (до 100) | `{ items: { [appId]: { genres, deck, uaOfficial, uaAudio, reviewPercent, reviewCount, reviewScore, developers, tagIds } } }`; кеш доби на кожен пакет |
+| `GET /prices?ids=620,…` (до 100) | `{ prices: { [appId]: { name, final, original, pct, ends, cover, header } \| null } }` — ціни Steam для UA в копійках; кеш години |
+| `GET /wishlist?steamid=7656119…` | `{ games: [{ appId, added }] }` — список бажаного Steam (якщо відкритий); кеш години |
+| `GET /lows?appid=620` | `{ slug, lows: { m6: { cut, at } \| null, y2: { cut, at } \| null } }` — найбільша знижка Steam за 6 міс / 2 роки з IsThereAnyDeal; кеш 12 год; без ключа — `no_itad_key` (503) |
 
 Помилки: `bad_profile` (400), `profile_not_found` (404), `library_private` (403 — у Steam приховані «Деталі ігор»),
 `steam_unavailable` (502), `no_key` (500).
@@ -23,6 +26,8 @@ Steam Web API просить ключ і не пускає сторінку з �
 2. **Edit code** → замінити весь код вмістом `worker/dist/worker.js` → **Deploy**.
 3. **Settings → Variables and Secrets**:
    - `STEAM_KEY` — тип **Secret**, значення — ключ з [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey);
+   - `ITAD_KEY` — тип **Secret**, ключ IsThereAnyDeal (потрібен лише для рекордних цін на вкладці «Знижки»):
+     увійти на [isthereanydeal.com](https://isthereanydeal.com) → [isthereanydeal.com/apps/my/](https://isthereanydeal.com/apps/my/) → **Register app** → скопіювати **API key**;
    - `ALLOWED_ORIGINS` — тип **Text**: `https://tavi599.github.io,http://localhost:8765,http://127.0.0.1:8765`.
 4. Адресу воркера (`https://optigames-proxy.<твій-піддомен>.workers.dev`) вписати в `PROXY_URL` у `js/config.js`.
 
