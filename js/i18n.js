@@ -101,6 +101,7 @@ export const DICT = {
   'auth.err.full': ['Too many accounts on this device (20 at most)', 'Забагато акаунтів на цьому пристрої (щонайбільше 20)'],
   'acc.title': ['Accounts', 'Акаунти'],
   'gd.title': ['Google account', 'Акаунт Google'],
+  'privacy': ['Privacy policy', 'Політика конфіденційності'],
   'gd.signIn': ['Sign in with Google', 'Увійти через Google'],
   'gd.resume': ['Continue sync', 'Продовжити синхронізацію'],
   'gd.signOut': ['Sign out', 'Вийти'],

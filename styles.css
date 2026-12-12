@@ -441,3 +441,10 @@ body.gated .tabs{display:none}
 .auth-note{border-top:1px solid var(--line); padding-top:12px}
 .auth-acc small{display:block; font-size:12px}
 .auth-or{text-align:center}
+
+/* Privacy policy page */
+.legal{max-width:760px; padding-top:24px; padding-bottom:48px}
+.legal h1{font-size:26px; margin:24px 0 4px}
+.legal h2{font-size:18px; margin:24px 0 8px}
+.legal li{margin:6px 0}
+.legal hr{border:0; border-top:1px solid var(--line); margin:40px 0}

@@ -66,7 +66,7 @@ export function renderAuth(root, start = null) {
         : `<button type="button" class="btn ghost" id="auth-back">${esc(t('auth.back'))}</button>`}</div>
       ${fresh ? googleBtn() : ''}`;
   }
-  root.innerHTML = `<section class="auth">${body}<p class="small muted auth-note">${esc(t('auth.note'))}</p></section>`;
+  root.innerHTML = `<section class="auth">${body}<p class="small muted auth-note">${esc(t('auth.note'))} <a href="privacy.html">${esc(t('privacy'))}</a></p></section>`;
 
   const q = sel => root.querySelector(sel);
   const redraw = () => renderAuth(root);
