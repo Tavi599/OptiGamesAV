@@ -354,3 +354,23 @@ button.sbar:hover{background:var(--surface2)}
 .badge.deck.dk-unsupported{box-shadow:inset 0 0 0 1.5px var(--red)}
 .deckline{display:inline-flex; align-items:center; gap:6px; font-weight:700}
 .deckline .ic{width:16px; height:16px}
+/* Drop-down lists in the site's style (select.js); the native select stays hidden */
+.csel-native{position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; overflow:hidden}
+.csel-btn{display:flex; align-items:center; gap:8px; min-width:0; border:0; background:none; color:var(--text); font-size:14px; font-weight:600; cursor:pointer; text-align:left; padding:0}
+.field .csel-btn{flex:1; height:38px}
+.csel-btn.inp{padding:10px 14px; border:1px solid var(--line)}
+.csel-btn:disabled{opacity:.5; cursor:default}
+.csel-val{flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.csel-chev{flex:none; width:16px; height:16px; color:var(--muted); transition:transform .15s}
+.csel-btn[aria-expanded="true"] .csel-chev{transform:rotate(180deg)}
+.csel-pop{position:fixed; z-index:70; overflow-y:auto; padding:6px; background:var(--surface); border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow)}
+.csel-pop button{display:flex; align-items:center; gap:10px; width:100%; min-height:40px; padding:8px 12px; border:0; border-radius:10px; background:none; color:var(--text); font-size:14px; font-weight:600; text-align:left; cursor:pointer}
+.csel-pop button + button{border-top:1px solid var(--line2); border-radius:0}
+.csel-pop button:first-child{border-radius:10px 10px 0 0}
+.csel-pop button:last-child{border-radius:0 0 10px 10px}
+.csel-pop button:only-child{border-radius:10px}
+.csel-pop button span{flex:1}
+.csel-pop button .ic{width:16px; height:16px; color:var(--accent)}
+.csel-pop button:hover,.csel-pop button:focus-visible{background:var(--surface2); outline:0}
+.csel-pop button[aria-selected="true"]{color:var(--accent)}
+.csel-pop button:disabled{opacity:.4; cursor:default}

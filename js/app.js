@@ -3,6 +3,7 @@ import { t, setLang, getLang, LANGS } from './i18n.js';
 import { esc, makeBackup, readBackup } from './logic.js';
 import { icon, toast } from './ui.js';
 import { store } from './store.js';
+import { startSelects } from './select.js';
 import { renderLibrary } from './views.js';
 import { renderPriority, renderCollections, renderStats } from './pages.js';
 
@@ -298,6 +299,7 @@ function renderAll() {
   renderPage();
 }
 
+startSelects();
 store.onChange(renderPage);
 window.addEventListener('hashchange', () => { renderAll(); scrollTo(0, 0); });
 renderAll();
