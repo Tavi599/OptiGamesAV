@@ -2,7 +2,7 @@
 import { t, genreName } from './i18n.js';
 import { STATUSES, MARKS, SOURCES, GENRES } from './schema.js';
 import { esc, fmtScore, fmtHours, coverUrls, hasMark } from './logic.js';
-import { SORTS, visibleGames, statusCounts, isFiltered, DEFAULT_VIEW } from './filters.js';
+import { SORTS, visibleGames, statusCounts, favoriteCount, isFiltered, DEFAULT_VIEW } from './filters.js';
 import { icon, coverImg } from './ui.js';
 import { store } from './store.js';
 import { openGame } from './panel.js';
@@ -18,7 +18,7 @@ function card(e) {
   return `<button class="tile" type="button" data-open="${esc(e.id)}">
     <div class="cover">${coverImg(coverUrls(e), e.title)}
       ${e.score ? `<span class="score">${icon('star')}${esc(fmtScore(e.score))}</span>` : ''}
-      <span class="badges">${markBadges(e)}</span>
+      <span class="badges">${e.favorite ? `<span class="badge fav" title="${esc(t('favorite'))}">${icon('heart')}</span>` : ''}${markBadges(e)}</span>
       ${e.steam?.reviewPercent ? `<span class="review rv-${reviewTone(e.steam.reviewPercent)}" title="${esc(t('review.' + e.steam.reviewScore))}">${e.steam.reviewPercent}%</span>` : ''}
       ${hours ? `<span class="hours">${icon('clock')}${esc(hours)} ${esc(t('h'))}</span>` : ''}
     </div>
@@ -42,6 +42,7 @@ export function renderLibrary(root) {
     <div class="chips" role="group" aria-label="${esc(t('sort.status'))}">
       ${chip(view.status === 'all', 'data-status="all"', t('filter.status.all'), counts.all)}
       ${STATUSES.map(s => chip(view.status === s, `data-status="${s}"`, t('status.' + s), counts[s])).join('')}
+      ${chip(view.favorite, 'data-fav', '♥ ' + t('favorite'), favoriteCount(all, view))}
     </div>
     <label class="field sortsel">${icon('sort')}<span class="sr">${esc(t('sort'))}</span><select id="sort">${sortOptions}</select></label>
     <button type="button" class="rb" id="dir" title="${esc(t('sort.dir'))}" aria-label="${esc(t('sort.dir'))}">${view.dir > 0 ? '↑' : '↓'}</button>
@@ -68,6 +69,7 @@ export function renderLibrary(root) {
   const q = root.querySelector('#q');
   q.oninput = () => { store.settings.view.q = q.value; rerenderGrid(root); store.setSetting('view', store.settings.view); };
   root.querySelectorAll('[data-status]').forEach(b => { b.onclick = () => store.setView({ status: b.dataset.status }); });
+  root.querySelector('[data-fav]').onclick = () => store.setView({ favorite: !view.favorite });
   root.querySelectorAll('[data-mark]').forEach(b => {
     b.onclick = () => store.setView({ marks: toggle(view.marks, b.dataset.mark) });
   });

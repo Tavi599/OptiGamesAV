@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { visibleGames, statusCounts, isFiltered, SORTS } from '../js/filters.js';
+import { visibleGames, statusCounts, favoriteCount, isFiltered, SORTS } from '../js/filters.js';
 import { sanitize } from '../js/logic.js';
 import { setLang } from '../js/i18n.js';
 
@@ -61,4 +61,18 @@ test('official Ukrainian from Steam counts as the mark; review sort', () => {
   ];
   assert.deepEqual(titles(visibleGames(list, { marks: ['uaOfficial'] })), ['A']);
   assert.deepEqual(titles(visibleGames(list, { sort: 'review', dir: -1 })), ['B', 'A', 'C']);
+});
+
+test('favorite is a separate flag: filters on top of any status', () => {
+  const list = [
+    { id: 'steam:10', title: 'A', status: 'dropped', favorite: true },
+    { id: 'steam:11', title: 'B', status: 'playing', favorite: true },
+    { id: 'steam:12', title: 'C', status: 'playing' },
+  ].map(sanitize);
+  assert.equal(list[2].favorite, false);
+  assert.deepEqual(titles(visibleGames(list, { favorite: true, sort: 'title', dir: 1 })), ['A', 'B']);
+  assert.deepEqual(titles(visibleGames(list, { favorite: true, status: 'playing' })), ['B']);
+  assert.equal(favoriteCount(list, { status: 'playing' }), 1);
+  assert.equal(favoriteCount(list, {}), 2);
+  assert.equal(isFiltered({ favorite: true }), true);
 });

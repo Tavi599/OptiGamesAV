@@ -27,7 +27,7 @@ export const SORTS = [
     (STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status)) * dir || byTitle(a, b) },
 ];
 
-export const DEFAULT_VIEW = { q: '', status: 'all', genres: [], marks: [], source: 'all', sort: 'score', dir: -1 };
+export const DEFAULT_VIEW = { q: '', status: 'all', favorite: false, genres: [], marks: [], source: 'all', sort: 'score', dir: -1 };
 
 // Lower-case text a game can be found by: title, note and genre names in the
 // current language (so "стратегія" finds strategy games).
@@ -36,6 +36,7 @@ const haystack = e => [e.title, e.note, ...e.genres.map(genreName), ...e.genres]
 export function matches(entry, view) {
   const v = { ...DEFAULT_VIEW, ...view };
   if (v.status !== 'all' && entry.status !== v.status) return false;
+  if (v.favorite && !entry.favorite) return false;
   if (v.source !== 'all' && entry.source !== v.source) return false;
   // All chosen genres / marks must be present (narrowing, like the examples).
   if (v.genres.some(g => !entry.genres.includes(g))) return false;
@@ -64,7 +65,13 @@ export function statusCounts(entries, view) {
   return counts;
 }
 
+// Count for the favourites chip: every filter except the favourite one itself.
+export function favoriteCount(entries, view) {
+  const rest = { ...DEFAULT_VIEW, ...view, favorite: true };
+  return entries.filter(e => !e.deleted && matches(e, rest)).length;
+}
+
 export const isFiltered = view => {
   const v = { ...DEFAULT_VIEW, ...view };
-  return Boolean(v.q.trim() || v.status !== 'all' || v.source !== 'all' || v.genres.length || v.marks.length);
+  return Boolean(v.q.trim() || v.status !== 'all' || v.favorite || v.source !== 'all' || v.genres.length || v.marks.length);
 };
