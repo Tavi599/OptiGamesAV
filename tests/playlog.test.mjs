@@ -16,18 +16,18 @@ test('growth of a known game counts for the day it was seen', () => {
   assert.equal(log.days[dayKey(now - 2 * DAY)]['steam:1'], 60);
 });
 
-test('week and month sum the days; old days drop out', () => {
+test('two and four weeks sum the days; old days drop out', () => {
   let log = sanitizePlaylog(null, now - 40 * DAY);
   log = addPlay(log, 'steam:1', 0, 60, now);
-  log = addPlay(log, 'steam:2', 0, 30, now - 6 * DAY);
-  log = addPlay(log, 'steam:2', 30, 90, now - 7 * DAY); // outside the week
-  log = addPlay(log, 'steam:3', 0, 500, now - 35 * DAY); // outside the month
-  const w = playedIn(log, 'week', now);
-  assert.deepEqual(w.games, [{ id: 'steam:1', minutes: 60 }, { id: 'steam:2', minutes: 30 }]);
-  assert.equal(w.minutes, 90);
-  assert.equal(w.complete, true);
-  const m = playedIn(log, 'month', now);
-  assert.deepEqual(m.games.map(g => [g.id, g.minutes]), [['steam:2', 90], ['steam:1', 60]]);
+  log = addPlay(log, 'steam:2', 0, 30, now - 13 * DAY);
+  log = addPlay(log, 'steam:2', 30, 90, now - 14 * DAY); // outside two weeks
+  log = addPlay(log, 'steam:3', 0, 500, now - 28 * DAY); // outside four weeks
+  const two = playedIn(log, 'twoWeeks', now);
+  assert.deepEqual(two.games, [{ id: 'steam:1', minutes: 60 }, { id: 'steam:2', minutes: 30 }]);
+  assert.equal(two.minutes, 90);
+  assert.equal(two.complete, true);
+  const four = playedIn(log, 'fourWeeks', now);
+  assert.deepEqual(four.games.map(g => [g.id, g.minutes]), [['steam:2', 90], ['steam:1', 60]]);
 });
 
 test('Steam two-week numbers fill a young log', () => {
@@ -37,12 +37,9 @@ test('Steam two-week numbers fill a young log', () => {
   const two = playedIn(log, 'twoWeeks', now);
   assert.deepEqual(two.games, [{ id: 'steam:1', minutes: 300 }, { id: 'steam:2', minutes: 20 }]);
   assert.equal(two.complete, true);
-  const month = playedIn(log, 'month', now);
-  assert.equal(month.complete, false);
-  assert.equal(month.minutes, 320);
-  const week = playedIn(log, 'week', now);
-  assert.deepEqual(week.games, [{ id: 'steam:1', minutes: 30 }]);
-  assert.equal(week.complete, false);
+  const four = playedIn(log, 'fourWeeks', now);
+  assert.equal(four.complete, false);
+  assert.equal(four.minutes, 320);
   // Stale Steam numbers are not used.
   assert.equal(playedIn(log, 'twoWeeks', now + 3 * DAY).games.length, 1);
 });

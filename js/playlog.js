@@ -55,7 +55,7 @@ export function setRecent(log, games, now) {
   return { ...log, recent: { at: now, games: map } };
 }
 
-export const PERIODS = { week: 7, twoWeeks: 14, month: 30 };
+export const PERIODS = { twoWeeks: 14, fourWeeks: 28 };
 
 // Minutes per game in the last `days` days (today included).
 function fromLog(log, days, now) {
@@ -71,9 +71,9 @@ function fromLog(log, days, now) {
 // Games played in a period: [{ id, minutes }], most played first.
 // `complete` is false while the log is younger than the period. Steam's
 // two-week numbers fill in what the log cannot know yet (they are exact for
-// two weeks and a lower bound for a month), when they are fresh.
+// two weeks and a lower bound for four), when they are fresh.
 export function playedIn(log, period, now = Date.now()) {
-  const days = PERIODS[period] || 7;
+  const days = PERIODS[period] || 14;
   const map = fromLog(log, days, now);
   const freshRecent = log.recent.at && now - log.recent.at < 2 * DAY;
   if (freshRecent && days >= 14) {
