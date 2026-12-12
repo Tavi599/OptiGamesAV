@@ -58,7 +58,7 @@ async function items(ids) {
   return out;
 }
 
-const uaKey = appId => new Request(`https://optigames-cache/uafiles/${appId}`);
+const uaKey = appId => new Request(`https://optigames-cache/uafiles2/${appId}`);
 
 async function uaFiles(env, appId) {
   const cache = caches.default;

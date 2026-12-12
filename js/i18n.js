@@ -219,6 +219,8 @@ export const DICT = {
   'offers.ignoredEmpty': ['Nothing ignored yet. Use "Ignore" in a game card.', 'Ігнор порожній. Додай гру кнопкою «Ігнорувати» в картці.'],
   'offers.unignore': ['Remove', 'Прибрати'],
   'card.uaSteam.use': ['Mark as fan translation', 'Позначити як українізатор'],
+  'card.uaSteam.not': ['Not a translation', 'Не українізатор'],
+  'card.uaSteam.hidden': ['Show hidden ({n})', 'Показати приховані ({n})'],
   'card.uaSteam.used': ['marked', 'позначено'],
   'card.findLbk.copied': ['Title copied: paste it into the LBK catalog search', 'Назву скопійовано: встав її в пошук каталогу LBK'],
   'card.fanUrl': ['Link to the fan translation', 'Посилання на українізатор'],
