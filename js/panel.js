@@ -2,7 +2,7 @@
 // on every change (nothing to lose by closing); a new one is saved by "Done".
 import { t, genreName, getLang } from './i18n.js';
 import { STATUSES, MARKS, SOURCES, GENRES, SCORE_MAX } from './schema.js';
-import { esc, fmtScore, toggleHalf, steamAppIdFrom, steamStoreUrl, coverUrls, entryId, sanitize } from './logic.js';
+import { esc, fmtScore, toggleHalf, steamAppIdFrom, steamStoreUrl, lbkSearchUrl, safeUrl, coverUrls, entryId, sanitize } from './logic.js';
 import { icon, openPanel, closePanel, coverImg, toast } from './ui.js';
 import { store } from './store.js';
 import { priorityPlace, priorityPatches } from './lists.js';
@@ -84,6 +84,7 @@ export function openGame(id) {
 
       <span class="lbl">${esc(t('card.marks'))}</span>
       <div class="chips wrapchips">${MARKS.map(m => `<button type="button" class="chip${draft[m] ? ' on' : ''}" data-mark="${m}" aria-pressed="${draft[m]}">${esc(t('mark.' + m))}</button>`).join('')}</div>
+      ${draft.title ? `<a class="btn ghost sm lbk" href="${esc(safeUrl(lbkSearchUrl(draft.title)))}" target="_blank" rel="noopener noreferrer">${icon('external')}${esc(t('card.findLbk'))}</a>` : ''}
       ${draft.uaFanTranslation ? `
         <label class="lbl" for="f-fan">${esc(t('card.fanUrl'))}</label>
         <input class="inp" id="f-fan" value="${esc(draft.uaFanTranslationUrl)}" placeholder="https://…" inputmode="url">` : ''}

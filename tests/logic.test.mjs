@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { clampScore, toggleHalf, fmtScore, steamAppIdFrom, safeUrl, sanitize, mergeEntry, coverUrls,
-  entryId, makeBackup, readBackup } from '../js/logic.js';
+  entryId, makeBackup, readBackup, lbkSearchUrl } from '../js/logic.js';
 
 test('clampScore keeps 1..10 in steps of 0.5', () => {
   assert.equal(clampScore(7), 7);
@@ -88,6 +88,14 @@ test('backup round trip', () => {
   const entry = sanitize({ id: 'steam:620', title: 'Portal 2', score: 10, updated: 1 });
   assert.deepEqual(readBackup(JSON.parse(JSON.stringify(makeBackup([entry], 7)))), [entry]);
   assert.equal(readBackup({ entries: [] }), null);
+});
+
+test('lbkSearchUrl searches LBK Launcher site by title', () => {
+  assert.equal(lbkSearchUrl(''), '');
+  assert.equal(lbkSearchUrl('  '), '');
+  const u = new URL(lbkSearchUrl('Alien: Isolation & Co'));
+  assert.equal(u.hostname, 'www.google.com');
+  assert.equal(u.searchParams.get('q'), 'site:lbklauncher.com Alien: Isolation & Co');
 });
 
 test('covers: hashed Steam picture path from store data comes after own link', () => {
