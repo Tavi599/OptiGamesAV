@@ -1,8 +1,8 @@
 // Library screen: toolbar (search, status, filters, sort) and the cover grid.
 import { t, genreName } from './i18n.js';
-import { STATUSES, MARKS, SOURCES, GENRES, FAMILY_VIEWS } from './schema.js';
+import { STATUSES, MARKS, SOURCES, GENRES, SHELVES, DEFAULT_SHELVES } from './schema.js';
 import { esc, fmtScore, fmtHours, coverUrls, hasMark, uaFileId } from './logic.js';
-import { SORTS, visibleGames, statusCounts, favoriteCount, familyCounts, isFiltered, DEFAULT_VIEW, DECK_KEYS, deckKey, UA_KEYS, UA_MARKS } from './filters.js';
+import { SORTS, visibleGames, statusCounts, favoriteCount, shelfCounts, viewShelves, toggleShelf, entryShelves, showStoreBadges, isFiltered, DEFAULT_VIEW, DECK_KEYS, deckKey, UA_KEYS, UA_MARKS } from './filters.js';
 import { icon, coverImg, toast } from './ui.js';
 import { store } from './store.js';
 import { openGame } from './panel.js';
@@ -63,12 +63,16 @@ const deckBadge = e => {
 // Colour of the Steam review badge, like Steam's own: blue / yellow / red.
 export const reviewTone = p => (p >= 70 ? 'good' : p >= 40 ? 'mixed' : 'bad');
 
-function card(e) {
+// Which store a game is from (Steam, Epic or both), when both are shown.
+const storeBadges = e => entryShelves(e).filter(x => x === 'steam' || x === 'epic')
+  .map(x => `<span class="badge store st-${x}" title="${esc(t('source.' + x))}">${esc(t('shelf.badge.' + x))}</span>`).join('');
+
+function card(e, stores = false) {
   const hours = fmtHours(e.playtimeMinutes);
   return `<button class="tile" type="button" data-open="${esc(e.id)}">
     <div class="cover">${coverImg(coverUrls(e), e.title)}
       ${e.score ? `<span class="score">${icon('star')}${esc(fmtScore(e.score))}</span>` : ''}
-      <span class="badges">${e.family ? `<span class="badge fam" title="${esc(t('family.badge.title'))}">${icon('family')}</span>` : ''}${e.favorite ? `<span class="badge fav" title="${esc(t('favorite'))}">${icon('bookmark')}</span>` : ''}${store.isRuDev(e.steamAppId, e) ? `<span class="badge ru" title="${esc(t('ru.title'))}">RU</span>` : ''}${deckBadge(e)}${markBadges(e)}</span>
+      <span class="badges">${stores ? storeBadges(e) : ''}${e.family ? `<span class="badge fam" title="${esc(t('family.badge.title'))}">${icon('family')}</span>` : ''}${e.favorite ? `<span class="badge fav" title="${esc(t('favorite'))}">${icon('bookmark')}</span>` : ''}${store.isRuDev(e.steamAppId, e) ? `<span class="badge ru" title="${esc(t('ru.title'))}">RU</span>` : ''}${deckBadge(e)}${markBadges(e)}</span>
       ${e.steam?.reviewPercent ? `<span class="review rv-${reviewTone(e.steam.reviewPercent)}" title="${esc(t('review.' + e.steam.reviewScore))}">${e.steam.reviewPercent}%</span>` : ''}
       ${hours ? `<span class="hours">${icon('clock')}${esc(hours)} ${esc(t('h'))}</span>` : ''}
     </div>
@@ -87,17 +91,22 @@ export function renderLibrary(root) {
   const all = store.list();
   const counts = statusCounts(all, view);
   const games = visibleGames(all, view);
-  const fam = familyCounts(all, view);
-  // The family switch appears once there are family games at all.
-  const familyChips = fam.only ? `<div class="chips family-chips" role="group" aria-label="${esc(t('family.filter'))}">
-      ${FAMILY_VIEWS.map(f => chip((view.family || 'hide') === f, `data-family="${f}"`, t('family.view.' + f), fam[f])).join('')}
+  const shelfN = shelfCounts(all, view);
+  const shown = viewShelves(view);
+  const stores = showStoreBadges(view);
+  // Shelf switches (Steam / Epic / other / family): appear once games sit on
+  // more than one shelf; a shelf with no games gets no switch.
+  const present = shelfCounts(all, { shelves: SHELVES });
+  const usedShelves = SHELVES.filter(x => present[x]);
+  const familyChips = usedShelves.length > 1 ? `<div class="chips family-chips" role="group" aria-label="${esc(t('shelf.filter'))}">
+      ${usedShelves.map(x => chip(shown.includes(x), `data-shelf="${x}"`, t('shelf.' + x), shelfN[x])).join('')}
     </div>` : '';
   const sortOptions = SORTS.map(s => `<option value="${s.id}"${s.id === view.sort ? ' selected' : ''}>${esc(t('sort.' + s.id))}</option>`).join('');
 
   const active = store.settings.collections.find(c => sameView(c.view, view));
   const canSave = !active && isFiltered(view);
   const clean = store.settings.cleanCovers === true;
-  const extraFilters = view.marks.length + view.genres.length + (view.source !== 'all' ? 1 : 0) + (DECK_KEYS.includes(view.deck) ? 1 : 0) + (UA_KEYS.includes(view.ua) ? 1 : 0) + ((view.family || 'hide') !== 'hide' ? 1 : 0);
+  const extraFilters = view.marks.length + view.genres.length + (view.source !== 'all' ? 1 : 0) + (DECK_KEYS.includes(view.deck) ? 1 : 0) + (UA_KEYS.includes(view.ua) ? 1 : 0) + (shown.join() !== DEFAULT_SHELVES.join() ? 1 : 0);
   root.innerHTML = `
   ${active ? `<div class="colbar"><b>${esc(t('col.active', { name: active.name }))}</b><button type="button" class="linkbtn" id="col-close">${esc(t('col.close'))}</button></div>` : ''}
   <section class="toolbar">
@@ -138,7 +147,7 @@ export function renderLibrary(root) {
       <form class="colform" id="col-form" hidden><input class="inp" id="col-name" maxlength="60" placeholder="${esc(t('col.name.ph'))}" aria-label="${esc(t('col.name'))}"><button class="btn sm primary" type="submit">${esc(t('col.create'))}</button><button class="btn sm ghost" type="button" id="col-cancel">${esc(t('cancel'))}</button></form>` : ''}
   </section>
   <p class="count">${esc(t('lib.count', { n: games.length }))}</p>
-  ${games.length ? `<div class="grid${clean ? ' clean' : ''}">${games.map(card).join('')}</div>`
+  ${games.length ? `<div class="grid${clean ? ' clean' : ''}">${games.map(e => card(e, stores)).join('')}</div>`
     : all.length ? `<div class="empty"><p>${esc(t('lib.nothing'))}</p></div>` : welcome()}`;
 
   const wform = root.querySelector('#w-form');
@@ -152,7 +161,7 @@ export function renderLibrary(root) {
   const q = root.querySelector('#q');
   q.oninput = () => { store.settings.view.q = q.value; rerenderGrid(root); store.setSetting('view', store.settings.view); };
   root.querySelectorAll('[data-status]').forEach(b => { b.onclick = () => store.setView({ status: b.dataset.status }); });
-  root.querySelectorAll('[data-family]').forEach(b => { b.onclick = () => store.setView({ family: b.dataset.family }); });
+  root.querySelectorAll('[data-shelf]').forEach(b => { b.onclick = () => store.setView({ shelves: toggleShelf(view, b.dataset.shelf) }); });
   root.querySelector('[data-fav]').onclick = () => store.setView({ favorite: !view.favorite });
   root.querySelectorAll('[data-mark]').forEach(b => {
     b.onclick = () => store.setView({ marks: toggle(view.marks, b.dataset.mark) });
@@ -173,7 +182,7 @@ export function renderLibrary(root) {
   root.querySelector('#ua').onchange = e => store.setView({ ua: e.target.value });
   const reset = root.querySelector('#reset');
   const colClose = root.querySelector('#col-close');
-  if (colClose) colClose.onclick = () => store.setView({ ...DEFAULT_VIEW, sort: view.sort, dir: view.dir });
+  if (colClose) colClose.onclick = () => store.setView({ ...DEFAULT_VIEW, shelves: [...DEFAULT_SHELVES], sort: view.sort, dir: view.dir });
   const colSave = root.querySelector('#col-save');
   if (colSave) {
     const form = root.querySelector('#col-form');
@@ -187,7 +196,7 @@ export function renderLibrary(root) {
       toast(t('col.saved', { name }));
     };
   }
-  if (reset) reset.onclick = () => store.setView({ ...DEFAULT_VIEW, family: view.family, sort: view.sort, dir: view.dir });
+  if (reset) reset.onclick = () => store.setView({ ...DEFAULT_VIEW, shelves: viewShelves(view), sort: view.sort, dir: view.dir });
   for (const id of ['#add', '#add2']) { const b = root.querySelector(id); if (b) b.onclick = () => openGame(null); }
   bindTiles(root);
 }
@@ -206,7 +215,7 @@ function rerenderGrid(root) {
     return;
   }
   root.querySelector('.count').textContent = t('lib.count', { n: games.length });
-  grid.innerHTML = games.map(card).join('');
+  grid.innerHTML = games.map(e => card(e, showStoreBadges(store.settings.view))).join('');
   bindTiles(root);
 }
 const bindTiles = root => root.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => openGame(b.dataset.open); });

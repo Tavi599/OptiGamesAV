@@ -14,6 +14,7 @@ const route = () => (location.hash.replace(/^#\/?/, '') in ROUTES ? location.has
 const renderPage = () => (ROUTES[route()] || renderLibrary)(app);
 import { syncNow, startAutoSync, onSyncState, syncState, proxyReady, familyState, familyToken } from './steam.js';
 import { tokenFromInput, tokenInfo } from './steamsync.js';
+import { parseEpicFiles, planEpicImport } from './epic.js';
 import { driveReady, driveState, onDriveState, driveAccount, driveSignedIn, signIn, signOut, syncDrive, startDriveSync } from './gdrive.js';
 import { RU_CURATORS, ignoredList } from './ru.js';
 import { MAIN_ID, PIN_MAX, renameProfile, removeProfile, setActive, checkName, checkPin, makePin, verifyPin, setPin, signOut as signOutLocal, needsSignIn } from './profiles.js';
@@ -68,6 +69,8 @@ function renderTop() {
         <hr>
         <div class="steam-box" id="family-box"></div>
         <hr>
+        <div class="steam-box" id="epic-box"></div>
+        <hr>
         <div class="steam-box" id="offers-box"></div>
         <hr>
         <button type="button" id="export">${icon('download')}${esc(t('menu.export'))}</button>
@@ -83,6 +86,7 @@ function renderTop() {
   renderGoogleBox();
   renderSteamBox();
   renderFamilyBox();
+  renderEpicBox();
   renderOffersBox();
   top.querySelector('#export').onclick = exportBackup;
   // Installed app (no browser bar): its own back / forward buttons.
@@ -280,6 +284,55 @@ function renderFamilyBox() {
 }
 
 // Recommendations and deals: hide games by Russian developers; the ignore list.
+// Epic Games library from a file Heroic Games Launcher (or Legendary) keeps:
+// Epic has no public API for it. Imported games never overwrite what the
+// person set, and a game already in the list under the same title is skipped.
+const HEROIC_URL = 'https://heroicgameslauncher.com/';
+const HEROIC_DIR = '%APPDATA%\\heroic\\store_cache';
+let epicResult = null; // null | { bad } | { added, dupes, known, at }
+function renderEpicBox() {
+  const box = top.querySelector('#epic-box');
+  if (!box) return;
+  const r = epicResult;
+  let status = '';
+  if (r?.bad) status = `<p class="err">${esc(t('epic.bad'))}</p>`;
+  else if (r) status = `<p class="small muted">${esc(t('epic.done', { n: r.added, d: r.dupes, k: r.known, time: fmtTime(r.at) }))}</p>`;
+  box.innerHTML = `<b>${esc(t('epic.title'))}</b>
+    <ol class="small">
+      <li><a href="${HEROIC_URL}" target="_blank" rel="noopener noreferrer">${esc(t('epic.step1'))}</a></li>
+      <li>${esc(t('epic.step2'))}</li>
+      <li>${esc(t('epic.step3'))} <code class="copy" title="${esc(t('epic.copy'))}">${esc(HEROIC_DIR)}</code></li>
+      <li>${esc(t('epic.step4'))}</li>
+    </ol>
+    <div class="row"><button type="button" class="btn sm primary" id="epic-file">${icon('upload')}${esc(t('epic.choose'))}</button></div>
+    ${status}
+    <p class="small muted">${esc(t('epic.hint'))}</p>`;
+  const code = box.querySelector('code.copy');
+  code.onclick = () => navigator.clipboard?.writeText(HEROIC_DIR).then(() => toast(t('epic.copied')), () => {});
+  box.querySelector('#epic-file').onclick = () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.accept = 'application/json,.json';
+    input.onchange = async () => {
+      const files = [...input.files];
+      if (!files.length) return;
+      const texts = await Promise.all(files.map(f => f.text().catch(() => '')));
+      const { games } = parseEpicFiles(texts);
+      if (!games.length) { epicResult = { bad: true }; renderEpicBox(); toast(t('epic.bad')); return; }
+      const plan = planEpicImport(store.all(), games);
+      // Like Steam data: does not bump `updated`, so the person's edits on
+      // any device win over a fresh import.
+      store.applySteam(plan);
+      for (const id of plan.remove) store.remove(id);
+      epicResult = { added: plan.add.length, dupes: plan.dupes, known: plan.known, at: Date.now() };
+      renderEpicBox();
+      toast(t('epic.added', { n: plan.add.length }));
+    };
+    input.click();
+  };
+}
+
 function renderOffersBox() {
   const box = top.querySelector('#offers-box');
   if (!box) return;

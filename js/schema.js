@@ -9,7 +9,8 @@ import { GENRE_NAMES } from './i18n.js';
 // v4: priority (place in the "play next" queue, 0 = not in it); backups carry collections.
 // v5: family (a game from the Steam family library, shown apart from own games).
 // v6: ruMark (the person's word on "Russian developers": '', 'yes', 'no'); cloud file carries the ignore list.
-export const SCHEMA_VERSION = 6;
+// v7: epicApp (Epic Games app name: the game is in the person's Epic library, imported from a file).
+export const SCHEMA_VERSION = 7;
 
 // Order = order of the chips in the game card and in the status filter.
 export const STATUSES = ['playing', 'planned', 'considering', 'dropped'];
@@ -25,6 +26,11 @@ export const LIMITS = { title: 200, note: 4000, url: 2000, genres: 12 };
 
 // Steam Deck compatibility as Steam reports it.
 // Family library in the list: hidden (default), together with own games, or alone.
+// (old view key `family`, still read from saved views and collections)
 export const FAMILY_VIEWS = ['hide', 'with', 'only'];
+// Shelves of the library: switches above the list, any mix of them. A game can
+// sit on two (bought on Steam and on Epic). Family = Steam family library.
+export const SHELVES = ['steam', 'epic', 'other', 'family'];
+export const DEFAULT_SHELVES = ['steam', 'other'];
 
 export const DECK = { unknown: 0, unsupported: 1, playable: 2, verified: 3 };

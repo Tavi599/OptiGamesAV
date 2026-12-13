@@ -1,7 +1,7 @@
 // Filter and sort registry. A new sort or filter is one object here; the
 // library toolbar picks it up by itself. Pure: entries and view come in as
 // arguments. Covered by tests/filters.test.mjs.
-import { STATUSES, MARKS, FAMILY_VIEWS } from './schema.js';
+import { STATUSES, MARKS, SHELVES, DEFAULT_SHELVES } from './schema.js';
 import { genreName } from './i18n.js';
 import { hasMark } from './logic.js';
 
@@ -53,11 +53,32 @@ export const deckKey = e => DECK_KEYS[e.steam?.deck || 0] || 'unknown';
 // current language (so "стратегія" finds strategy games).
 const haystack = e => [e.title, e.note, ...e.genres.map(genreName), ...e.genres].join(' ').toLowerCase();
 
+// Shelves a game sits on: family games only on "family" (plus Epic if the
+// person owns it there); own games on Steam and/or Epic, else "other".
+export function entryShelves(e) {
+  const out = [];
+  if (e.family) out.push('family');
+  else if (e.source === 'steam' || e.steamAppId) out.push('steam');
+  if (e.source === 'epic' || e.epicApp) out.push('epic');
+  if (!out.length) out.push('other');
+  return out;
+}
+
+// Shelves a view shows. Views saved before shelves have `family` instead:
+// hide = own games, with = own + family, only = family.
+export function viewShelves(view) {
+  const list = Array.isArray(view?.shelves) ? SHELVES.filter(x => view.shelves.includes(x)) : [];
+  if (list.length) return list;
+  if (view?.family === 'only') return ['family'];
+  if (view?.family === 'with') return [...DEFAULT_SHELVES, 'family'];
+  return [...DEFAULT_SHELVES];
+}
+
 export function matches(entry, view) {
   const v = { ...DEFAULT_VIEW, ...view };
-  // Family games do not clutter the own list: shown only when asked.
-  const family = FAMILY_VIEWS.includes(v.family) ? v.family : 'hide';
-  if (family === 'hide' ? entry.family : family === 'only' && !entry.family) return false;
+  // Family and Epic games do not clutter the Steam list: shown only when asked.
+  const shelves = viewShelves(v);
+  if (!entryShelves(entry).some(x => shelves.includes(x))) return false;
   if (v.status !== 'all' && entry.status !== v.status) return false;
   if (v.favorite && !entry.favorite) return false;
   if (v.source !== 'all' && entry.source !== v.source) return false;
@@ -90,17 +111,26 @@ export function statusCounts(entries, view) {
   return counts;
 }
 
-// Count for the family chips: every filter except the family one itself.
-export function familyCounts(entries, view) {
-  const rest = { ...DEFAULT_VIEW, ...view, family: 'with' };
-  const counts = { hide: 0, with: 0, only: 0 };
+// Count for the shelf chips: every filter except the shelves themselves.
+export function shelfCounts(entries, view) {
+  const rest = { ...DEFAULT_VIEW, ...view, shelves: SHELVES };
+  const counts = Object.fromEntries(SHELVES.map(x => [x, 0]));
   for (const e of entries) {
     if (e.deleted || !matches(e, rest)) continue;
-    counts.with++;
-    counts[e.family ? 'only' : 'hide']++;
+    for (const x of entryShelves(e)) counts[x]++;
   }
   return counts;
 }
+
+// Turning one shelf on or off; the last one shown stays on.
+export function toggleShelf(view, shelf) {
+  const cur = viewShelves(view);
+  const next = cur.includes(shelf) ? cur.filter(x => x !== shelf) : SHELVES.filter(x => x === shelf || cur.includes(x));
+  return next.length ? next : cur;
+}
+
+// Store badges on covers: when Steam and Epic games are shown together.
+export const showStoreBadges = view => { const s = viewShelves(view); return s.includes('steam') && s.includes('epic'); };
 
 // Count for the favourites chip: every filter except the favourite one itself.
 export function favoriteCount(entries, view) {
