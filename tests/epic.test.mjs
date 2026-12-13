@@ -277,3 +277,24 @@ test('"show more" loosens hidden gems and masterpieces', async () => {
   assert.equal(pickMoreMax('gems'), 2);
   assert.equal(pickMoreMax('all'), 0);
 });
+
+test('pickReason says why a game is in a pick', async () => {
+  const { pickReason, tasteContext, DEFAULT_VIEW } = await import('../js/filters.js');
+  const g = (id, title, tagIds, extra = {}) => sanitize({ id: `steam:${id}`, title, source: 'steam', steam: { tagIds, reviewPercent: 90, reviewCount: 500 }, ...extra });
+  const list = [
+    g(1, 'Fav One', [1662, 50], { favorite: true }),
+    g(2, 'Fav Two', [1662, 51], { favorite: true }),
+    g(3, 'Fav Three', [1667, 60], { favorite: true }),
+    g(4, 'Candidate', [1662, 50]),
+  ];
+  const view = { ...DEFAULT_VIEW, pick: 'likeFav' };
+  const r = pickReason(list[3], view, tasteContext(list, 'likeFav', view));
+  assert.equal(r.pick, 'likeFav');
+  assert.ok(r.match > 0 && r.match <= 100);
+  assert.deepEqual(r.like, ['Fav One', 'Fav Two']);
+  assert.ok(r.genres.includes('survival'));
+  // Gems: the strictest bar the game passes.
+  const gem = g(5, 'Gem', [1], { steam: { tagIds: [1], reviewPercent: 82, reviewCount: 4000 } });
+  assert.deepEqual(pickReason(gem, { ...DEFAULT_VIEW, pick: 'gems', pickMore: 1 }).step, { minPercent: 80, minCount: 50, maxCount: 10000 });
+  assert.equal(pickReason(gem, { ...DEFAULT_VIEW, pick: 'all' }), null);
+});

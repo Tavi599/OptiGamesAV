@@ -4,7 +4,7 @@ import { isEpicExclusive } from './epic.js';
 import { genreGroups } from './genres.js';
 import { STATUSES, MARKS, SHELVES, DEFAULT_SHELVES } from './schema.js';
 import { esc, fmtScore, fmtHours, coverUrls, hasMark, uaFileId } from './logic.js';
-import { SORTS, visibleGames, statusCounts, favoriteCount, PICKS, pickMoreMax, pickCounts, MIN_REVIEWS, RANGES, sanitizeRanges, shelfCounts, viewShelves, toggleShelf, entryShelves, showStoreBadges, isFiltered, DEFAULT_VIEW, DECK_KEYS, deckKey, UA_KEYS, UA_MARKS } from './filters.js';
+import { SORTS, visibleGames, pickReason, tasteContext, statusCounts, favoriteCount, PICKS, pickMoreMax, pickCounts, MIN_REVIEWS, RANGES, sanitizeRanges, shelfCounts, viewShelves, toggleShelf, entryShelves, showStoreBadges, isFiltered, DEFAULT_VIEW, DECK_KEYS, deckKey, UA_KEYS, UA_MARKS } from './filters.js';
 import { icon, coverImg, toast } from './ui.js';
 import { store } from './store.js';
 import { openGame } from './panel.js';
@@ -69,9 +69,9 @@ export const reviewTone = p => (p >= 70 ? 'good' : p >= 40 ? 'mixed' : 'bad');
 const storeBadges = e => entryShelves(e).filter(x => x === 'steam' || x === 'epic')
   .map(x => `<span class="badge store st-${x}" title="${esc(t('source.' + x))}">${esc(t('shelf.badge.' + x))}</span>`).join('');
 
-function card(e, stores = false) {
+function card(e, stores = false, why = null) {
   const hours = fmtHours(e.playtimeMinutes);
-  return `<button class="tile" type="button" data-open="${esc(e.id)}">
+  return `<button class="tile" type="button" data-open="${esc(e.id)}"${why ? ` title="${esc(why.full)}"` : ''}>
     <div class="cover">${coverImg(coverUrls(e), e.title)}
       ${e.score ? `<span class="score">${icon('star')}${esc(fmtScore(e.score))}</span>` : ''}
       <span class="badges">${stores ? storeBadges(e) : ''}${e.family ? `<span class="badge fam" title="${esc(t('family.badge.title'))}">${icon('family')}</span>` : ''}${e.favorite ? `<span class="badge fav" title="${esc(t('favorite'))}">${icon('bookmark')}</span>` : ''}${store.isRuDev(e.steamAppId, e) ? `<span class="badge ru" title="${esc(t('ru.title'))}">RU</span>` : ''}${deckBadge(e)}${markBadges(e)}</span>
@@ -80,7 +80,38 @@ function card(e, stores = false) {
       ${hours ? `<span class="hours">${icon('clock')}${esc(hours)} ${esc(t('h'))}</span>` : ''}
     </div>
     <span class="tile-name"><i class="dot st-${e.status}"></i><span>${esc(e.title)}</span></span>
+    ${why ? `<span class="tile-why">${esc(why.short)}</span>` : ''}
   </button>`;
+}
+
+// Under a pick, every tile says why it is there: a short line (seen on phones too)
+// and the full reason on hover. → (entry, index) → { short, full } | null.
+const fmtNum = n => Number(n || 0).toLocaleString(getLang() === 'uk' ? 'uk-UA' : 'en-GB');
+function pickWhy(all, view) {
+  const pick = PICKS.includes(view.pick) || view.pick === 'taste' ? view.pick : '';
+  if (!pick) return () => null;
+  const ctx = pick === 'gems' || pick === 'acclaimed' ? null : tasteContext(all, pick === 'taste' ? 'likeScore' : pick, view);
+  const sort = t('sort.' + view.sort);
+  return (e, i) => {
+    const r = pickReason(e, view, ctx);
+    if (!r) return null;
+    const full = [t('why.place', { n: i + 1, sort })];
+    const short = [];
+    if (r.match !== undefined) {
+      full.push(t('why.match', { p: r.match }));
+      short.push(t('why.short.match', { p: r.match }));
+      if (r.like?.length) { full.push(t('why.like', { list: r.like.join(', ') })); short.push(t('why.short.like', { title: r.like[0] })); }
+      if (r.genres?.length) full.push(t('why.genres', { list: r.genres.map(genreName).join(', ') }));
+      if (r.n) full.push(t('why.reviews', { p: r.p, n: fmtNum(r.n) }));
+    } else if (r.step) {
+      full.push(t('why.reviews', { p: r.p, n: fmtNum(r.n) }));
+      full.push(r.pick === 'gems'
+        ? t('why.gems', { min: r.step.minPercent, from: fmtNum(r.step.minCount), to: fmtNum(r.step.maxCount) })
+        : t('why.acclaimed', { min: r.step.minPercent, from: fmtNum(r.step.minCount) }));
+      short.push(t('why.short.reviews', { n: fmtNum(r.n) }));
+    }
+    return { short: `№${i + 1} · ${short.join(' · ')}`, full: full.join('\n') };
+  };
 }
 
 // Hover hint on a shelf switch: when that library was last synced / imported.
@@ -105,6 +136,7 @@ export function renderLibrary(root) {
   const all = store.list();
   const counts = statusCounts(all, view);
   const games = visibleGames(all, view);
+  const why = pickWhy(all, view);
   const shelfN = shelfCounts(all, view);
   const pickN = pickCounts(all, view);
   const shown = viewShelves(view);
@@ -178,7 +210,7 @@ export function renderLibrary(root) {
       <form class="colform" id="col-form" hidden><input class="inp" id="col-name" maxlength="60" placeholder="${esc(t('col.name.ph'))}" aria-label="${esc(t('col.name'))}"><button class="btn sm primary" type="submit">${esc(t('col.create'))}</button><button class="btn sm ghost" type="button" id="col-cancel">${esc(t('cancel'))}</button></form>` : ''}
   </section>
   <p class="count">${esc(t('lib.count', { n: games.length }))}</p>
-  ${games.length ? `<div class="grid${clean ? ' clean' : ''}">${games.map(e => card(e, stores)).join('')}</div>${moreButton(all, view, games.length)}`
+  ${games.length ? `<div class="grid${clean ? ' clean' : ''}">${games.map((e, i) => card(e, stores, why(e, i))).join('')}</div>${moreButton(all, view, games.length)}`
     : all.length ? `<div class="empty"><p>${esc(t('lib.nothing'))}</p></div>` : welcome()}`;
 
   const wform = root.querySelector('#w-form');
@@ -259,7 +291,9 @@ function moreButton(all, view, n) {
 // Typing in search redraws only the grid, so the input keeps focus.
 function rerenderGrid(root) {
   const view = store.settings.view;
-  const games = visibleGames(store.list(), view);
+  const all = store.list();
+  const games = visibleGames(all, view);
+  const why = pickWhy(all, view);
   const grid = root.querySelector('.grid');
   if (!grid || !games.length) {
     // Switching between the grid and the empty state: full redraw, keep the caret.
@@ -270,7 +304,7 @@ function rerenderGrid(root) {
     return;
   }
   root.querySelector('.count').textContent = t('lib.count', { n: games.length });
-  grid.innerHTML = games.map(e => card(e, showStoreBadges(store.settings.view))).join('');
+  grid.innerHTML = games.map((e, i) => card(e, showStoreBadges(view), why(e, i))).join('');
   bindTiles(root);
 }
 const bindTiles = root => root.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => openGame(b.dataset.open); });

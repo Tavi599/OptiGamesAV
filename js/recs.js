@@ -98,13 +98,13 @@ export function reviewQuality(item) {
 
 // Up to `n` games of the list that share the most taste with the candidate:
 // "similar to …".
-export function becauseOf(item, entries, n = 2) {
+export function becauseOf(item, entries, n = 2, weightOf = gameWeight) {
   const tags = new Map((item.tagIds || []).slice(0, TAGS_PER_GAME).map((tag, i) => [tag, decay(i)]));
-  return entries.filter(e => !e.deleted && gameWeight(e) > 0)
+  return entries.filter(e => !e.deleted && weightOf(e) > 0)
     .map(e => {
       let s = 0;
       tagsOf(e).forEach((tag, i) => { if (tags.has(tag)) s += tags.get(tag) * decay(i) * (GENERIC_TAGS.has(tag) ? GENERIC_FACTOR : 1); });
-      return { e, s: s * gameWeight(e) };
+      return { e, s: s * weightOf(e) };
     })
     .filter(x => x.s > 0)
     .sort((a, b) => b.s - a.s || a.e.title.localeCompare(b.e.title))
