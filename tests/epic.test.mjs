@@ -316,3 +316,18 @@ test('taste blend: own Steam games only; score, hours, recent play and tag share
   assert.equal(m([30]), 0);
   assert.equal(m([40]), 0);
 });
+
+test('taste parts can be switched off; the rest share the weight', async () => {
+  const { tasteContext } = await import('../js/filters.js');
+  const { sanitizeTasteOff } = await import('../js/recs.js');
+  const now = Date.UTC(2026, 11, 13);
+  const g = (id, tagIds, extra = {}) => sanitize({ id: `steam:${id}`, title: `G${id}`, source: 'steam', steam: { tagIds }, ...extra });
+  const list = [g(1, [10], { score: 10 }), g(2, [20], { playtimeMinutes: 300 * 60 })];
+  const m = (off, tags) => tasteContext(list, 'likeScore', { tasteOff: off }, now).match({ id: 'x' + tags + off, steam: { tagIds: tags } });
+  assert.ok(m([], [20]) > 0);
+  // Only scores: the hours-only game's tag says nothing.
+  assert.equal(m(['hours', 'recent', 'share'], [20]), 0);
+  assert.ok(m(['hours', 'recent', 'share'], [10]) > 0);
+  assert.deepEqual(sanitizeTasteOff(['lead', 'hours', 'recent', 'share']), []);
+  assert.deepEqual(sanitizeTasteOff(['x', 'hours']), ['hours']);
+});

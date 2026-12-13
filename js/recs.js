@@ -104,8 +104,19 @@ export const RECENT_DAYS = 28;
 const DAY_MS = 24 * 3600 * 1000;
 export const hoursSignal = e => { const h = (e.playtimeMinutes || 0) / 60; return h >= 1 ? Math.log2(1 + h) : 0; };
 export const recentSignal = (e, now) => (e.lastPlayed > 0 && now - e.lastPlayed <= RECENT_DAYS * DAY_MS ? 1 : 0);
-export function blendTaste(entries, lead, now = Date.now()) {
-  const signals = [lead, hoursSignal, e => recentSignal(e, now), () => 1];
+// The person can switch parts off (view.tasteOff); the rest share the weight. All off = all on.
+export const TASTE_PARTS = ['lead', 'hours', 'recent', 'share'];
+export const sanitizeTasteOff = off => {
+  const list = TASTE_PARTS.filter(k => Array.isArray(off) && off.includes(k));
+  return list.length < TASTE_PARTS.length ? list : [];
+};
+export function tasteSignals(lead, now, off = []) {
+  const all = { lead, hours: hoursSignal, recent: e => recentSignal(e, now), share: () => 1 };
+  const skip = sanitizeTasteOff(off);
+  return TASTE_PARTS.filter(k => !skip.includes(k)).map(k => all[k]);
+}
+export function blendTaste(entries, lead, now = Date.now(), off = []) {
+  const signals = tasteSignals(lead, now, off);
   const parts = signals.map(f => tasteWeights(entries, f));
   const sum = new Map();
   for (const part of parts) for (const [tag, w] of part) sum.set(tag, (sum.get(tag) || 0) + w / signals.length);
