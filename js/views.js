@@ -118,7 +118,7 @@ function pickWhy(all, view) {
 
 // Taste tuning: switch parts of the taste off (kept per list, also when filters are reset).
 // Shown while a taste pick or the "taste match" sort is on. The last part on cannot be switched off.
-function tasteTuner(view) {
+export function tasteTuner(view) {
   const pick = view.pick === 'taste' ? 'likeScore' : view.pick;
   if (!['likeFav', 'likeScore'].includes(pick) && view.sort !== 'match') return '';
   const off = sanitizeTasteOff(view.tasteOff);
@@ -130,6 +130,16 @@ function tasteTuner(view) {
       <p class="small muted">${esc(t('taste.hint'))}</p>
     </div>
   </details>`;
+}
+
+export function bindTasteTuner(root) {
+  root.querySelectorAll('[data-taste]').forEach(c => {
+    c.onchange = () => {
+      const off = [...root.querySelectorAll('[data-taste]')].filter(x => !x.checked).map(x => x.dataset.taste);
+      store.setView({ tasteOff: sanitizeTasteOff(off) });
+      root.querySelector('.taste-dd')?.setAttribute('open', '');
+    };
+  });
 }
 
 // Hover hint on a shelf switch: when that library was last synced / imported.
@@ -268,13 +278,7 @@ export function renderLibrary(root) {
       root.querySelector('.ranges-dd')?.setAttribute('open', '');
     };
   });
-  root.querySelectorAll('[data-taste]').forEach(c => {
-    c.onchange = () => {
-      const off = [...root.querySelectorAll('[data-taste]')].filter(x => !x.checked).map(x => x.dataset.taste);
-      store.setView({ tasteOff: sanitizeTasteOff(off) });
-      root.querySelector('.taste-dd')?.setAttribute('open', '');
-    };
-  });
+  bindTasteTuner(root);
   const more = root.querySelector('#pick-more');
   if (more) more.onclick = () => store.setView({ pickMore: (Number(view.pickMore) | 0) + 1 });
   root.querySelector('#minrev').onchange = e => store.setView({ minReview: Number(e.target.value) || 0 });

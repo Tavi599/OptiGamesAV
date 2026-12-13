@@ -109,3 +109,31 @@ test('money and cache helpers', () => {
   assert.deepEqual([sale.sets, sale.pages, sale.end], ['1.2', 1, false]);
   assert.equal(sanitizeDealsCache({ sale: { at: now, sets: '1', items: {}, pages: 3, end: true } }, now).sale.pages, 3);
 });
+
+test('deal picks: like my wishlist, taste picks, gems; reasons', async () => {
+  const { dealTaste, pickDeals, dealReason } = await import('../js/deals.js');
+  const row = (appId, title, tagIds, extra = {}) => ({ appId, title, tagIds, genres: [], reviewPercent: 90, reviewCount: 1000, pct: 50, final: 100, original: 200, record: '', ...extra });
+  const wish = [
+    { appId: 1, title: 'Wish A', tagIds: [1662, 50] },
+    { appId: 2, title: 'Wish B', tagIds: [1662, 51] },
+    { appId: 3, title: 'Wish C', tagIds: [1662, 52] },
+  ];
+  const rows = [row(1, 'Wish A', [1662, 50], { wishlist: true }), row(10, 'Close', [1662, 50]), row(11, 'Far', [9999]),
+    row(12, 'Mid', [1662, 7]), row(13, 'Other', [8888]), row(14, 'Other2', [7777])];
+  const wt = dealTaste('likeWish', [], wish);
+  const picked = pickDeals(rows, 'likeWish', wt, 0);
+  assert.deepEqual(picked.map(r => r.title), ['Close']);       // wishlist games themselves are left out
+  const why = dealReason(picked[0], 'likeWish', wt);
+  assert.ok(why.match > 0);
+  assert.deepEqual(why.like, ['Wish A', 'Wish B']);
+  assert.ok(why.genres.includes('survival'));
+  // Show more: a wider share.
+  assert.ok(pickDeals(rows, 'likeWish', wt, 4).length > 1);
+  // Gems: 85%+ and 50–3000 reviews.
+  assert.deepEqual(pickDeals([row(20, 'Gem', [1], { reviewPercent: 90, reviewCount: 800 }), row(21, 'Big', [1], { reviewCount: 50000 })], 'gems', null, 0).map(r => r.title), ['Gem']);
+  // Library taste: the deal closest to a favourite.
+  const lib = [1, 2, 3].map(i => ({ id: `steam:${100 + i}`, title: `Fav${i}`, source: 'steam', favorite: true, steam: { tagIds: [1662, 50] } }));
+  const ft = dealTaste('likeFav', lib, []);
+  assert.equal(pickDeals(rows.filter(r => !r.wishlist), 'likeFav', ft, 0)[0].title, 'Close');
+  assert.equal(dealReason(rows[1], 'gems', dealTaste('gems', lib, [])).like[0], 'Fav1');
+});

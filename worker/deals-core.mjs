@@ -31,7 +31,7 @@ const cents = v => {
   const n = Number(v);
   return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
 };
-// GetItems answer → { [appId]: { name, final, original, pct, ends, cover, header, genres,
+// GetItems answer → { [appId]: { name, final, original, pct, ends, cover, header, genres, tagIds,
 //   reviewPercent, reviewCount, reviewScore, uaOfficial, uaAudio } | null }.
 // Prices are in kopecks; original = final when there is no sale; null = not sold
 // in the Ukrainian store (or free, or unknown).
@@ -57,6 +57,8 @@ export function parsePrices(json) {
       cover: assetPath(it.assets, 'library_capsule'),
       header: assetPath(it.assets, 'header'),
       genres: meta?.genres || [],
+      // Steam tags (strongest first): taste match on the Deals page, also for wishlist games.
+      tagIds: (meta?.tagIds || []).slice(0, 10),
       reviewPercent: meta?.reviewPercent || 0, reviewCount: meta?.reviewCount || 0, reviewScore: meta?.reviewScore || 0,
       uaOfficial: Boolean(meta?.uaOfficial), uaAudio: Boolean(meta?.uaAudio),
     };
