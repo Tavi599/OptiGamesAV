@@ -4,7 +4,7 @@ import { esc, makeBackup, readBackup } from './logic.js';
 import { icon, toast } from './ui.js';
 import { store } from './store.js';
 import { startSelects } from './select.js';
-import { renderLibrary } from './views.js';
+import { renderLibrary, applyViewFromAddress } from './views.js';
 import { renderPriority, renderCollections, renderStats, renderRecs } from './pages.js';
 import { renderDeals } from './dealsview.js';
 
@@ -445,7 +445,9 @@ if (needsSignIn(store.profiles(), store.unlockedId()) || store.freshDevice() || 
 } else {
   startSelects();
   store.onChange(renderPage);
-  window.addEventListener('hashchange', () => { renderAll(); scrollTo(0, 0); });
+  // A link with a library view (#?status=…) opens the list with it.
+  window.addEventListener('hashchange', () => { applyViewFromAddress(); renderAll(); scrollTo(0, 0); });
+  applyViewFromAddress();
   renderAll();
   startAutoSync();
   startDriveSync();
