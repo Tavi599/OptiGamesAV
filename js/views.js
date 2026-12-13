@@ -97,7 +97,8 @@ export function renderLibrary(root) {
   // Shelf switches (Steam / Epic / other / family): appear once games sit on
   // more than one shelf; a shelf with no games gets no switch.
   const present = shelfCounts(all, { shelves: SHELVES });
-  const usedShelves = SHELVES.filter(x => present[x]);
+  // Chip order as the person asked: Steam, + family, Epic, other.
+  const usedShelves = ['steam', 'family', 'epic', 'other'].filter(x => present[x]);
   const familyChips = usedShelves.length > 1 ? `<div class="chips family-chips" role="group" aria-label="${esc(t('shelf.filter'))}">
       ${usedShelves.map(x => chip(shown.includes(x), `data-shelf="${x}"`, t('shelf.' + x), shelfN[x])).join('')}
     </div>` : '';
