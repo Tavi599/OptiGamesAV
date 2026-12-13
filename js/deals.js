@@ -145,9 +145,10 @@ export function fmtUah(kopecks, lang = 'uk') {
 
 export const fresh = (at, ttl, now) => Number(at) > 0 && now - at < ttl;
 
-// Which app ids need a price: no cached price or an old one.
+// Which app ids need a price: no cached price, an old one, or one from before
+// the proxy sent Steam tags (the "like my wishlist" pick needs them).
 export const needPrices = (cands, cache, now) =>
-  cands.map(c => c.appId).filter(id => !fresh(cache?.[id]?.at, PRICE_TTL, now));
+  cands.map(c => c.appId).filter(id => !fresh(cache?.[id]?.at, PRICE_TTL, now) || (cache[id].p && !Array.isArray(cache[id].p.tagIds)));
 
 // Which games on sale need their discount history (cached for LOWS_TTL).
 export const needLows = (appIds, cache, now) => appIds.filter(id => !fresh(cache?.[id]?.at, LOWS_TTL, now));

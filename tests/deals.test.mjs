@@ -100,6 +100,8 @@ test('money and cache helpers', () => {
   const cache = { 1: { at: now - 10 }, 2: { at: now - 2 * HOUR } };
   assert.deepEqual(needPrices([{ appId: 1 }, { appId: 2 }, { appId: 3 }], cache, now), [2, 3]);
   assert.deepEqual(needLows([1, 2, 3], cache, now), [3]);
+  // A fresh price from before Steam tags came with it is asked again.
+  assert.deepEqual(needPrices([{ appId: 1 }, { appId: 4 }, { appId: 5 }], { ...cache, 4: { at: now, p: { final: 1 } }, 5: { at: now, p: { final: 1, tagIds: [] } } }, now), [4]);
   const clean = sanitizeDealsCache({ prices: { 1: { at: now - 8 * DAY }, 2: { at: now - DAY } },
     wishlist: { steamId: 'bad', at: now, games: [] } }, now);
   assert.deepEqual(Object.keys(clean.prices), ['2']);

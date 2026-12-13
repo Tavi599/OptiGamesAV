@@ -148,13 +148,15 @@ export function renderDeals(root) {
   const opts = { genre: ui.genre, tasteOff: store.settings.view?.tasteOff || [] };
   const tastes = {};
   const tasteOf = p => (tastes[p] ||= dealTaste(p, store.list(), wish, opts));
-  const pickN = Object.fromEntries(DEAL_PICKS.map(p => [p, pickDeals(filtered, p, tasteOf(p), 0).length]));
+  // "Like my wishlist" looks beyond the wishlist itself, so the "Wishlist" source switch does not empty it.
+  const base = p => (p === 'likeWish' && ui.from === 'wishlist' ? filterDeals(every, { ...ui, from: 'all' }) : filtered);
+  const pickN = Object.fromEntries(DEAL_PICKS.map(p => [p, pickDeals(base(p), p, tasteOf(p), 0).length]));
   const taste = ui.pick !== 'all' ? tasteOf(ui.pick) : null;
-  const picked = ui.pick === 'all' ? filtered : pickDeals(filtered, ui.pick, taste, ui.pickMore);
+  const picked = ui.pick === 'all' ? filtered : pickDeals(base(ui.pick), ui.pick, taste, ui.pickMore);
   if (ui.sort === 'match') { const m = TASTE_PICKS.includes(ui.pick) ? taste : tasteOf(''); for (const r of picked) r.match = m.match(r); }
   const list = sortDeals(picked, ui.sort);
   const moreMax = dealPickMoreMax(ui.pick);
-  const morePick = moreMax && ui.pickMore < moreMax && pickDeals(filtered, ui.pick, taste, moreMax).length > list.length
+  const morePick = moreMax && ui.pickMore < moreMax && pickDeals(base(ui.pick), ui.pick, taste, moreMax).length > list.length
     ? `<div class="more-row"><button type="button" class="btn" id="deal-pick-more">${esc(t('pick.more'))}</button></div>` : '';
   const seg = (key, values, label) => `<div class="seg" role="group" aria-label="${esc(t(label))}">${values.map(v =>
     `<button type="button" data-${key}="${v}" class="${ui[key] === v ? 'on' : ''}" aria-pressed="${ui[key] === v}">${esc(t(`deals.${key}.${v}`))}</button>`).join('')}</div>`;
@@ -205,7 +207,7 @@ export function renderDeals(root) {
       const k = b.dataset.dpick;
       ui.pickMore = 0;
       if (ui.pick === k) ui.pick = 'all';
-      else { ui.pick = k; if (TASTE_PICKS.includes(k)) ui.sort = 'match'; }
+      else { ui.pick = k; if (TASTE_PICKS.includes(k)) ui.sort = 'match'; if (k === 'likeWish' && ui.from === 'wishlist') ui.from = 'all'; }
       renderDeals(root);
     };
   });
