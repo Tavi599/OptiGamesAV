@@ -114,6 +114,8 @@ export function sanitize(raw) {
     // A game from the Steam family library (someone else's copy): kept apart
     // from the person's own games.
     family: raw.family === true,
+    // Epic Games app name when the game is in the person's Epic library (epic.js); '' = not known there.
+    epicApp: EPIC_APP_RE.test(raw.epicApp) ? raw.epicApp : '',
     // "Game by Russian developers": '' = as the trusted Steam curators say (ru.js), 'yes' / 'no' = the person's word.
     ruMark: RU_MARKS.includes(raw.ruMark) ? raw.ruMark : '',
     score: clampScore(raw.score),
@@ -132,6 +134,8 @@ export function sanitize(raw) {
     updated: time(raw.updated),
   };
 }
+
+const EPIC_APP_RE = /^[\w.:-]{1,100}$/;
 
 // Store data from Steam (filled by sync, never by the person).
 const ASSET_RE = /^steam\/apps\/\d+\/[\w\-./]+\.(?:jpg|jpeg|png|webp)(?:\?t=\d+)?$/;
@@ -187,8 +191,11 @@ export function mergeEntry(local, incoming) {
   const inWins = (incoming.updated || 0) >= (local.updated || 0);
   const win = inWins ? incoming : local;
   const lose = inWins ? local : incoming;
-  if (win.deleted || lose.deleted || (lose.metaAt || 0) <= (win.metaAt || 0)) return win;
-  const out = { ...win };
+  if (win.deleted || lose.deleted) return win;
+  // Owning the game on Epic is never taken back by an older copy.
+  const epicApp = win.epicApp || lose.epicApp || '';
+  if ((lose.metaAt || 0) <= (win.metaAt || 0)) return epicApp === (win.epicApp || '') ? win : { ...win, epicApp };
+  const out = { ...win, epicApp };
   for (const k of STEAM_FIELDS) out[k] = lose[k];
   // An automatic status follows the fresher Steam data too.
   if (win.statusAuto && lose.statusAuto) out.status = lose.status;

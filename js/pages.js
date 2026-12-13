@@ -10,6 +10,7 @@ import { store } from './store.js';
 import { openGame } from './panel.js';
 import { reviewTone } from './views.js';
 import { DECK_KEYS } from './filters.js';
+import { SHELVES } from './schema.js';
 import { tasteWeights, seedSets, setsParam, rankRecs, sanitizeRecsView, entryFromRec, RECS_DECK, RECS_REVIEWS, RECS_SORTS } from './recs.js';
 import { discover, proxyReady } from './steam.js';
 import { entryId, steamStoreUrl } from './logic.js';
@@ -183,7 +184,7 @@ export function renderStats(root) {
   root.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => openGame(b.dataset.open); });
   root.querySelectorAll('[data-go]').forEach(b => {
     b.onclick = () => {
-      store.setView({ ...collectionView({}), family: withFamily ? 'with' : 'hide', ...JSON.parse(b.dataset.go) });
+      store.setView({ ...collectionView({}), shelves: SHELVES.filter(x => withFamily || x !== 'family'), ...JSON.parse(b.dataset.go) });
       location.hash = '';
     };
   });

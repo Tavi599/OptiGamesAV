@@ -223,9 +223,12 @@ textarea.inp{resize:vertical; min-height:80px}
 /* Family library */
 .badge.fam{display:grid; place-items:center; width:26px; height:26px; padding:0; color:#9fd3ff}
 .badge.fam .ic{width:15px; height:15px}
+.badge.store.st-steam{background:#1b2838; color:#c7d5e0; border:1px solid #66c0f4}
+.badge.store.st-epic{background:#f5f5f5; color:#121212; border:1px solid #121212}
 .family-chips{padding-right:8px; margin-right:4px; border-right:1px solid var(--line2)}
 .steam-box textarea.inp{min-height:64px; resize:vertical; font-size:12px}
 .steam-box ol{margin:4px 0; padding-left:18px}
+.steam-box code.copy{cursor:pointer; user-select:all; background:var(--chip, rgba(127,127,127,.15)); padding:1px 5px; border-radius:4px; font-size:12px; word-break:break-all}
 .steam-box ol li{margin:2px 0}
 
 /* Welcome card on an empty library */

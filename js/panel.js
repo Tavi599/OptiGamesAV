@@ -2,6 +2,7 @@
 // on every change (nothing to lose by closing); a new one is saved by "Done".
 import { t, genreName, getLang } from './i18n.js';
 import { STATUSES, MARKS, SOURCES, GENRES, SCORE_MAX } from './schema.js';
+import { epicStoreUrl } from './epic.js';
 import { esc, fmtScore, toggleHalf, steamAppIdFrom, steamStoreUrl, LBK_CATALOG_URL, safeUrl, coverUrls, entryId, sanitize } from './logic.js';
 import { icon, openPanel, closePanel, coverImg, toast } from './ui.js';
 import { store } from './store.js';
@@ -139,6 +140,7 @@ export function openGame(id) {
           <h2>${esc(draft.title || t('card.new'))}</h2>
           <p class="muted small">${esc(t('source.' + draft.source))}${draft.steamAppId ? ` · App ID ${draft.steamAppId}` : ''}</p>
           ${steamUrl ? `<a class="btn ghost sm" href="${esc(steamUrl)}" target="_blank" rel="noopener noreferrer">${icon('external')}${esc(t('card.openSteam'))}</a>` : ''}
+          ${!steamUrl && draft.source === 'epic' && draft.title ? `<a class="btn ghost sm" href="${esc(safeUrl(epicStoreUrl(draft.title)))}" target="_blank" rel="noopener noreferrer">${icon('external')}${esc(t('card.openEpic'))}</a>` : ''}
         </div>
       </div>
 

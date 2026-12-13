@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { planFamilySync, planSync, tokenFromInput, tokenInfo, DAY } from '../js/steamsync.js';
 import { tokenInfo as workerTokenInfo, parseFamilyGroup, parseSharedApps, sharedAppsUrl } from '../worker/steam-core.mjs';
-import { visibleGames, familyCounts } from '../js/filters.js';
+import { visibleGames, shelfCounts } from '../js/filters.js';
 import { sanitize } from '../js/logic.js';
 
 const NOW = Date.UTC(2026, 11, 12);
@@ -104,7 +104,7 @@ test('planSync: a bought family game becomes the person\'s own', () => {
   assert.equal(recent.meta[0].patch.family, undefined);
 });
 
-test('filters: family games are hidden by default, shown with "+ family" or alone', () => {
+test('filters: family games are hidden by default, shown with own games or alone (old and new views)', () => {
   const list = [
     { id: 'steam:1', title: 'Own', status: 'playing' },
     { id: 'steam:2', title: 'Family', status: 'considering', family: true },
@@ -113,6 +113,8 @@ test('filters: family games are hidden by default, shown with "+ family" or alon
   assert.deepEqual(names({}), ['Own']);
   assert.deepEqual(names({ family: 'with' }), ['Family', 'Own']);
   assert.deepEqual(names({ family: 'only' }), ['Family']);
-  assert.deepEqual(familyCounts(list, {}), { hide: 1, with: 2, only: 1 });
-  assert.deepEqual(familyCounts(list, { status: 'playing' }), { hide: 1, with: 1, only: 0 });
+  assert.deepEqual(names({ shelves: ['steam', 'family'] }), ['Family', 'Own']);
+  assert.deepEqual(names({ shelves: ['family'] }), ['Family']);
+  assert.deepEqual(shelfCounts(list, {}), { steam: 1, epic: 0, other: 0, family: 1 });
+  assert.deepEqual(shelfCounts(list, { status: 'playing' }), { steam: 1, epic: 0, other: 0, family: 0 });
 });
