@@ -4,7 +4,7 @@ import { isEpicExclusive } from './epic.js';
 import { genreGroups } from './genres.js';
 import { STATUSES, MARKS, SHELVES, DEFAULT_SHELVES } from './schema.js';
 import { esc, fmtScore, fmtHours, coverUrls, hasMark, uaFileId } from './logic.js';
-import { SORTS, visibleGames, statusCounts, favoriteCount, PICKS, MIN_REVIEWS, RANGES, sanitizeRanges, shelfCounts, viewShelves, toggleShelf, entryShelves, showStoreBadges, isFiltered, DEFAULT_VIEW, DECK_KEYS, deckKey, UA_KEYS, UA_MARKS } from './filters.js';
+import { SORTS, visibleGames, statusCounts, favoriteCount, PICKS, pickCounts, MIN_REVIEWS, RANGES, sanitizeRanges, shelfCounts, viewShelves, toggleShelf, entryShelves, showStoreBadges, isFiltered, DEFAULT_VIEW, DECK_KEYS, deckKey, UA_KEYS, UA_MARKS } from './filters.js';
 import { icon, coverImg, toast } from './ui.js';
 import { store } from './store.js';
 import { openGame } from './panel.js';
@@ -106,6 +106,7 @@ export function renderLibrary(root) {
   const counts = statusCounts(all, view);
   const games = visibleGames(all, view);
   const shelfN = shelfCounts(all, view);
+  const pickN = pickCounts(all, view);
   const shown = viewShelves(view);
   const stores = showStoreBadges(view);
   // Shelf switches (Steam / Epic / other / family): appear once games sit on
@@ -142,7 +143,7 @@ export function renderLibrary(root) {
   <section class="toolbar second${filtersOpen ? ' open' : ''}">
     ${familyChips}
     <div class="chips pick-chips" role="group" aria-label="${esc(t('pick.title'))}">
-      ${PICKS.map(k => { const on = (view.pick === 'taste' ? 'likeScore' : view.pick) === k; return `<button type="button" class="chip${on ? ' on' : ''}" data-pick="${k}" aria-pressed="${on}" title="${esc(t('pick.' + k + '.hint'))}">${esc(t('pick.' + k))}</button>`; }).join('')}
+      ${PICKS.map(k => { const on = (view.pick === 'taste' ? 'likeScore' : view.pick) === k; return `<button type="button" class="chip${on ? ' on' : ''}" data-pick="${k}" aria-pressed="${on}" title="${esc(t('pick.' + k + '.hint'))}">${esc(t('pick.' + k))} <small>${pickN[k]}</small></button>`; }).join('')}
     </div>
     <label class="field">${icon('star')}<select id="minrev" data-clear="${esc(t('filter.clear'))}" aria-label="${esc(t('filter.review'))}">
       <option value="0">${esc(t('filter.review.any'))}</option>

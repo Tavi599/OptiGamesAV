@@ -228,3 +228,27 @@ test('ranges and "below 70%": games without the value are left out', async () =>
   assert.deepEqual(sanitizeRanges({ year: [null, null], score: ['5', 99], bad: [1, 2] }), { score: [5, 10] });
   assert.deepEqual(names({ sort: 'released', dir: -1 }).length, 3);
 });
+
+test('taste picks follow the other filters: genre narrows the taste source and the fifth', async () => {
+  const { visibleGames: vg, pickCounts } = await import('../js/filters.js');
+  const g = (id, title, tagIds, extra = {}) => sanitize({ id: `steam:${id}`, title, source: 'steam', steam: { tagIds, reviewPercent: 90, reviewCount: 500 }, ...extra });
+  // Tag 1662 Survival → genre survival; 1667 Horror → horror.
+  const list = [
+    g(1, 'FavSurvival', [1662, 50], { favorite: true }),
+    g(11, 'FavSurvival2', [1662, 50], { favorite: true }),
+    g(12, 'FavSurvival3', [1662, 50], { favorite: true }),
+    g(2, 'FavHorror', [1667, 60], { favorite: true }),
+    g(3, 'Survival A', [1662, 50]),
+    g(4, 'Survival B', [1662, 70]),
+    g(5, 'Horror A', [1667, 60]),
+  ];
+  const names = view => vg(list, { ...view, sort: 'title', dir: 1 }).map(e => e.title);
+  // Survival only: the taste comes from FavSurvival (1662, 50) → Survival A is closest.
+  assert.deepEqual(names({ pick: 'likeFav', genres: ['survival'] }), ['Survival A']);
+  // Horror has 1 favourite (< 3): the whole list's taste (mostly survival) is used.
+  assert.deepEqual(names({ pick: 'likeFav', genres: ['horror'] }), ['Horror A']);
+  assert.deepEqual(names({ pick: 'likeFav' }), ['Survival A']);
+  const n = pickCounts(list, { genres: ['survival'] });
+  assert.equal(n.likeFav, 1);
+  assert.equal(n.gems, 5);   // absolute thresholds, within the genre
+});
