@@ -4,7 +4,7 @@
 import { STATUSES, MARKS, SHELVES, DEFAULT_SHELVES } from './schema.js';
 import { genreName } from './i18n.js';
 import { hasMark } from './logic.js';
-import { tasteWeights, tagMatch } from './recs.js';
+import { tasteWeights, tagMatch, gameWeight } from './recs.js';
 import { entryGenres } from './genres.js';
 
 const byTitle = (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true });
@@ -85,6 +85,8 @@ const reviewBand = (e, n) => (n > 0 ? (e.steam?.reviewPercent || 0) >= n : Boole
 export const GEM = { minPercent: 85, minCount: 50, maxCount: 3000 };
 export const ACCLAIMED = { minPercent: 90, minCount: 10000 };
 const TASTE_SHARE = 0.2;
+// Fewest favourites / well-scored games within the filters for a taste of their own.
+export const MIN_TASTE_GAMES = 3;
 const reviewOf = e => ({ p: e.steam?.reviewPercent || 0, n: e.steam?.reviewCount || 0 });
 
 // What the taste pick and the "match" sort need, computed once per list.
@@ -99,7 +101,10 @@ export function tasteContext(entries, pick = '', view = null) {
   let weights = new Map();
   if (view) {
     const srcView = { ...DEFAULT_VIEW, ...view, pick: 'all', shelves: SHELVES, status: 'all', favorite: false };
-    weights = weigh(live.filter(e => matches(e, srcView, null)));
+    const src = live.filter(e => matches(e, srcView, null));
+    // Too few games that say something about taste (e.g. 1 favourite of the genre): the whole list's taste is steadier.
+    const said = src.filter(e => (tp ? tp.weight(e) : gameWeight(e)) > 0).length;
+    if (said >= MIN_TASTE_GAMES) weights = weigh(src);
   }
   if (!weights.size) weights = weigh(live);
   const memo = new Map();

@@ -235,6 +235,8 @@ test('taste picks follow the other filters: genre narrows the taste source and t
   // Tag 1662 Survival → genre survival; 1667 Horror → horror.
   const list = [
     g(1, 'FavSurvival', [1662, 50], { favorite: true }),
+    g(11, 'FavSurvival2', [1662, 50], { favorite: true }),
+    g(12, 'FavSurvival3', [1662, 50], { favorite: true }),
     g(2, 'FavHorror', [1667, 60], { favorite: true }),
     g(3, 'Survival A', [1662, 50]),
     g(4, 'Survival B', [1662, 70]),
@@ -243,8 +245,10 @@ test('taste picks follow the other filters: genre narrows the taste source and t
   const names = view => vg(list, { ...view, sort: 'title', dir: 1 }).map(e => e.title);
   // Survival only: the taste comes from FavSurvival (1662, 50) → Survival A is closest.
   assert.deepEqual(names({ pick: 'likeFav', genres: ['survival'] }), ['Survival A']);
+  // Horror has 1 favourite (< 3): the whole list's taste (mostly survival) is used.
   assert.deepEqual(names({ pick: 'likeFav', genres: ['horror'] }), ['Horror A']);
+  assert.deepEqual(names({ pick: 'likeFav' }), ['Survival A']);
   const n = pickCounts(list, { genres: ['survival'] });
   assert.equal(n.likeFav, 1);
-  assert.equal(n.gems, 3);   // absolute thresholds, within the genre
+  assert.equal(n.gems, 5);   // absolute thresholds, within the genre
 });
