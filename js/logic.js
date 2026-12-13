@@ -162,6 +162,8 @@ export function sanitizeSteam(raw) {
     // Picture paths from Steam (relative to STEAM_ASSETS); absent on old data.
     cover: assetOrUndef(raw.cover),
     header: assetOrUndef(raw.header),
+    // Release date (ms, 0 = unknown); absent on data saved before it was asked for.
+    released: raw.released === undefined ? undefined : (Number.isFinite(raw.released) && raw.released > 0 && raw.released < 4e12 ? Math.round(raw.released) : 0),
     developers: (Array.isArray(raw.developers) ? raw.developers : []).map(d => str(d, 120)).filter(Boolean).slice(0, 5),
     // Ukrainian fan translation found among Steam guides / Workshop (proxy /uafiles):
     // the best match's link ('' = none found) and when it was checked. Absent = never checked.

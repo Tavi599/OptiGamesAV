@@ -63,7 +63,7 @@ async function steamJson(url) {
 // One edge-cache entry per batch of ids, keyed by a synthetic URL. A Worker on the
 // free plan may make only 50 subrequests per request, and every cache.match/put
 // counts, so a per-app cache broke on batches of 50+ games.
-const itemsKey = ids => new Request(`https://optigames-cache/items2/${[...ids].sort((a, b) => a - b).join(',')}`);
+const itemsKey = ids => new Request(`https://optigames-cache/items3/${[...ids].sort((a, b) => a - b).join(',')}`);
 
 // One store search per title; a title Steam fails to answer comes back null,
 // so the app asks again later instead of taking it for "not on Steam".

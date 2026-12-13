@@ -192,7 +192,7 @@ export function planSteamLookup(entries, queue, results, now) {
 
 // App ids of Epic games found on Steam whose store data is missing or a week old.
 export function epicItemIds(entries, now) {
-  return [...new Set(entries.filter(e => isEpicOnly(e) && e.steamAppId && (!e.steam || !e.metaAt || now - e.metaAt > ITEMS_AGAIN)).map(e => e.steamAppId))];
+  return [...new Set(entries.filter(e => isEpicOnly(e) && e.steamAppId && (!e.steam || !e.metaAt || e.steam.released === undefined || now - e.metaAt > ITEMS_AGAIN)).map(e => e.steamAppId))];
 }
 
 // Epic store search for a game (the export has no reliable store page link).

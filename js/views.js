@@ -1,9 +1,9 @@
 // Library screen: toolbar (search, status, filters, sort) and the cover grid.
 import { t, genreName } from './i18n.js';
 import { isEpicExclusive } from './epic.js';
-import { STATUSES, MARKS, SOURCES, GENRES, SHELVES, DEFAULT_SHELVES } from './schema.js';
+import { STATUSES, MARKS, GENRES, SHELVES, DEFAULT_SHELVES } from './schema.js';
 import { esc, fmtScore, fmtHours, coverUrls, hasMark, uaFileId } from './logic.js';
-import { SORTS, visibleGames, statusCounts, favoriteCount, PICKS, MIN_REVIEWS, shelfCounts, viewShelves, toggleShelf, entryShelves, showStoreBadges, isFiltered, DEFAULT_VIEW, DECK_KEYS, deckKey, UA_KEYS, UA_MARKS } from './filters.js';
+import { SORTS, visibleGames, statusCounts, favoriteCount, PICKS, MIN_REVIEWS, RANGES, sanitizeRanges, shelfCounts, viewShelves, toggleShelf, entryShelves, showStoreBadges, isFiltered, DEFAULT_VIEW, DECK_KEYS, deckKey, UA_KEYS, UA_MARKS } from './filters.js';
 import { icon, coverImg, toast } from './ui.js';
 import { store } from './store.js';
 import { openGame } from './panel.js';
@@ -109,7 +109,9 @@ export function renderLibrary(root) {
   const active = store.settings.collections.find(c => sameView(c.view, view));
   const canSave = !active && isFiltered(view);
   const clean = store.settings.cleanCovers === true;
-  const extraFilters = view.marks.length + view.genres.length + (view.source !== 'all' ? 1 : 0) + (DECK_KEYS.includes(view.deck) ? 1 : 0) + (UA_KEYS.includes(view.ua) ? 1 : 0) + (shown.join() !== DEFAULT_SHELVES.join() ? 1 : 0) + (PICKS.includes(view.pick) || view.pick === 'taste' ? 1 : 0) + (MIN_REVIEWS.includes(view.minReview) ? 1 : 0);
+  const extraFilters = view.marks.length + view.genres.length + (view.source !== 'all' ? 1 : 0) + (DECK_KEYS.includes(view.deck) ? 1 : 0) + (UA_KEYS.includes(view.ua) ? 1 : 0) + (shown.join() !== DEFAULT_SHELVES.join() ? 1 : 0) + (PICKS.includes(view.pick) || view.pick === 'taste' ? 1 : 0) + (MIN_REVIEWS.includes(view.minReview) ? 1 : 0) + Object.keys(sanitizeRanges(view.ranges)).length;
+  const ranges = sanitizeRanges(view.ranges);
+  const nRanges = Object.keys(ranges).length;
   root.innerHTML = `
   ${active ? `<div class="colbar"><b>${esc(t('col.active', { name: active.name }))}</b><button type="button" class="linkbtn" id="col-close">${esc(t('col.close'))}</button></div>` : ''}
   <section class="toolbar">
@@ -132,18 +134,23 @@ export function renderLibrary(root) {
     </div>
     <label class="field">${icon('star')}<select id="minrev" data-clear="${esc(t('filter.clear'))}" aria-label="${esc(t('filter.review'))}">
       <option value="0">${esc(t('filter.review.any'))}</option>
-      ${MIN_REVIEWS.map(n => `<option value="${n}"${view.minReview === n ? ' selected' : ''}>${esc(t('filter.review.min', { n }))}</option>`).join('')}
+      ${MIN_REVIEWS.map(n => `<option value="${n}"${view.minReview === n ? ' selected' : ''}>${esc(n > 0 ? t('filter.review.min', { n }) : t('filter.review.below', { n: -n - 1 }))}</option>`).join('')}
     </select></label>
+    <details class="dd ranges-dd"><summary class="field${nRanges ? ' on' : ''}">${esc(t('range.title'))}${nRanges ? ` <small>${nRanges}</small>` : ''}</summary>
+      <div class="pop ranges">
+        ${Object.entries(RANGES).map(([k, r]) => `<div class="range-row"><span>${esc(t('range.' + k))}</span>
+          <input class="inp" type="number" inputmode="decimal" data-range="${k}" data-end="0" min="${r.min}" step="${r.step}" placeholder="${esc(t('range.from'))}" value="${ranges[k]?.[0] ?? ''}" aria-label="${esc(t('range.' + k) + ' ' + t('range.from'))}">
+          <span class="muted">–</span>
+          <input class="inp" type="number" inputmode="decimal" data-range="${k}" data-end="1" min="${r.min}" step="${r.step}" placeholder="${esc(t('range.to'))}" value="${ranges[k]?.[1] ?? ''}" aria-label="${esc(t('range.' + k) + ' ' + t('range.to'))}"></div>`).join('')}
+        <p class="small muted">${esc(t('range.hint'))}</p>
+      </div>
+    </details>
     <div class="chips" role="group" aria-label="${esc(t('filter.marks'))}">
       ${MARKS.filter(m => !UA_MARKS.includes(m) || view.marks.includes(m)).map(m => chip(view.marks.includes(m), `data-mark="${m}"`, t('mark.' + m))).join('')}
     </div>
     <label class="field"><span class="ua-flag" aria-hidden="true">UA</span><select id="ua" data-clear="${esc(t('filter.clear'))}" aria-label="${esc(t('filter.ua'))}">
       <option value="all">${esc(t('filter.ua.all'))}</option>
       ${UA_KEYS.map(k => `<option value="${k}"${view.ua === k ? ' selected' : ''}>${esc(t('ua.' + k))}</option>`).join('')}
-    </select></label>
-    <label class="field">${icon('game')}<select id="source" data-clear="${esc(t('filter.clear'))}" aria-label="${esc(t('filter.source'))}">
-      <option value="all">${esc(t('filter.source.any'))}</option>
-      ${SOURCES.map(s => `<option value="${s}"${view.source === s ? ' selected' : ''}>${esc(t('source.' + s))}</option>`).join('')}
     </select></label>
     <label class="field">${icon('deck')}<select id="deck" data-clear="${esc(t('filter.clear'))}" aria-label="${esc(t('filter.deck'))}">
       <option value="all">${esc(t('filter.deck.any'))}</option>
@@ -187,8 +194,15 @@ export function renderLibrary(root) {
   // Clean covers: hides every badge on the covers (score and title stay). Per device.
   root.querySelector('#clean').onclick = () => { store.setSetting('cleanCovers', !clean); renderLibrary(root); };
   root.querySelector('#dir').onclick = () => store.setView({ dir: -view.dir });
-  root.querySelector('#source').onchange = e => store.setView({ source: e.target.value });
   root.querySelector('#deck').onchange = e => store.setView({ deck: e.target.value });
+  root.querySelectorAll('[data-range]').forEach(inp => {
+    inp.onchange = () => {
+      const next = {};
+      root.querySelectorAll('[data-range]').forEach(i => { (next[i.dataset.range] ||= [null, null])[Number(i.dataset.end)] = i.value === '' ? null : Number(i.value); });
+      store.setView({ ranges: sanitizeRanges(next) });
+      root.querySelector('.ranges-dd')?.setAttribute('open', '');
+    };
+  });
   root.querySelector('#minrev').onchange = e => store.setView({ minReview: Number(e.target.value) || 0 });
   root.querySelectorAll('[data-pick]').forEach(b => {
     // "Like my favourites" reads best closest-first.

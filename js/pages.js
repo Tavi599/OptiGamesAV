@@ -174,7 +174,7 @@ export function renderStats(root) {
       r.avgScore === null ? '' : `★ ${fmtScore(r.avgScore) || r.avgScore}`, { genres: [r.key] })).join('') : none)}
     ${card(t('stats.marks'), '<div class="swide">' +  s.marks.map(r => bar(t('mark.' + r.key), r.count, s.total, '', r.key === 'uaOfficial' ? { ua: 'official' } : r.key === 'uaFanTranslation' ? { ua: 'fan' } : { marks: [r.key] })).join('')
       + `<h3>Steam Deck</h3>` + deckRows.map(([k, v]) => bar(cap(t('deck.' + v).replace(/^Steam Deck: /, '')), s.deck[k], s.total, '', null)).join('')
-      + `<h3>${esc(t('stats.sources'))}</h3>` + s.sources.filter(r => r.count).map(r => bar(t('source.' + r.key), r.count, s.total, '', { source: r.key })).join('') + '</div>')}
+      + `<h3>${esc(t('stats.sources'))}</h3>` + s.sources.filter(r => r.count).map(r => bar(t('source.' + r.key), r.count, s.total, '', { shelves: [r.key] })).join('') + '</div>')}
   </div>`}`;
 
   // Widths through the CSSOM: the page's CSP forbids inline style attributes.

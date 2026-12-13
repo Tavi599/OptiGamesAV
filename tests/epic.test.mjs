@@ -209,3 +209,22 @@ test('picks: hidden gems, masterpieces, taste, minimum review', async () => {
   assert.ok(ctx.match(list[0]) > ctx.match(list[4]));
   assert.deepEqual(vg(list, { sort: 'match', dir: -1 }).map(e => e.title).slice(0, 3), ['Gem', 'Loved', 'Close']);
 });
+
+test('ranges and "below 70%": games without the value are left out', async () => {
+  const { visibleGames: vg, sanitizeRanges } = await import('../js/filters.js');
+  const g = (id, title, steam, extra = {}) => sanitize({ id: `steam:${id}`, title, source: 'steam', steam, ...extra });
+  const list = [
+    g(1, 'Old', { reviewPercent: 60, reviewCount: 500, released: Date.UTC(2012, 5, 1) }, { score: 7, playtimeMinutes: 600 }),
+    g(2, 'New', { reviewPercent: 95, reviewCount: 20000, released: Date.UTC(2024, 1, 1) }, { playtimeMinutes: 0 }),
+    g(3, 'NoData', null, { score: 9 }),
+  ];
+  const names = view => vg(list, { ...view, sort: 'title', dir: 1 }).map(e => e.title);
+  assert.deepEqual(names({ minReview: -70 }), ['Old']);
+  assert.deepEqual(names({ ranges: { year: [2020, null] } }), ['New']);
+  assert.deepEqual(names({ ranges: { reviews: [null, 1000] } }), ['Old']);
+  assert.deepEqual(names({ ranges: { review: [90, 100] } }), ['New']);
+  assert.deepEqual(names({ ranges: { hours: [null, 1] } }), ['New', 'NoData']);
+  assert.deepEqual(names({ ranges: { score: [8, null] } }), ['NoData']);
+  assert.deepEqual(sanitizeRanges({ year: [null, null], score: ['5', 99], bad: [1, 2] }), { score: [5, 10] });
+  assert.deepEqual(names({ sort: 'released', dir: -1 }).length, 3);
+});

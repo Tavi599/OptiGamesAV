@@ -24,6 +24,8 @@ export const SORTS = [
   { id: 'added', defaultDir: -1, cmp: numeric('added') },
   { id: 'updated', defaultDir: -1, cmp: numeric('updated') },
   { id: 'review', defaultDir: -1, cmp: numeric('reviewPercent', (e, f) => e.steam?.[f]) },
+  { id: 'reviewCount', defaultDir: -1, cmp: numeric('reviewCount', (e, f) => e.steam?.[f]) },
+  { id: 'released', defaultDir: -1, cmp: numeric('released', (e, f) => e.steam?.[f]) },
   // How close the game's Steam tags are to the person's taste (as on the Recommendations tab).
   { id: 'match', defaultDir: -1, taste: true, cmp: numeric('match', (e, f, ctx) => ctx?.match(e)) },
   // Verified → playable → unsupported; not checked by Steam goes last.
@@ -32,7 +34,34 @@ export const SORTS = [
     (STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status)) * dir || byTitle(a, b) },
 ];
 
-export const DEFAULT_VIEW = { q: '', status: 'all', favorite: false, genres: [], marks: [], source: 'all', deck: 'all', ua: 'all', family: 'hide', pick: 'all', minReview: 0, sort: 'score', dir: -1 };
+export const DEFAULT_VIEW = { q: '', status: 'all', favorite: false, genres: [], marks: [], source: 'all', deck: 'all', ua: 'all', family: 'hide', pick: 'all', minReview: 0, ranges: {}, sort: 'score', dir: -1 };
+
+// "From – to" filters. A game with no such value (no Steam data, no score)
+// is left out while the range is set. Hours: 0 is a value (never played).
+export const RANGES = {
+  year: { get: e => (e.steam?.released > 0 ? new Date(e.steam.released).getUTCFullYear() : null), min: 1970, max: 2100, step: 1 },
+  review: { get: e => (e.steam?.reviewCount ? e.steam.reviewPercent : null), min: 0, max: 100, step: 1 },
+  reviews: { get: e => (e.steam ? e.steam.reviewCount || 0 : null), min: 0, max: 1e9, step: 1 },
+  hours: { get: e => (e.playtimeMinutes || 0) / 60, min: 0, max: 1e6, step: 1 },
+  score: { get: e => e.score || null, min: 1, max: 10, step: 0.5 },
+};
+const num = v => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+// { key: [from|null, to|null] } with only known keys and at least one end.
+export function sanitizeRanges(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [k, r] of Object.entries(RANGES)) {
+    if (!Array.isArray(raw[k])) continue;
+    const clamp = v => (v === null ? null : Math.min(r.max, Math.max(r.min, v)));
+    const a = clamp(num(raw[k][0])), b = clamp(num(raw[k][1]));
+    if (a !== null || b !== null) out[k] = [a, b];
+  }
+  return out;
+}
+const inRanges = (e, ranges) => Object.entries(sanitizeRanges(ranges)).every(([k, [a, b]]) => {
+  const v = RANGES[k].get(e);
+  return v !== null && (a === null || v >= a) && (b === null || v <= b);
+});
 
 // Ready-made picks for finding something to play among many unknown games
 // (e.g. a big Epic library), by Steam reviews and the person's taste.
@@ -49,7 +78,9 @@ const TASTE_PICKS = {
 };
 // Saved views and collections from before the split ("taste" = score + favourite).
 const pickOf = v => (v.pick === 'taste' ? 'likeScore' : v.pick);
-export const MIN_REVIEWS = [70, 80, 90];
+// 70 / 80 / 90 = that share of positive Steam reviews or more; -70 = below 70% (games with reviews only).
+export const MIN_REVIEWS = [70, 80, 90, -70];
+const reviewBand = (e, n) => (n > 0 ? (e.steam?.reviewPercent || 0) >= n : Boolean(e.steam?.reviewCount) && (e.steam.reviewPercent || 0) < -n);
 export const GEM = { minPercent: 85, minCount: 50, maxCount: 3000 };
 export const ACCLAIMED = { minPercent: 90, minCount: 10000 };
 const TASTE_SHARE = 0.2;
@@ -133,7 +164,8 @@ export function matches(entry, view, ctx = null) {
   if (!entryShelves(entry).some(x => shelves.includes(x))) return false;
   if (v.status !== 'all' && entry.status !== v.status) return false;
   if (PICKS.includes(pickOf(v)) && !pickMatches(entry, pickOf(v), ctx)) return false;
-  if (MIN_REVIEWS.includes(v.minReview) && (entry.steam?.reviewPercent || 0) < v.minReview) return false;
+  if (MIN_REVIEWS.includes(v.minReview) && !reviewBand(entry, v.minReview)) return false;
+  if (!inRanges(entry, v.ranges)) return false;
   if (v.favorite && !entry.favorite) return false;
   if (v.source !== 'all' && entry.source !== v.source) return false;
   if (DECK_KEYS.includes(v.deck) && deckKey(entry) !== v.deck) return false;
@@ -198,5 +230,5 @@ export function favoriteCount(entries, view) {
 
 export const isFiltered = view => {
   const v = { ...DEFAULT_VIEW, ...view };
-  return Boolean(v.q.trim() || v.status !== 'all' || v.favorite || v.source !== 'all' || DECK_KEYS.includes(v.deck) || UA_KEYS.includes(v.ua) || v.genres.length || v.marks.length || PICKS.includes(pickOf(v)) || MIN_REVIEWS.includes(v.minReview));
+  return Boolean(v.q.trim() || v.status !== 'all' || v.favorite || v.source !== 'all' || DECK_KEYS.includes(v.deck) || UA_KEYS.includes(v.ua) || v.genres.length || v.marks.length || PICKS.includes(pickOf(v)) || MIN_REVIEWS.includes(v.minReview) || Object.keys(sanitizeRanges(v.ranges)).length > 0);
 };

@@ -54,7 +54,7 @@ test('collections keep a name and filters, nothing else', () => {
   assert.equal(sanitizeCollection({ id: 'cabc12345', name: '  ' }), null);
   assert.equal(sanitizeCollections([c, null, { id: 'bad' }]).length, 1);
   assert.match(newCollectionId(), /^c[a-z0-9]{8}$/);
-  assert.deepEqual(Object.keys(collectionView({})).sort(), ['deck', 'dir', 'family', 'favorite', 'genres', 'marks', 'minReview', 'pick', 'q', 'shelves', 'sort', 'source', 'status', 'ua']);
+  assert.deepEqual(Object.keys(collectionView({})).sort(), ['deck', 'dir', 'family', 'favorite', 'genres', 'marks', 'minReview', 'pick', 'q', 'ranges', 'shelves', 'sort', 'source', 'status', 'ua']);
   assert.deepEqual(collectionView({ family: 'only' }).shelves, ['family']);
   assert.equal(collectionView({ shelves: ['steam', 'family'] }).family, 'with');
 });
