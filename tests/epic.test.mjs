@@ -136,3 +136,12 @@ test('epicStoreUrl searches the Epic store', () => {
   assert.match(epicStoreUrl('Alan Wake'), /^https:\/\/store\.epicgames\.com\/browse\?q=Alan%20Wake/);
   assert.equal(epicStoreUrl(''), '');
 });
+
+test('Epic covers load a resized copy first, the original as fallback', async () => {
+  const { coverUrls, epicThumb } = await import('../js/logic.js');
+  const url = 'https://cdn1.epicgames.com/offer/abc/EGS_Hades_Tall_1200x1600-1a.jpg';
+  assert.deepEqual(coverUrls({ coverUrl: url }), [`${url}?resize=1&w=360&h=480&quality=medium`, url]);
+  assert.equal(epicThumb('https://example.com/a.jpg'), '');
+  assert.equal(epicThumb(`${url}?x=1`), '');
+  assert.deepEqual(coverUrls({ coverUrl: 'https://example.com/a.jpg' }), ['https://example.com/a.jpg']);
+});
