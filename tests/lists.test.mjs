@@ -54,9 +54,14 @@ test('collections keep a name and filters, nothing else', () => {
   assert.equal(sanitizeCollection({ id: 'cabc12345', name: '  ' }), null);
   assert.equal(sanitizeCollections([c, null, { id: 'bad' }]).length, 1);
   assert.match(newCollectionId(), /^c[a-z0-9]{8}$/);
-  assert.deepEqual(Object.keys(collectionView({})).sort(), ['deck', 'dir', 'family', 'favorite', 'genres', 'marks', 'minReview', 'pick', 'q', 'ranges', 'shelves', 'sort', 'source', 'status', 'ua']);
+  assert.deepEqual(Object.keys(collectionView({})).sort(), ['added', 'both', 'deck', 'decks', 'dir', 'family', 'favorite', 'genres', 'hours', 'marks', 'minReview', 'pick', 'pop', 'q', 'ranges', 'scores', 'shelves', 'sort', 'source', 'status', 'ua', 'uas', 'years']);
   assert.deepEqual(collectionView({ family: 'only' }).shelves, ['family']);
   assert.equal(collectionView({ shelves: ['steam', 'family'] }).family, 'with');
+  const f = sanitizeCollection({ id: 'cabc12345', name: 'Deck', view: { decks: ['verified', 'bogus'], added: 30, both: true, hours: 'x' } });
+  assert.deepEqual(f.view.decks, ['verified']);
+  assert.equal(f.view.added, 30);
+  assert.equal(f.view.both, true);
+  assert.deepEqual(f.view.hours, []);
 });
 
 test('backup carries collections and old backups still load', () => {
