@@ -35,11 +35,12 @@ export function gameWeight(e) {
 const tagsOf = e => (e?.steam?.tagIds || []).slice(0, TAGS_PER_GAME);
 
 // Map tagId → weight, the strongest tag = 1. Empty when nothing says anything.
-export function tasteWeights(entries) {
+// weightOf: how much one game counts (gameWeight = score, favourite and hours together).
+export function tasteWeights(entries, weightOf = gameWeight) {
   const raw = new Map();
   for (const e of entries) {
     if (e.deleted) continue;
-    const w = gameWeight(e);
+    const w = weightOf(e);
     if (!w) continue;
     tagsOf(e).forEach((tag, i) => {
       const k = GENERIC_TAGS.has(tag) ? GENERIC_FACTOR : 1;

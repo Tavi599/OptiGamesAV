@@ -196,8 +196,15 @@ test('picks: hidden gems, masterpieces, taste, minimum review', async () => {
   assert.deepEqual(names({ pick: 'gems' }), ['Gem']);
   assert.deepEqual(names({ pick: 'acclaimed' }), ['Big']);
   assert.deepEqual(names({ minReview: 90 }), ['Big', 'Gem']);
-  // Taste comes from "Loved" (score 10): tags 1, 2. Loved itself is left out.
-  assert.deepEqual(names({ pick: 'taste' }), ['Gem']);
+  // By scores: taste from "Loved" (score 10), tags 1, 2; Loved itself is left out.
+  assert.deepEqual(names({ pick: 'likeScore' }), ['Gem']);
+  assert.deepEqual(names({ pick: 'taste' }), ['Gem']);   // old saved views
+  // By favourites: only "Big" (favourite), tag 3; nothing else has it.
+  const favList = list.map(e => (e.title === 'Big' ? { ...e, favorite: true } : e));
+  const favNames = view => vg(favList, { ...view, sort: 'title', dir: 1 }).map(e => e.title);
+  assert.deepEqual(favNames({ pick: 'likeFav' }), []);
+  const favList2 = favList.map(e => (e.title === 'Meh' ? { ...e, steam: { ...e.steam, tagIds: [3, 9] } } : e));
+  assert.deepEqual(vg(favList2, { pick: 'likeFav', sort: 'title', dir: 1 }).map(e => e.title), ['Meh']);
   const ctx = tasteContext(list);
   assert.ok(ctx.match(list[0]) > ctx.match(list[4]));
   assert.deepEqual(vg(list, { sort: 'match', dir: -1 }).map(e => e.title).slice(0, 3), ['Gem', 'Loved', 'Close']);
