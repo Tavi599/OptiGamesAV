@@ -2,7 +2,8 @@
 // in steamsync.js and applies it to the store. Runs on start, every
 // SYNC_EVERY while the app is open, and when the tab comes back after a while.
 import { PROXY_URL, SYNC_EVERY } from './config.js';
-import { planSync, planFamilySync, idsNeedingItems, tokenInfo, uaCheckQueue, uaCheckPatch, kuliPatches } from './steamsync.js';
+import { planSync, planFamilySync, idsNeedingItems, tokenInfo, uaCheckQueue, uaCheckPatch, kuliPatches, itemPatches } from './steamsync.js';
+import { steamLookupQueue, planSteamLookup, epicItemIds } from './epic.js';
 import { store } from './store.js';
 import { RU_CURATORS, buildRuIndex } from './ru.js';
 
@@ -142,11 +143,49 @@ export async function ruSync(force = false) {
 }
 
 let timer = 0;
+// Epic games: find each in the Steam store by title (proxy /search), then
+// fetch its Steam store data (reviews, tags, Deck, Ukrainian). Batches go one
+// after another with a pause, so Steam's store search is not hammered; what
+// Steam did not answer is asked again on the next run.
+const SEARCH_BATCH = 20;
+const SEARCH_PAUSE = 1500;
+export const epicSteamState = { busy: false, done: 0, total: 0 };
+let epicBusy = false;
+export async function epicSteamSync() {
+  if (epicBusy || !proxyReady()) return;
+  epicBusy = true;
+  try {
+    const queue = steamLookupQueue(store.all(), Date.now());
+    Object.assign(epicSteamState, { busy: queue.length > 0, done: 0, total: queue.length });
+    if (queue.length) notify();
+    for (let i = 0; i < queue.length; i += SEARCH_BATCH) {
+      const part = queue.slice(i, i + SEARCH_BATCH);
+      const qs = part.map(e => 't=' + encodeURIComponent(e.title)).join('&');
+      const { results } = await getJson(`/search?${qs}`);
+      const plan = planSteamLookup(store.all(), part, results || {}, Date.now());
+      store.applySteam(plan);
+      for (const id of plan.remove) store.remove(id);
+      epicSteamState.done = Math.min(queue.length, i + part.length);
+      notify();
+      if (i + SEARCH_BATCH < queue.length) await new Promise(r => setTimeout(r, SEARCH_PAUSE));
+    }
+    const ids = epicItemIds(store.all(), Date.now());
+    for (let i = 0; i < ids.length; i += BATCH) {
+      const part = await getJson(`/items?ids=${ids.slice(i, i + BATCH).join(',')}`);
+      store.applySteam({ meta: itemPatches(store.all(), part.items || {}) });
+    }
+  } catch { /* the proxy or Steam is down: the next run picks up where this stopped */ }
+  epicBusy = false;
+  epicSteamState.busy = false;
+  notify();
+}
+
 export function startAutoSync() {
   clearInterval(timer);
   syncNow();
   ruSync();
-  timer = setInterval(() => { syncNow(); ruSync(); }, SYNC_EVERY);
+  epicSteamSync();
+  timer = setInterval(() => { syncNow(); ruSync(); epicSteamSync(); }, SYNC_EVERY);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && Date.now() - syncState.lastSync > SYNC_EVERY) syncNow();
   });

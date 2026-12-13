@@ -266,6 +266,28 @@ export function parseDiscover(json) {
   return list.map(parseRec).filter(Boolean);
 }
 
+// Steam store search by title (for games from other stores: Epic). Public,
+// no key. One subrequest per title, so a request carries at most SEARCH_MAX.
+export const SEARCH_MAX = 20;
+export const SEARCH_TITLE_MAX = 120;
+export const storeSearchUrl = term =>
+  `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(term)}&l=english&cc=US`;
+// Titles from the query (?t=…&t=…): trimmed, unique, at most SEARCH_MAX.
+export function parseTitles(list) {
+  const out = [];
+  for (const t of list || []) {
+    const v = String(t || '').trim().slice(0, SEARCH_TITLE_MAX);
+    if (v && !out.includes(v)) out.push(v);
+  }
+  return out.slice(0, SEARCH_MAX);
+}
+// Store search answer → up to 5 apps [{ appId, name }] (DLC, bundles and videos left out).
+export function parseStoreSearch(json) {
+  if (!json || !Array.isArray(json.items)) return null;
+  return json.items.filter(i => i && i.type === 'app' && Number.isInteger(i.id) && i.id > 0 && typeof i.name === 'string')
+    .slice(0, 5).map(i => ({ appId: i.id, name: i.name }));
+}
+
 export function parseIds(param) {
   const ids = [...new Set(String(param || '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0))];
   return ids.slice(0, MAX_IDS);

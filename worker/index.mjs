@@ -5,6 +5,9 @@
 //       → { steamId, games: [{ appId, name, playtimeMinutes, lastPlayed }] }
 //   GET /items?ids=620,1145360,…   (up to 100)
 //       → { items: { [appId]: { genres, deck, uaOfficial, reviewPercent, … } } }
+//   GET /search?t=Hades&t=Control   (up to 20 titles)
+//       → { results: { [title]: [{ appId, name }] | null } }   (null = Steam did not answer)
+//       Steam store search, to find games from other stores (Epic) on Steam.
 //   GET /uafiles?appid=620
 //       → { files: [{ id, title, kind: 'guide'|'workshop', url, updated }] }
 //       Ukrainian fan translations among the game's Steam guides and Workshop items.
@@ -39,7 +42,7 @@
 //   ITAD_KEY         IsThereAnyDeal API key (secret; without it /lows answers no_itad_key)
 //   ALLOWED_ORIGINS  comma-separated, e.g. https://tavi599.github.io,http://localhost:8765
 import { pricesUrl, parsePrices, wishlistUrl, parseWishlist, itadBulkLookupUrl, itadBulkBody, parseItadBulk, itadHistoryUrl, lowsFromHistory, WINDOWS, LOWS_BATCH } from './deals-core.mjs';
-import { DISCOVER_MAX_PAGE, parseSets, discoverUrl, parseDiscover, tokenInfo, familyGroupUrl, sharedAppsUrl, parseFamilyGroup, parseSharedApps, parseProfile, vanityUrl, ownedGamesUrl, recentGamesUrl, mergeRecent, itemsUrl, parseVanity, parseOwned, parseItems, parseIds, allowedOrigin, uaSearchUrls, parseUaFiles, kuliPageUrl, kuliFanMap, KULI_PAGE, KULI_MAX_PAGES, curatorPageUrl, parseCuratorPage, ruMap, RU_CURATORS, RU_MAX_PAGES } from './steam-core.mjs';
+import { DISCOVER_MAX_PAGE, parseSets, discoverUrl, parseDiscover, tokenInfo, familyGroupUrl, sharedAppsUrl, parseFamilyGroup, parseSharedApps, parseProfile, vanityUrl, ownedGamesUrl, recentGamesUrl, mergeRecent, itemsUrl, storeSearchUrl, parseTitles, parseStoreSearch, parseVanity, parseOwned, parseItems, parseIds, allowedOrigin, uaSearchUrls, parseUaFiles, kuliPageUrl, kuliFanMap, KULI_PAGE, KULI_MAX_PAGES, curatorPageUrl, parseCuratorPage, ruMap, RU_CURATORS, RU_MAX_PAGES } from './steam-core.mjs';
 
 const OWNED_TTL = 300;          // seconds: library and hours change while playing
 const ITEM_TTL = 24 * 3600;     // seconds: store data changes rarely
@@ -61,6 +64,16 @@ async function steamJson(url) {
 // free plan may make only 50 subrequests per request, and every cache.match/put
 // counts, so a per-app cache broke on batches of 50+ games.
 const itemsKey = ids => new Request(`https://optigames-cache/items2/${[...ids].sort((a, b) => a - b).join(',')}`);
+
+// One store search per title; a title Steam fails to answer comes back null,
+// so the app asks again later instead of taking it for "not on Steam".
+async function search(titles) {
+  const out = {};
+  await Promise.all(titles.map(async t => {
+    try { out[t] = parseStoreSearch(await steamJson(storeSearchUrl(t))); } catch { out[t] = null; }
+  }));
+  return out;
+}
 
 async function items(ids) {
   const cache = caches.default;
@@ -262,6 +275,11 @@ export default {
         const ids = parseIds(url.searchParams.get('ids'));
         if (!ids.length) return reply({ error: 'no_ids' }, 400, origin);
         return reply({ items: await items(ids) }, 200, origin, 3600);
+      }
+      if (url.pathname === '/search') {
+        const titles = parseTitles(url.searchParams.getAll('t'));
+        if (!titles.length) return reply({ error: 'no_titles' }, 400, origin);
+        return reply({ results: await search(titles) }, 200, origin, 24 * 3600);
       }
       if (url.pathname === '/discover') {
         const sets = parseSets(url.searchParams.get('sets'));

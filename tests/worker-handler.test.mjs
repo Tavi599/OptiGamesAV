@@ -24,6 +24,8 @@ beforeEach(() => {
         : Response.json({ response: {} });
     }
     if (url.includes('GetItems')) return Response.json(items);
+    if (url.includes('storesearch') && url.includes('term=Hades')) return Response.json({ total: 2, items: [{ type: 'app', name: 'Hades', id: 1145360 }, { type: 'dlc', name: 'Hades OST', id: 5 }] });
+    if (url.includes('storesearch') && url.includes('term=Nothing')) return Response.json({ total: 0, items: [] });
     return new Response('no', { status: 500 });
   };
 });
@@ -114,4 +116,17 @@ test('discover: one Steam search per tag set, cached per set', async () => {
   await get('/discover?sets=1742,4182');
   assert.equal(calls.filter(c => c.includes('IStoreQueryService')).length, 3);
   assert.equal((await get('/discover?sets=')).status, 400);
+});
+
+test('search: one store search per title, a failed one is null, no cache', async () => {
+  const res = await get('/search?t=Hades&t=Nothing&t=Broken&t=Hades');
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.deepEqual(body.results, { Hades: [{ appId: 1145360, name: 'Hades' }], Nothing: [], Broken: null });
+  assert.equal(calls.filter(c => c.includes('storesearch')).length, 3);
+  assert.equal(calls.includes('cache'), false);
+  assert.equal((await get('/search')).status, 400);
+  const many = Array.from({ length: 30 }, (_, i) => 't=Game' + i).join('&');
+  await get('/search?' + many);
+  assert.ok(calls.filter(c => c.includes('storesearch')).length <= 3 + 20);
 });

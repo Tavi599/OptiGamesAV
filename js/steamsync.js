@@ -32,6 +32,21 @@ const steamPart = (item, prev) => (item ? {
   uaFan: prev?.uaFan, uaFanAt: prev?.uaFanAt, kuli: prev?.kuli,
 } : undefined);
 
+// Store data for games that are not in the person's Steam library (Epic games
+// found in the Steam store): entries with steamAppId → meta patches.
+export function itemPatches(entries, items) {
+  const meta = [];
+  for (const e of entries) {
+    if (!e || e.deleted || !e.steamAppId) continue;
+    const item = items?.[e.steamAppId];
+    if (!item) continue;
+    const patch = { steam: steamPart(item, e.steam) };
+    if (!e.genres.length && item.genres?.length) patch.genres = item.genres.filter(x => GENRES.includes(x));
+    meta.push({ id: e.id, patch });
+  }
+  return meta;
+}
+
 // KULI catalog's list of fan translations ({ [appId]: { text, url } }, proxy
 // /kuli) → meta patches for the Steam games whose entry changes.
 export function kuliPatches(entries, apps) {

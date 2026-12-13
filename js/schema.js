@@ -10,7 +10,8 @@ import { GENRE_NAMES } from './i18n.js';
 // v5: family (a game from the Steam family library, shown apart from own games).
 // v6: ruMark (the person's word on "Russian developers": '', 'yes', 'no'); cloud file carries the ignore list.
 // v7: epicApp (Epic Games app name: the game is in the person's Epic library, imported from a file).
-export const SCHEMA_VERSION = 7;
+// v8: steamLookupAt (when an Epic game was last looked up in the Steam store by title).
+export const SCHEMA_VERSION = 8;
 
 // Order = order of the chips in the game card and in the status filter.
 export const STATUSES = ['playing', 'planned', 'considering', 'dropped'];

@@ -142,5 +142,58 @@ export function planEpicImport(entries, games) {
   return { add, meta, remove, dupes, known };
 }
 
+// ---- Steam data for Epic games ---------------------------------------------
+// An Epic game is looked up in the Steam store by title (proxy /search); the
+// Steam App ID found gives it Steam reviews, tags, Deck and Ukrainian data.
+// Not found = an Epic exclusive (looked up again after LOOKUP_AGAIN).
+const DAY = 24 * 3600 * 1000;
+export const LOOKUP_AGAIN = 30 * DAY;
+export const ITEMS_AGAIN = 7 * DAY;
+const isEpicOnly = e => e && !e.deleted && e.source === 'epic';
+
+export function steamLookupQueue(entries, now, limit = Infinity) {
+  return entries.filter(e => isEpicOnly(e) && !e.steamAppId && (!e.steamLookupAt || now - e.steamLookupAt > LOOKUP_AGAIN))
+    .sort((a, b) => (a.steamLookupAt || 0) - (b.steamLookupAt || 0)).slice(0, limit);
+}
+
+// Steam search answer [{ appId, name }] → the app with the same title, or 0.
+export function pickSteamMatch(title, apps) {
+  const key = titleKey(title);
+  if (!key) return 0;
+  return (apps || []).find(a => titleKey(a.name) === key)?.appId || 0;
+}
+
+// Epic game with no Steam match (looked up, nothing found): an Epic exclusive.
+export const isEpicExclusive = e => isEpicOnly(e) && !e.steamAppId && e.steamLookupAt > 0;
+
+// queue: entries asked about; results: { [title]: apps | null } from /search.
+// Returns { meta, remove } like planEpicImport. A game whose Steam twin is in
+// the list already (title differed at import) is folded into it when nobody
+// edited the Epic card.
+export function planSteamLookup(entries, queue, results, now) {
+  const live = new Map(entries.filter(e => !e.deleted).map(e => [e.id, e]));
+  const meta = [], remove = [];
+  const marking = new Set();
+  for (const e of queue) {
+    const apps = results?.[e.title];
+    if (apps === null || apps === undefined) continue;   // Steam did not answer: ask later
+    const appId = pickSteamMatch(e.title, apps);
+    const twin = appId ? live.get(`steam:${appId}`) : null;
+    if (twin && !twin.epicApp && !marking.has(twin.id) && !(e.updated > 0)) {
+      marking.add(twin.id);
+      meta.push({ id: twin.id, patch: { epicApp: e.epicApp || e.id.replace(/^custom:epic/, '') } });
+      remove.push(e.id);
+      continue;
+    }
+    meta.push({ id: e.id, patch: appId ? { steamAppId: appId, steamLookupAt: now } : { steamLookupAt: now } });
+  }
+  return { meta, remove };
+}
+
+// App ids of Epic games found on Steam whose store data is missing or a week old.
+export function epicItemIds(entries, now) {
+  return [...new Set(entries.filter(e => isEpicOnly(e) && e.steamAppId && (!e.steam || !e.metaAt || now - e.metaAt > ITEMS_AGAIN)).map(e => e.steamAppId))];
+}
+
 // Epic store search for a game (the export has no reliable store page link).
 export const epicStoreUrl = title => (title ? `https://store.epicgames.com/browse?q=${encodeURIComponent(title)}&sortBy=relevancy&sortDir=DESC&count=40` : '');
