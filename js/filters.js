@@ -88,21 +88,35 @@ const TASTE_SHARE = 0.2;
 const reviewOf = e => ({ p: e.steam?.reviewPercent || 0, n: e.steam?.reviewCount || 0 });
 
 // What the taste pick and the "match" sort need, computed once per list.
-export function tasteContext(entries, pick = '') {
-  const weights = TASTE_PICKS[pick] ? tasteWeights(entries, TASTE_PICKS[pick].weight) : tasteWeights(entries);
+// view (optional): the other filters. The taste then comes from the games
+// that fit them (e.g. favourites of the chosen genre, from any shelf and with
+// any status), and the top fifth is counted among the games the view shows.
+// A view whose games say nothing about taste falls back to the whole list.
+export function tasteContext(entries, pick = '', view = null) {
+  const tp = TASTE_PICKS[pick];
+  const weigh = list => (tp ? tasteWeights(list, tp.weight) : tasteWeights(list));
+  const live = entries.filter(e => !e.deleted);
+  let weights = new Map();
+  if (view) {
+    const srcView = { ...DEFAULT_VIEW, ...view, pick: 'all', shelves: SHELVES, status: 'all', favorite: false };
+    weights = weigh(live.filter(e => matches(e, srcView, null)));
+  }
+  if (!weights.size) weights = weigh(live);
   const memo = new Map();
   const match = e => {
     if (!memo.has(e.id)) memo.set(e.id, weights.size ? tagMatch(e.steam?.tagIds, weights) : 0);
     return memo.get(e.id);
   };
   // The fifth is counted among the candidates: games already judged make the taste, they are not picked.
-  const judged = TASTE_PICKS[pick]?.judged || (() => false);
-  const scores = entries.filter(e => !e.deleted && e.steam?.tagIds?.length && !judged(e)).map(match).filter(x => x > 0).sort((a, b) => b - a);
+  const judged = tp?.judged || (() => false);
+  const candView = view ? { ...DEFAULT_VIEW, ...view, pick: 'all' } : null;
+  const scores = live.filter(e => e.steam?.tagIds?.length && !judged(e) && (!candView || matches(e, candView, null)))
+    .map(match).filter(x => x > 0).sort((a, b) => b - a);
   const cut = scores.length ? scores[Math.max(0, Math.ceil(scores.length * TASTE_SHARE) - 1)] : Infinity;
   return { match, cut };
 }
 const needsTaste = v => Boolean(TASTE_PICKS[pickOf(v)]) || SORTS.find(s => s.id === v.sort)?.taste;
-const contextFor = (entries, v) => (needsTaste(v) ? tasteContext(entries, pickOf(v)) : null);
+const contextFor = (entries, v) => (needsTaste(v) ? tasteContext(entries, pickOf(v), v) : null);
 
 export function pickMatches(entry, pick, ctx) {
   const { p, n } = reviewOf(entry);
@@ -222,6 +236,13 @@ export function toggleShelf(view, shelf) {
 
 // Store badges on covers: when Steam and Epic games are shown together.
 export const showStoreBadges = view => { const s = viewShelves(view); return s.includes('steam') && s.includes('epic'); };
+
+// Counts for the pick chips: what each would show with every other filter as it is.
+export function pickCounts(entries, view) {
+  const out = {};
+  for (const k of PICKS) out[k] = visibleGames(entries, { ...view, pick: k, sort: 'title' }).length;
+  return out;
+}
 
 // Count for the favourites chip: every filter except the favourite one itself.
 export function favoriteCount(entries, view) {
