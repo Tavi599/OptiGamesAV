@@ -288,6 +288,7 @@ export const DICT = {
   'status.playing': ['Playing', 'Граю'],
   'status.planned': ['Planned', 'Планую'],
   'status.considering': ['Considering', 'На розгляді'],
+  'status.completed': ['Completed', 'Завершено'],
   'status.dropped': ['Dropped', 'Покинуто'],
   // marks
   'mark.deckLiked': ['Liked on Steam Deck', 'Сподобалось на Steam Deck'],

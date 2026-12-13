@@ -45,8 +45,8 @@ test('search finds title, note and translated genre names', () => {
 });
 
 test('status counts ignore the status filter itself', () => {
-  assert.deepEqual(statusCounts(games, { shelves: ALL, status: 'planned' }), { all: 3, playing: 1, planned: 1, considering: 0, dropped: 1 });
-  assert.deepEqual(statusCounts(games, { shelves: ALL, marks: ['deckLiked'] }), { all: 1, playing: 1, planned: 0, considering: 0, dropped: 0 });
+  assert.deepEqual(statusCounts(games, { shelves: ALL, status: 'planned' }), { all: 3, playing: 1, planned: 1, considering: 0, completed: 0, dropped: 1 });
+  assert.deepEqual(statusCounts(games, { shelves: ALL, marks: ['deckLiked'] }), { all: 1, playing: 1, planned: 0, considering: 0, completed: 0, dropped: 0 });
 });
 
 test('isFiltered', () => {

@@ -11,10 +11,11 @@ import { GENRE_NAMES } from './i18n.js';
 // v6: ruMark (the person's word on "Russian developers": '', 'yes', 'no'); cloud file carries the ignore list.
 // v7: epicApp (Epic Games app name: the game is in the person's Epic library, imported from a file).
 // v8: steamLookupAt (when an Epic game was last looked up in the Steam store by title).
-export const SCHEMA_VERSION = 8;
+// v9: status "completed" (set only by the person, never by Steam auto-status).
+export const SCHEMA_VERSION = 9;
 
 // Order = order of the chips in the game card and in the status filter.
-export const STATUSES = ['playing', 'planned', 'considering', 'dropped'];
+export const STATUSES = ['playing', 'planned', 'considering', 'completed', 'dropped'];
 export const SOURCES = ['steam', 'epic', 'other'];
 export const MARKS = ['deckLiked', 'uaOfficial', 'uaFanTranslation'];
 export const GENRES = Object.keys(GENRE_NAMES);
