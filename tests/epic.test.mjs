@@ -199,10 +199,10 @@ test('picks: hidden gems, masterpieces, taste, minimum review', async () => {
   // By scores: taste from "Loved" (score 10), tags 1, 2; Loved itself is left out.
   assert.deepEqual(names({ pick: 'likeScore' }), ['Gem']);
   assert.deepEqual(names({ pick: 'taste' }), ['Gem']);   // old saved views
-  // By favourites: only "Big" (favourite), tag 3; nothing else has it.
+  // By favourites: "Big" (favourite, tag 3) is left out; the favourite only lifts its tags, the library's tags count too.
   const favList = list.map(e => (e.title === 'Big' ? { ...e, favorite: true } : e));
   const favNames = view => vg(favList, { ...view, sort: 'title', dir: 1 }).map(e => e.title);
-  assert.deepEqual(favNames({ pick: 'likeFav' }), []);
+  assert.ok(!favNames({ pick: 'likeFav' }).includes('Big'));
   const favList2 = favList.map(e => (e.title === 'Meh' ? { ...e, steam: { ...e.steam, tagIds: [3, 9] } } : e));
   assert.deepEqual(vg(favList2, { pick: 'likeFav', sort: 'title', dir: 1 }).map(e => e.title), ['Meh']);
   const ctx = tasteContext(list);
@@ -297,4 +297,22 @@ test('pickReason says why a game is in a pick', async () => {
   const gem = g(5, 'Gem', [1], { steam: { tagIds: [1], reviewPercent: 82, reviewCount: 4000 } });
   assert.deepEqual(pickReason(gem, { ...DEFAULT_VIEW, pick: 'gems', pickMore: 1 }).step, { minPercent: 80, minCount: 50, maxCount: 10000 });
   assert.equal(pickReason(gem, { ...DEFAULT_VIEW, pick: 'all' }), null);
+});
+
+test('taste blend: own Steam games only; score, hours, recent play and tag share all lift, none rules', async () => {
+  const { tasteContext } = await import('../js/filters.js');
+  const now = Date.UTC(2026, 11, 13);
+  const g = (id, tagIds, extra = {}) => sanitize({ id: `steam:${id}`, title: `G${id}`, source: 'steam', steam: { tagIds }, ...extra });
+  const list = [
+    g(1, [10], { score: 10 }),                                            // loved, never played much
+    g(2, [20], { playtimeMinutes: 300 * 60, lastPlayed: now - 3 * 864e5 }), // many hours, played this week
+    g(3, [30], { family: true, score: 10, playtimeMinutes: 900 * 60 }),    // family: not my taste
+    sanitize({ id: 'custom:epicx', title: 'Ex', source: 'epic', epicApp: 'x', score: 10, steam: { tagIds: [40] } }),
+  ];
+  const ctx = tasteContext(list, 'likeScore', null, now);
+  const m = tags => ctx.match({ id: 't' + tags, steam: { tagIds: tags } });
+  assert.ok(m([10]) > 0 && m([20]) > 0);
+  assert.ok(m([10]) / m([20]) < 3 && m([20]) / m([10]) < 3);
+  assert.equal(m([30]), 0);
+  assert.equal(m([40]), 0);
 });
