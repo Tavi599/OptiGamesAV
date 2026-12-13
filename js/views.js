@@ -1,6 +1,7 @@
 // Library screen: toolbar (search, status, filters, sort) and the cover grid.
 import { t, genreName, genreGroupName, getLang } from './i18n.js';
 import { isEpicExclusive } from './epic.js';
+import { TASTE_PARTS, sanitizeTasteOff } from './recs.js';
 import { genreGroups } from './genres.js';
 import { STATUSES, MARKS, SHELVES, DEFAULT_SHELVES } from './schema.js';
 import { esc, fmtScore, fmtHours, coverUrls, hasMark, uaFileId } from './logic.js';
@@ -114,6 +115,22 @@ function pickWhy(all, view) {
   };
 }
 
+// Taste tuning: switch parts of the taste off (kept per list, also when filters are reset).
+// Shown while a taste pick or the "taste match" sort is on. The last part on cannot be switched off.
+function tasteTuner(view) {
+  const pick = view.pick === 'taste' ? 'likeScore' : view.pick;
+  if (!['likeFav', 'likeScore'].includes(pick) && view.sort !== 'match') return '';
+  const off = sanitizeTasteOff(view.tasteOff);
+  const onCount = TASTE_PARTS.length - off.length;
+  const lead = pick === 'likeFav' ? 'leadFav' : pick === 'likeScore' ? 'leadScore' : 'lead';
+  return `<details class="dd taste-dd"><summary class="field${off.length ? ' on' : ''}">${icon('star')}${esc(t('taste.title'))}${off.length ? ` <small>${onCount}/${TASTE_PARTS.length}</small>` : ''}</summary>
+    <div class="pop taste-pop">
+      ${TASTE_PARTS.map(k => { const on = !off.includes(k); return `<label class="check"><input type="checkbox" data-taste="${k}"${on ? ' checked' : ''}${on && onCount === 1 ? ' disabled' : ''}> ${esc(t('taste.' + (k === 'lead' ? lead : k)))}</label>`; }).join('')}
+      <p class="small muted">${esc(t('taste.hint'))}</p>
+    </div>
+  </details>`;
+}
+
 // Hover hint on a shelf switch: when that library was last synced / imported.
 const SHELF_SYNC = { steam: 'steamLastSync', family: 'familyLastSync', epic: 'epicLastImport' };
 const fmtDate = ms => new Date(ms).toLocaleString(getLang() === 'uk' ? 'uk-UA' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -177,6 +194,7 @@ export function renderLibrary(root) {
     <div class="chips pick-chips" role="group" aria-label="${esc(t('pick.title'))}">
       ${PICKS.map(k => { const on = (view.pick === 'taste' ? 'likeScore' : view.pick) === k; return `<button type="button" class="chip${on ? ' on' : ''}" data-pick="${k}" aria-pressed="${on}" title="${esc(t('pick.' + k + '.hint'))}">${esc(t('pick.' + k))} <small>${pickN[k]}</small></button>`; }).join('')}
     </div>
+    ${tasteTuner(view)}
     <label class="field">${icon('star')}<select id="minrev" data-clear="${esc(t('filter.clear'))}" aria-label="${esc(t('filter.review'))}">
       <option value="0">${esc(t('filter.review.any'))}</option>
       ${MIN_REVIEWS.map(n => `<option value="${n}"${view.minReview === n ? ' selected' : ''}>${esc(n > 0 ? t('filter.review.min', { n }) : t('filter.review.below', { n: -n - 1 }))}</option>`).join('')}
@@ -247,6 +265,13 @@ export function renderLibrary(root) {
       root.querySelectorAll('[data-range]').forEach(i => { (next[i.dataset.range] ||= [null, null])[Number(i.dataset.end)] = i.value === '' ? null : Number(i.value); });
       store.setView({ ranges: sanitizeRanges(next) });
       root.querySelector('.ranges-dd')?.setAttribute('open', '');
+    };
+  });
+  root.querySelectorAll('[data-taste]').forEach(c => {
+    c.onchange = () => {
+      const off = [...root.querySelectorAll('[data-taste]')].filter(x => !x.checked).map(x => x.dataset.taste);
+      store.setView({ tasteOff: sanitizeTasteOff(off) });
+      root.querySelector('.taste-dd')?.setAttribute('open', '');
     };
   });
   const more = root.querySelector('#pick-more');

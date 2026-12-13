@@ -4,7 +4,7 @@
 import { STATUSES, MARKS, SHELVES, DEFAULT_SHELVES } from './schema.js';
 import { genreName } from './i18n.js';
 import { hasMark } from './logic.js';
-import { blendTaste, hoursSignal, recentSignal, tagMatch, becauseOf } from './recs.js';
+import { blendTaste, tasteSignals, sanitizeTasteOff, tagMatch, becauseOf } from './recs.js';
 import { entryGenres } from './genres.js';
 
 const byTitle = (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true });
@@ -112,8 +112,11 @@ const reviewOf = e => ({ p: e.steam?.reviewPercent || 0, n: e.steam?.reviewCount
 export function tasteContext(entries, pick = '', view = null, now = Date.now()) {
   const tp = TASTE_PICKS[pick];
   const lead = tp ? tp.lead : BOTH_LEAD;
-  // How much a game says about taste: liked (lead), hours, played lately. A disliked game says "not this".
-  const said = e => (lead(e) < 0 ? 0 : lead(e) + hoursSignal(e) + recentSignal(e, now));
+  const off = sanitizeTasteOff(view?.tasteOff);
+  // How much a game says about taste: the parts that are on, apart from tag share
+  // (every game has that). A disliked game says "not this".
+  const parts = tasteSignals(lead, now, [...off, 'share']);
+  const said = parts.length ? (e => (lead(e) < 0 ? 0 : parts.reduce((s, f) => s + f(e), 0))) : (() => 1);
   const live = entries.filter(e => !e.deleted);
   // Taste comes from the person's own Steam library: not the family's games, not Epic.
   const own = live.filter(e => entryShelves(e).includes('steam'));
@@ -124,7 +127,7 @@ export function tasteContext(entries, pick = '', view = null, now = Date.now()) 
     // Too few games that say something within the filters (e.g. a rare genre): the whole library's taste is steadier.
     if (src.filter(e => said(e) > 0).length >= MIN_TASTE_GAMES) source = src;
   }
-  const weights = blendTaste(source, lead, now);
+  const weights = blendTaste(source, lead, now, off);
   const memo = new Map();
   const match = e => {
     if (!memo.has(e.id)) memo.set(e.id, weights.size ? tagMatch(e.steam?.tagIds, weights) : 0);

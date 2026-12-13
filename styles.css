@@ -80,6 +80,8 @@ textarea.inp{resize:vertical; min-height:80px}
 .range-row{display:grid; grid-template-columns:1fr 84px auto 84px; gap:6px; align-items:center; font-size:13px}
 .range-row .inp{padding:6px 8px; min-width:0}
 .ranges-dd summary.on{border-color:var(--accent)}
+.taste-dd .pop{width:min(320px,86vw); display:grid; gap:10px; padding:12px}
+.taste-dd summary.on{border-color:var(--accent)}
 /* Long menus (Steam, family, Epic, deals…) scroll inside the panel: the top bar is sticky, so the page cannot scroll them into view. */
 .menu-dd .pop, .acc-dd .pop{max-height:calc(100dvh - var(--top-h) - 24px); overflow-y:auto; overscroll-behavior:contain}
 .menu button{display:flex; width:100%; align-items:center; gap:10px; border:0; background:none; padding:10px 12px; border-radius:10px; font-size:14px; font-weight:600; text-align:left}
