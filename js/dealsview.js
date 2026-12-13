@@ -7,7 +7,7 @@ import { candidates, refreshDeals, moreDeals, dealsState, onDeals, SALE_MAX_PAGE
 import { icon, coverImg, toast } from './ui.js';
 import { store } from './store.js';
 import { openGame } from './panel.js';
-import { reviewTone, tasteTuner, bindTasteTuner } from './views.js';
+import { reviewTone, tasteTuner, bindTasteTuner, partLines } from './views.js';
 
 // Filters live for the session only.
 const ui = { show: 'all', from: 'all', sort: 'record', minCut: 0, genre: '', minReview: 0, ua: '', pick: 'all', pickMore: 0 };
@@ -39,6 +39,7 @@ function why(r, i, taste, general) {
   if (r.record) full.push(t('deals.record', { window: t('deals.window.' + r.record) }));
   const short = [];
   if (x.match !== undefined) { full.push(t('why.match', { p: x.match })); short.push(t('why.short.match', { p: x.match })); }
+  if (picked && x.shares) full.push(...partLines(x.shares));
   if (r.reviewCount) full.push(t('why.reviews', { p: r.reviewPercent, n: fmtNum(r.reviewCount) }));
   if (x.step) {
     full.push(ui.pick === 'gems'
