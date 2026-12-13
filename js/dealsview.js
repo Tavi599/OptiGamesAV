@@ -39,7 +39,7 @@ function why(r, i, taste, general) {
   if (r.record) full.push(t('deals.record', { window: t('deals.window.' + r.record) }));
   const short = [];
   if (x.match !== undefined) { full.push(t('why.match', { p: x.match })); short.push(t('why.short.match', { p: x.match })); }
-  if (picked && x.shares) full.push(...partLines(x.shares));
+  if ((picked || ui.sort === 'match') && x.shares) full.push(...partLines(x.shares));
   if (r.reviewCount) full.push(t('why.reviews', { p: r.reviewPercent, n: fmtNum(r.reviewCount) }));
   if (x.step) {
     full.push(ui.pick === 'gems'

@@ -81,7 +81,7 @@ function card(e, stores = false, why = null) {
       ${hours ? `<span class="hours">${icon('clock')}${esc(hours)} ${esc(t('h'))}</span>` : ''}
     </div>
     <span class="tile-name"><i class="dot st-${e.status}"></i><span>${esc(e.title)}</span></span>
-    ${why ? `<span class="tile-why">${esc(why.short)}</span>` : ''}
+    ${why?.short ? `<span class="tile-why">${esc(why.short)}</span>` : ''}
   </button>`;
 }
 
@@ -96,6 +96,18 @@ export function partLines(shares, lead = 'lead') {
 const fmtNum = n => Number(n || 0).toLocaleString(getLang() === 'uk' ? 'uk-UA' : 'en-GB');
 function pickWhy(all, view) {
   const pick = PICKS.includes(view.pick) || view.pick === 'taste' ? view.pick : '';
+  // No pick, but sorted by taste match: the hover still explains the taste.
+  if (!pick && view.sort === 'match') {
+    const ctx = tasteContext(all, '', view);
+    return (e, i) => {
+      const r = pickReason(e, view, ctx, true);
+      const full = [t('why.placeList', { n: i + 1, sort: t('sort.match') }), t('why.match', { p: r.match }), ...partLines(r.shares)];
+      if (r.like?.length) full.push(t('why.like', { list: r.like.join(', ') }));
+      if (r.genres?.length) full.push(t('why.genres', { list: r.genres.map(genreName).join(', ') }));
+      if (r.n) full.push(t('why.reviews', { p: r.p, n: fmtNum(r.n) }));
+      return { short: '', full: full.join('\n') };
+    };
+  }
   if (!pick) return () => null;
   // Gems and masterpieces: "similar to" comes from the whole taste (scores and favourites).
   const ctx = tasteContext(all, pick === 'gems' || pick === 'acclaimed' ? '' : pick === 'taste' ? 'likeScore' : pick, view);
