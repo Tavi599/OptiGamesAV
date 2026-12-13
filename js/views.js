@@ -4,7 +4,7 @@ import { isEpicExclusive } from './epic.js';
 import { genreGroups } from './genres.js';
 import { STATUSES, MARKS, SHELVES, DEFAULT_SHELVES } from './schema.js';
 import { esc, fmtScore, fmtHours, coverUrls, hasMark, uaFileId } from './logic.js';
-import { SORTS, visibleGames, statusCounts, favoriteCount, PICKS, pickCounts, MIN_REVIEWS, RANGES, sanitizeRanges, shelfCounts, viewShelves, toggleShelf, entryShelves, showStoreBadges, isFiltered, DEFAULT_VIEW, DECK_KEYS, deckKey, UA_KEYS, UA_MARKS } from './filters.js';
+import { SORTS, visibleGames, statusCounts, favoriteCount, PICKS, pickMoreMax, pickCounts, MIN_REVIEWS, RANGES, sanitizeRanges, shelfCounts, viewShelves, toggleShelf, entryShelves, showStoreBadges, isFiltered, DEFAULT_VIEW, DECK_KEYS, deckKey, UA_KEYS, UA_MARKS } from './filters.js';
 import { icon, coverImg, toast } from './ui.js';
 import { store } from './store.js';
 import { openGame } from './panel.js';
@@ -178,7 +178,7 @@ export function renderLibrary(root) {
       <form class="colform" id="col-form" hidden><input class="inp" id="col-name" maxlength="60" placeholder="${esc(t('col.name.ph'))}" aria-label="${esc(t('col.name'))}"><button class="btn sm primary" type="submit">${esc(t('col.create'))}</button><button class="btn sm ghost" type="button" id="col-cancel">${esc(t('cancel'))}</button></form>` : ''}
   </section>
   <p class="count">${esc(t('lib.count', { n: games.length }))}</p>
-  ${games.length ? `<div class="grid${clean ? ' clean' : ''}">${games.map(e => card(e, stores)).join('')}</div>`
+  ${games.length ? `<div class="grid${clean ? ' clean' : ''}">${games.map(e => card(e, stores)).join('')}</div>${moreButton(all, view, games.length)}`
     : all.length ? `<div class="empty"><p>${esc(t('lib.nothing'))}</p></div>` : welcome()}`;
 
   const wform = root.querySelector('#w-form');
@@ -217,11 +217,13 @@ export function renderLibrary(root) {
       root.querySelector('.ranges-dd')?.setAttribute('open', '');
     };
   });
+  const more = root.querySelector('#pick-more');
+  if (more) more.onclick = () => store.setView({ pickMore: (Number(view.pickMore) | 0) + 1 });
   root.querySelector('#minrev').onchange = e => store.setView({ minReview: Number(e.target.value) || 0 });
   root.querySelectorAll('[data-pick]').forEach(b => {
     // "Like my favourites" reads best closest-first.
     const on = (view.pick === 'taste' ? 'likeScore' : view.pick) === b.dataset.pick;
-    b.onclick = () => store.setView(on ? { pick: 'all' } : { pick: b.dataset.pick, ...(b.dataset.pick.startsWith('like') ? { sort: 'match', dir: -1 } : {}) });
+    b.onclick = () => store.setView(on ? { pick: 'all', pickMore: 0 } : { pickMore: 0, pick: b.dataset.pick, ...(b.dataset.pick.startsWith('like') ? { sort: 'match', dir: -1 } : {}) });
   });
   root.querySelector('#ua').onchange = e => store.setView({ ua: e.target.value });
   const reset = root.querySelector('#reset');
@@ -243,6 +245,15 @@ export function renderLibrary(root) {
   if (reset) reset.onclick = () => store.setView({ ...DEFAULT_VIEW, shelves: viewShelves(view), sort: view.sort, dir: view.dir });
   for (const id of ['#add', '#add2']) { const b = root.querySelector(id); if (b) b.onclick = () => openGame(null); }
   bindTiles(root);
+}
+
+// "Show more" under a pick: the next fifth of the closest games (taste picks) or looser
+// review thresholds (gems, masterpieces), while it adds any.
+function moreButton(all, view, n) {
+  const max = pickMoreMax(view.pick);
+  const step = Number(view.pickMore) | 0;
+  if (!max || step >= max || visibleGames(all, { ...view, pickMore: max }).length <= n) return '';
+  return `<div class="more-row"><button type="button" class="btn" id="pick-more">${esc(t('pick.more'))}</button></div>`;
 }
 
 // Typing in search redraws only the grid, so the input keeps focus.

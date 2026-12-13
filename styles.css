@@ -125,6 +125,7 @@ textarea.inp{resize:vertical; min-height:80px}
 .dot{display:inline-block; flex:none; width:8px; height:8px; border-radius:50%; background:var(--gray)}
 .dot.st-playing{background:var(--accent)} .dot.st-planned{background:var(--blue)} .dot.st-considering{background:var(--amber)} .dot.st-dropped{background:var(--red)}
 .empty{display:grid; justify-items:center; gap:16px; padding:80px 0; color:var(--muted); text-align:center}
+.more-row{display:flex; justify-content:center; padding:20px 0 8px}
 
 /* side panel */
 .scrim{position:fixed; inset:0; z-index:40; background:var(--scrim)}

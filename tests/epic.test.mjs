@@ -252,3 +252,28 @@ test('taste picks follow the other filters: genre narrows the taste source and t
   assert.equal(n.likeFav, 1);
   assert.equal(n.gems, 5);   // absolute thresholds, within the genre
 });
+
+test('"show more" widens a taste pick by a fifth each step', async () => {
+  const { visibleGames: vg, PICK_MORE_MAX } = await import('../js/filters.js');
+  const list = [sanitize({ id: 'steam:1', title: 'Fav', favorite: true, steam: { tagIds: [1, 2, 3] } })];
+  for (let i = 0; i < 10; i++) list.push(sanitize({ id: `steam:${10 + i}`, title: `G${i}`, steam: { tagIds: i < 5 ? [1, 2, 3] : [1, 90 + i, 99] } }));
+  const n = more => vg(list, { pick: 'likeFav', pickMore: more }).length;
+  assert.equal(PICK_MORE_MAX, 4);
+  assert.ok(n(0) < n(2));
+  assert.equal(n(PICK_MORE_MAX), 10);
+  assert.equal(n(99), 10);
+});
+
+test('"show more" loosens hidden gems and masterpieces', async () => {
+  const { visibleGames: vg, pickMoreMax } = await import('../js/filters.js');
+  const g = (id, p, n) => sanitize({ id: `steam:${id}`, title: `G${id}`, steam: { reviewPercent: p, reviewCount: n } });
+  const list = [g(1, 90, 1000), g(2, 82, 8000), g(3, 76, 20000), g(4, 92, 50000), g(5, 86, 6000), g(6, 81, 2500)];
+  const ids = view => vg(list, { ...view, sort: 'title', dir: 1 }).map(e => e.id);
+  assert.deepEqual(ids({ pick: 'gems' }), ['steam:1']);
+  assert.deepEqual(ids({ pick: 'gems', pickMore: 1 }), ['steam:1', 'steam:2', 'steam:5', 'steam:6']);
+  assert.deepEqual(ids({ pick: 'gems', pickMore: 2 }), ['steam:1', 'steam:2', 'steam:3', 'steam:5', 'steam:6']);
+  assert.deepEqual(ids({ pick: 'acclaimed' }), ['steam:4']);
+  assert.deepEqual(ids({ pick: 'acclaimed', pickMore: 2 }), ['steam:2', 'steam:4', 'steam:5', 'steam:6']);
+  assert.equal(pickMoreMax('gems'), 2);
+  assert.equal(pickMoreMax('all'), 0);
+});
