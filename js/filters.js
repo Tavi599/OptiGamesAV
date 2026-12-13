@@ -4,7 +4,7 @@
 import { STATUSES, MARKS, SHELVES, DEFAULT_SHELVES } from './schema.js';
 import { genreName } from './i18n.js';
 import { hasMark } from './logic.js';
-import { tasteWeights, tagMatch, gameWeight, becauseOf } from './recs.js';
+import { blendTaste, hoursSignal, recentSignal, tagMatch, becauseOf } from './recs.js';
 import { entryGenres } from './genres.js';
 
 const byTitle = (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true });
@@ -73,10 +73,13 @@ const inRanges = (e, ranges) => Object.entries(sanitizeRanges(ranges)).every(([k
 export const PICKS = ['likeFav', 'likeScore', 'gems', 'acclaimed'];
 // Taste picks: whose games make the taste, and which games are left out as already judged.
 //  likeFav: favourites only; likeScore: scores only (8 counts, 10 counts most, low scores count against).
+// lead: the pick's own signal in the taste blend (recs.js blendTaste).
 const TASTE_PICKS = {
-  likeFav: { weight: e => (e.favorite ? 1 : 0), judged: e => e.favorite },
-  likeScore: { weight: e => (e.score ? (e.score - 6) * 0.75 : 0), judged: e => Boolean(e.score) },
+  likeFav: { lead: e => (e.favorite ? 1 : 0), judged: e => e.favorite },
+  likeScore: { lead: e => (e.score ? (e.score - 6) * 0.75 : 0), judged: e => Boolean(e.score) },
 };
+// The "match" sort without a taste pick: score and favourite together.
+const BOTH_LEAD = e => (e.score ? (e.score - 6) * 0.75 : 0) + (e.favorite ? 2 : 0);
 // Saved views and collections from before the split ("taste" = score + favourite).
 const pickOf = v => (v.pick === 'taste' ? 'likeScore' : v.pick);
 // 70 / 80 / 90 = that share of positive Steam reviews or more; -70 = below 70% (games with reviews only).
@@ -100,24 +103,28 @@ export const MIN_TASTE_GAMES = 3;
 const reviewOf = e => ({ p: e.steam?.reviewPercent || 0, n: e.steam?.reviewCount || 0 });
 
 // What the taste pick and the "match" sort need, computed once per list.
-// view (optional): the other filters. The taste then comes from the games
-// that fit them (e.g. favourites of the chosen genre, from any shelf and with
-// any status), and the top fifth is counted among the games the view shows.
-// A view whose games say nothing about taste falls back to the whole list.
-export function tasteContext(entries, pick = '', view = null) {
+// Taste = own Steam games only (not family, not Epic), blended from the pick's
+// lead (favourite or score), hours, play in the last 4 weeks and tag share
+// (recs.js blendTaste). view (optional): the other filters; the taste then comes
+// from the own games that fit them (e.g. the chosen genre, any status), and the
+// top fifth is counted among the games the view shows. Fewer than 3 games that
+// say something within the filters → the whole own library's taste.
+export function tasteContext(entries, pick = '', view = null, now = Date.now()) {
   const tp = TASTE_PICKS[pick];
-  const weigh = list => (tp ? tasteWeights(list, tp.weight) : tasteWeights(list));
+  const lead = tp ? tp.lead : BOTH_LEAD;
+  // How much a game says about taste: liked (lead), hours, played lately. A disliked game says "not this".
+  const said = e => (lead(e) < 0 ? 0 : lead(e) + hoursSignal(e) + recentSignal(e, now));
   const live = entries.filter(e => !e.deleted);
-  let weights = new Map();
-  let source = live;
+  // Taste comes from the person's own Steam library: not the family's games, not Epic.
+  const own = live.filter(e => entryShelves(e).includes('steam'));
+  let source = own.length ? own : live;
   if (view) {
     const srcView = { ...DEFAULT_VIEW, ...view, pick: 'all', shelves: SHELVES, status: 'all', favorite: false };
-    const src = live.filter(e => matches(e, srcView, null));
-    // Too few games that say something about taste (e.g. 1 favourite of the genre): the whole list's taste is steadier.
-    const said = src.filter(e => (tp ? tp.weight(e) : gameWeight(e)) > 0).length;
-    if (said >= MIN_TASTE_GAMES) { weights = weigh(src); source = src; }
+    const src = source.filter(e => matches(e, srcView, null));
+    // Too few games that say something within the filters (e.g. a rare genre): the whole library's taste is steadier.
+    if (src.filter(e => said(e) > 0).length >= MIN_TASTE_GAMES) source = src;
   }
-  if (!weights.size) weights = weigh(live);
+  const weights = blendTaste(source, lead, now);
   const memo = new Map();
   const match = e => {
     if (!memo.has(e.id)) memo.set(e.id, weights.size ? tagMatch(e.steam?.tagIds, weights) : 0);
@@ -129,7 +136,7 @@ export function tasteContext(entries, pick = '', view = null) {
   const scores = live.filter(e => e.steam?.tagIds?.length && !judged(e) && (!candView || matches(e, candView, null)))
     .map(match).filter(x => x > 0).sort((a, b) => b - a);
   const cut = scores.length ? scores[Math.max(0, Math.ceil(scores.length * shareOf(view)) - 1)] : Infinity;
-  return { match, cut, source, weightOf: tp ? tp.weight : gameWeight };
+  return { match, cut, source, weightOf: said };
 }
 const needsTaste = v => Boolean(TASTE_PICKS[pickOf(v)]) || SORTS.find(s => s.id === v.sort)?.taste;
 const contextFor = (entries, v) => (needsTaste(v) ? tasteContext(entries, pickOf(v), v) : null);

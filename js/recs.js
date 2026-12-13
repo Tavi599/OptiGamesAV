@@ -96,6 +96,26 @@ export function reviewQuality(item) {
   return p * confidence;
 }
 
+// Library taste as Tavi asked (2026-12-13): four signals, each scaled to 0..1
+// over the tags and then averaged, so none dominates and each only lifts a tag:
+// the pick's lead (score or favourite; a low score pulls down), hours played,
+// games played in the last 4 weeks, and how common the tag is in the library.
+export const RECENT_DAYS = 28;
+const DAY_MS = 24 * 3600 * 1000;
+export const hoursSignal = e => { const h = (e.playtimeMinutes || 0) / 60; return h >= 1 ? Math.log2(1 + h) : 0; };
+export const recentSignal = (e, now) => (e.lastPlayed > 0 && now - e.lastPlayed <= RECENT_DAYS * DAY_MS ? 1 : 0);
+export function blendTaste(entries, lead, now = Date.now()) {
+  const signals = [lead, hoursSignal, e => recentSignal(e, now), () => 1];
+  const parts = signals.map(f => tasteWeights(entries, f));
+  const sum = new Map();
+  for (const part of parts) for (const [tag, w] of part) sum.set(tag, (sum.get(tag) || 0) + w / signals.length);
+  const max = Math.max(0, ...sum.values());
+  const out = new Map();
+  if (!max) return out;
+  for (const [tag, v] of sum) out.set(tag, Math.round(v / max * 1000) / 1000);
+  return out;
+}
+
 // Up to `n` games of the list that are most like the candidate: "similar to …".
 // Closeness = cosine of the two games' tag vectors (strong tags count more,
 // generic ones less), so one loved game with many broad tags cannot be "like"
