@@ -153,7 +153,7 @@ const ru = curator => curatorAll(new Request(`https://optigames-cache/ru/v1/${cu
 // subrequests (free plan: 50), never one per game.
 const PRICE_TTL = 3600;
 const LOWS_TTL = 12 * 3600;
-const pricesKey = ids => new Request(`https://optigames-cache/prices3/${[...ids].sort((a, b) => a - b).join(',')}`);
+const pricesKey = ids => new Request(`https://optigames-cache/prices4/${[...ids].sort((a, b) => a - b).join(',')}`);
 const wishKey = steamId => new Request(`https://optigames-cache/wishlist1/${steamId}`);
 const lowsKey = ids => new Request(`https://optigames-cache/lows2/${[...ids].sort((a, b) => a - b).join(',')}`);
 

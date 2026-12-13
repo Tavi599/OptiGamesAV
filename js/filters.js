@@ -93,10 +93,16 @@ const ACCLAIMED_STEPS = [ACCLAIMED, { minPercent: 85, minCount: 5000 }, { minPer
 // Last "show more" step of a pick (0 = the pick has none).
 export const pickMoreMax = pick => (pick === 'gems' ? GEM_STEPS.length - 1 : pick === 'acclaimed' ? ACCLAIMED_STEPS.length - 1
   : ['likeFav', 'likeScore', 'taste'].includes(pick) ? PICK_MORE_MAX : 0);
+// Review bar of gems / masterpieces at a "show more" step (deals use it too).
+export const reviewStep = (pick, pickMore = 0) => stepOf({ pickMore }, pick === 'gems' ? GEM_STEPS : ACCLAIMED_STEPS);
+export const passesStep = (s, p, n) => p >= s.minPercent && n >= s.minCount && (!s.maxCount || n < s.maxCount);
+// The strictest bar a game passes (for the hint).
+export const strictestStep = (pick, p, n) => (pick === 'gems' ? GEM_STEPS : ACCLAIMED_STEPS).find(s => passesStep(s, p, n)) || null;
 const stepOf = (v, steps) => steps[Math.min(steps.length - 1, Math.max(0, Number(v?.pickMore) | 0))];
 const TASTE_SHARE = 0.2;
 // "Show more" under a taste pick: each step adds another fifth (view.pickMore = 0..4).
 export const PICK_MORE_MAX = Math.round(1 / TASTE_SHARE) - 1;
+export const pickShare = pickMore => shareOf({ pickMore });
 const shareOf = v => TASTE_SHARE * (1 + Math.min(PICK_MORE_MAX, Math.max(0, Number(v?.pickMore) | 0)));
 // Fewest favourites / well-scored games within the filters for a taste of their own.
 export const MIN_TASTE_GAMES = 3;

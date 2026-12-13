@@ -2,21 +2,51 @@
 // person wants, with how today's discount compares to the last 6 months and 2 years.
 import { t, getLang, genreName } from './i18n.js';
 import { esc, safeUrl, coverUrls, steamStoreUrl } from './logic.js';
-import { dealRow, sortDeals, filterDeals, dealGenres, fmtUah, DEAL_SORTS, DEAL_SHOW, DEAL_FROM, DEAL_CUTS, DEAL_REVIEWS, DEAL_UA } from './deals.js';
+import { dealRow, sortDeals, filterDeals, dealGenres, fmtUah, DEAL_SORTS, DEAL_SHOW, DEAL_FROM, DEAL_CUTS, DEAL_REVIEWS, DEAL_UA, DEAL_PICKS, dealTaste, pickDeals, dealReason, dealPickMoreMax } from './deals.js';
 import { candidates, refreshDeals, moreDeals, dealsState, onDeals, SALE_MAX_PAGES } from './dealsync.js';
 import { icon, coverImg, toast } from './ui.js';
 import { store } from './store.js';
 import { openGame } from './panel.js';
-import { reviewTone } from './views.js';
+import { reviewTone, tasteTuner, bindTasteTuner } from './views.js';
 
 // Filters live for the session only.
-const ui = { show: 'all', from: 'all', sort: 'record', minCut: 0, genre: '', minReview: 0, ua: '' };
+const ui = { show: 'all', from: 'all', sort: 'record', minCut: 0, genre: '', minReview: 0, ua: '', pick: 'all', pickMore: 0 };
+const TASTE_PICKS = ['likeFav', 'likeScore', 'likeWish'];
 let mountedRoot = null;
 let started = false;
 
 const date = ms => new Date(ms).toLocaleDateString(getLang() === 'uk' ? 'uk-UA' : 'en-GB', { day: 'numeric', month: 'short' });
 const monthY = ms => new Date(ms).toLocaleDateString(getLang() === 'uk' ? 'uk-UA' : 'en-GB', { month: 'short', year: 'numeric' });
 const uah = k => fmtUah(k, getLang());
+
+// Wishlist games (on sale or not) with their Steam tags: the "like my wishlist" taste.
+function wishGames() {
+  const cache = store.dealsCache();
+  return candidates().filter(c => c.wishlist).map(c => {
+    const p = cache.prices[c.appId]?.p;
+    return { appId: c.appId, title: c.title || p?.name || `App ${c.appId}`, tagIds: p?.tagIds?.length ? p.tagIds : c.tagIds || [], genres: p?.genres || [] };
+  });
+}
+
+// "№3 · 73% match · like Hades" under the tile; the full reason on hover.
+const fmtNum = n => Number(n || 0).toLocaleString(getLang() === 'uk' ? 'uk-UA' : 'en-GB');
+function why(r, i, taste) {
+  if (ui.pick === 'all') return null;
+  const x = dealReason(r, ui.pick, taste);
+  const full = [t('why.place', { n: i + 1, sort: t('deals.sort.' + ui.sort) })];
+  const short = [];
+  if (x.match !== undefined) { full.push(t('why.match', { p: x.match })); short.push(t('why.short.match', { p: x.match })); }
+  if (r.reviewCount) full.push(t('why.reviews', { p: r.reviewPercent, n: fmtNum(r.reviewCount) }));
+  if (x.step) {
+    full.push(ui.pick === 'gems'
+      ? t('why.gems', { min: x.step.minPercent, from: fmtNum(x.step.minCount), to: fmtNum(x.step.maxCount) })
+      : t('why.acclaimed', { min: x.step.minPercent, from: fmtNum(x.step.minCount) }));
+    short.push(t('why.short.reviews', { n: fmtNum(r.reviewCount) }));
+  }
+  if (x.like.length) { full.push(t('why.like', { list: x.like.join(', ') })); short.push(t('why.short.like', { title: x.like[0] })); }
+  if (x.genres.length) full.push(t('why.genres', { list: x.genres.map(genreName).join(', ') }));
+  return { short: [`№${i + 1}`, ...short].join(' · '), full: full.join('\n') };
+}
 
 function rows() {
   const cache = store.dealsCache();
@@ -47,11 +77,11 @@ function reviewLine(r) {
   return `<div class="small deal-review rv-${reviewTone(r.reviewPercent)}">${esc(t('deals.reviews', { label, percent: r.reviewPercent, count }).replace(': · ', ': '))}</div>`;
 }
 
-function tile(r) {
+function tile(r, w = null) {
   const entry = r.entryId ? store.get(r.entryId) : null;
   const covers = entry ? coverUrls(entry) : coverUrls({ steamAppId: r.appId, steam: { cover: r.cover, header: r.header } });
   const itad = safeUrl(`https://isthereanydeal.com/search/?q=${encodeURIComponent(r.title)}`);
-  return `<div class="tile deal${r.record ? ' rec-' + r.record : ''}">
+  return `<div class="tile deal${r.record ? ' rec-' + r.record : ''}"${w ? ` title="${esc(w.full)}"` : ''}>
     <a class="deal-link" href="${esc(safeUrl(steamStoreUrl(r.appId)))}" target="_blank" rel="noopener noreferrer" title="${esc(t('deals.openSteam'))}">
       <div class="cover">${coverImg(covers, r.title)}
         <span class="cut">−${r.pct}%</span>
@@ -59,11 +89,12 @@ function tile(r) {
         ${r.record || r.uaOfficial ? `<span class="badges">${r.record ? `<span class="badge rec-badge">${esc(t('deals.recordShort.' + r.record))}</span>` : ''}${r.uaOfficial ? `<span class="badge mark-uaOfficial" title="${esc(t(r.uaAudio ? 'card.uaAudio' : 'mark.uaOfficial'))}">UA</span>` : ''}</span>` : ''}
       </div>
       <span class="tile-name"><span>${esc(r.title)}</span></span>
+      ${w ? `<span class="tile-why">${esc(w.short)}</span>` : ''}
     </a>
     <div class="deal-price"><b>${esc(uah(r.final))}</b> <s class="muted">${esc(uah(r.original))}</s></div>
     ${reviewLine(r)}
     ${r.ends ? `<div class="small muted">${esc(t('deals.ends', { date: date(r.ends) }))}</div>` : ''}
-    ${r.rec && r.because?.length ? `<div class="small muted">${esc(t('recs.because', { games: r.because.join(', ') }))}</div>` : ''}
+    ${!w && r.rec && r.because?.length ? `<div class="small muted">${esc(t('recs.because', { games: r.because.join(', ') }))}</div>` : ''}
     ${r.lowsKnown ? `<ul class="recs small">${recordLines(r)}</ul>` : ''}
     <div class="deal-acts small">
       ${r.wishlist ? `<span class="muted">${esc(t('deals.from.wishlist'))}</span>` : r.rec ? `<span class="muted">${esc(t('deals.recommended'))}</span>` : ''}
@@ -111,7 +142,20 @@ export function renderDeals(root) {
   const every = rows();
   const genres = dealGenres(every);
   if (ui.genre && !genres.some(g => g.genre === ui.genre)) ui.genre = '';
-  const list = sortDeals(filterDeals(every, ui), ui.sort);
+  const filtered = filterDeals(every, ui);
+  // Picks: each chip's count follows the other filters.
+  const wish = wishGames();
+  const opts = { genre: ui.genre, tasteOff: store.settings.view?.tasteOff || [] };
+  const tastes = {};
+  const tasteOf = p => (tastes[p] ||= dealTaste(p, store.list(), wish, opts));
+  const pickN = Object.fromEntries(DEAL_PICKS.map(p => [p, pickDeals(filtered, p, tasteOf(p), 0).length]));
+  const taste = ui.pick !== 'all' ? tasteOf(ui.pick) : null;
+  const picked = ui.pick === 'all' ? filtered : pickDeals(filtered, ui.pick, taste, ui.pickMore);
+  if (ui.sort === 'match') { const m = TASTE_PICKS.includes(ui.pick) ? taste : tasteOf(''); for (const r of picked) r.match = m.match(r); }
+  const list = sortDeals(picked, ui.sort);
+  const moreMax = dealPickMoreMax(ui.pick);
+  const morePick = moreMax && ui.pickMore < moreMax && pickDeals(filtered, ui.pick, taste, moreMax).length > list.length
+    ? `<div class="more-row"><button type="button" class="btn" id="deal-pick-more">${esc(t('pick.more'))}</button></div>` : '';
   const seg = (key, values, label) => `<div class="seg" role="group" aria-label="${esc(t(label))}">${values.map(v =>
     `<button type="button" data-${key}="${v}" class="${ui[key] === v ? 'on' : ''}" aria-pressed="${ui[key] === v}">${esc(t(`deals.${key}.${v}`))}</button>`).join('')}</div>`;
   root.innerHTML = `
@@ -138,10 +182,14 @@ export function renderDeals(root) {
       <option value="">${esc(t('deals.genreAny'))}</option>
       ${genres.map(g => `<option value="${esc(g.genre)}"${g.genre === ui.genre ? ' selected' : ''}>${esc(genreName(g.genre))} (${g.count})</option>`).join('')}
     </select></label>
+    <div class="chips pick-chips" role="group" aria-label="${esc(t('pick.title'))}">
+      ${DEAL_PICKS.map(k => `<button type="button" class="chip${ui.pick === k ? ' on' : ''}" data-dpick="${k}" aria-pressed="${ui.pick === k}" title="${esc(t('pick.' + k + '.hint'))}">${esc(t('pick.' + k))} <small>${pickN[k]}</small></button>`).join('')}
+    </div>
+    ${ui.pick === 'likeWish' ? '' : tasteTuner({ pick: ui.pick, sort: ui.sort, tasteOff: opts.tasteOff })}
     <button type="button" class="btn sm ghost" id="deal-refresh" ${dealsState.busy ? 'disabled' : ''}>${esc(t('deals.refresh'))}</button>
   </div>
   <p class="muted small deal-status" aria-live="polite">${esc(status({ watched }))}</p>
-  ${list.length ? `<div class="grid deals">${list.map(tile).join('')}</div>`
+  ${list.length ? `<div class="grid deals">${list.map((r, i) => tile(r, why(r, i, taste))).join('')}</div>${morePick}`
     : `<div class="empty"><p>${esc(t(dealsState.busy ? 'deals.loading' : every.length ? 'deals.noneFiltered' : 'deals.none'))}</p></div>`}
   ${moreBtn()}`;
 
@@ -152,6 +200,18 @@ export function renderDeals(root) {
   root.querySelector('#deal-review').onchange = e => { ui.minReview = Number(e.target.value) || 0; renderDeals(root); };
   root.querySelector('#deal-ua').onchange = e => { ui.ua = e.target.value; renderDeals(root); };
   root.querySelector('#deal-genre').onchange = e => { ui.genre = e.target.value; renderDeals(root); };
+  root.querySelectorAll('[data-dpick]').forEach(b => {
+    b.onclick = () => {
+      const k = b.dataset.dpick;
+      ui.pickMore = 0;
+      if (ui.pick === k) ui.pick = 'all';
+      else { ui.pick = k; if (TASTE_PICKS.includes(k)) ui.sort = 'match'; }
+      renderDeals(root);
+    };
+  });
+  const pickMore = root.querySelector('#deal-pick-more');
+  if (pickMore) pickMore.onclick = () => { ui.pickMore++; renderDeals(root); };
+  bindTasteTuner(root);
   const more = root.querySelector('#deal-more');
   if (more) more.onclick = () => moreDeals().then(n => { if (n === 0) toast(t('deals.noMore')); });
   root.querySelector('#deal-refresh').onclick = () => refreshDeals({ force: true });

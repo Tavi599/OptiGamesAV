@@ -461,7 +461,7 @@ const cents = v => {
   const n = Number(v);
   return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
 };
-// GetItems answer → { [appId]: { name, final, original, pct, ends, cover, header, genres,
+// GetItems answer → { [appId]: { name, final, original, pct, ends, cover, header, genres, tagIds,
 //   reviewPercent, reviewCount, reviewScore, uaOfficial, uaAudio } | null }.
 // Prices are in kopecks; original = final when there is no sale; null = not sold
 // in the Ukrainian store (or free, or unknown).
@@ -487,6 +487,8 @@ function parsePrices(json) {
       cover: assetPath(it.assets, 'library_capsule'),
       header: assetPath(it.assets, 'header'),
       genres: meta?.genres || [],
+      // Steam tags (strongest first): taste match on the Deals page, also for wishlist games.
+      tagIds: (meta?.tagIds || []).slice(0, 10),
       reviewPercent: meta?.reviewPercent || 0, reviewCount: meta?.reviewCount || 0, reviewScore: meta?.reviewScore || 0,
       uaOfficial: Boolean(meta?.uaOfficial), uaAudio: Boolean(meta?.uaAudio),
     };
@@ -700,7 +702,7 @@ const ru = curator => curatorAll(new Request(`https://optigames-cache/ru/v1/${cu
 // subrequests (free plan: 50), never one per game.
 const PRICE_TTL = 3600;
 const LOWS_TTL = 12 * 3600;
-const pricesKey = ids => new Request(`https://optigames-cache/prices3/${[...ids].sort((a, b) => a - b).join(',')}`);
+const pricesKey = ids => new Request(`https://optigames-cache/prices4/${[...ids].sort((a, b) => a - b).join(',')}`);
 const wishKey = steamId => new Request(`https://optigames-cache/wishlist1/${steamId}`);
 const lowsKey = ids => new Request(`https://optigames-cache/lows2/${[...ids].sort((a, b) => a - b).join(',')}`);
 

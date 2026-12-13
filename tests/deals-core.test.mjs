@@ -20,9 +20,9 @@ const getItems = { response: { store_items: [
 
 test('parsePrices: kopecks, discount, end date; free/unknown → null', () => {
   const p = parsePrices(getItems);
-  assert.deepEqual(p[108600], { name: 'Project Zomboid', final: 31800, original: 53000, pct: 40, ends: 1797271200000, cover: '', header: '', genres: ['survival', 'horror'],
+  assert.deepEqual(p[108600], { name: 'Project Zomboid', final: 31800, original: 53000, pct: 40, ends: 1797271200000, cover: '', header: '', genres: ['survival', 'horror'], tagIds: [1662, 1667],
     reviewPercent: 93, reviewCount: 312345, reviewScore: 8, uaOfficial: true, uaAudio: false });
-  assert.deepEqual(p[620], { name: 'Portal 2', final: 24000, original: 24000, pct: 0, ends: 0, cover: '', header: '', genres: [], reviewPercent: 0, reviewCount: 0, reviewScore: 0, uaOfficial: false, uaAudio: false });
+  assert.deepEqual(p[620], { name: 'Portal 2', final: 24000, original: 24000, pct: 0, ends: 0, cover: '', header: '', genres: [], tagIds: [], reviewPercent: 0, reviewCount: 0, reviewScore: 0, uaOfficial: false, uaAudio: false });
   assert.equal(p[1], null);
   assert.equal(p[2], null);
   assert.equal(parsePrices({}), null);
