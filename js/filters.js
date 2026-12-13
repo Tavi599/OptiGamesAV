@@ -162,16 +162,16 @@ export function pickReason(entry, view, ctx = null) {
   if (!PICKS.includes(pick)) return null;
   const { p, n } = reviewOf(entry);
   const out = { pick, p, n };
-  if (TASTE_PICKS[pick]) {
-    if (!ctx) return out;
-    out.match = Math.round(ctx.match(entry) * 100);
+  // ctx (any taste) gives "similar to …" and shared genres, for every pick.
+  if (ctx) {
+    if (TASTE_PICKS[pick]) out.match = Math.round(ctx.match(entry) * 100);
     const like = entry.steam?.tagIds?.length
       ? becauseOf(entry.steam, ctx.source.filter(e => e.id !== entry.id), 2, ctx.weightOf) : [];
     out.like = like.map(e => e.title);
     const mine = entryGenres(entry);
     out.genres = [...new Set(like.flatMap(e => [...entryGenres(e)]))].filter(g => mine.has(g)).slice(0, 3);
-    return out;
   }
+  if (TASTE_PICKS[pick]) return out;
   // The strictest step the game passes: with "show more" the loosest ones join in.
   const steps = pick === 'gems' ? GEM_STEPS : ACCLAIMED_STEPS;
   out.step = steps.find(s => p >= s.minPercent && n >= s.minCount && (!s.maxCount || n < s.maxCount)) || stepOf(view, steps);

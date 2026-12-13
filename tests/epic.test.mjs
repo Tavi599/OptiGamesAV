@@ -297,6 +297,12 @@ test('pickReason says why a game is in a pick', async () => {
   const gem = g(5, 'Gem', [1], { steam: { tagIds: [1], reviewPercent: 82, reviewCount: 4000 } });
   assert.deepEqual(pickReason(gem, { ...DEFAULT_VIEW, pick: 'gems', pickMore: 1 }).step, { minPercent: 80, minCount: 50, maxCount: 10000 });
   assert.equal(pickReason(gem, { ...DEFAULT_VIEW, pick: 'all' }), null);
+  // Gems too say which liked games they are like.
+  const gem2 = g(6, 'Gem Two', [1662, 50], { steam: { tagIds: [1662, 50], reviewPercent: 90, reviewCount: 800 } });
+  const rg = pickReason(gem2, { ...DEFAULT_VIEW, pick: 'gems' }, tasteContext([...list, gem2], '', { ...DEFAULT_VIEW, pick: 'gems' }));
+  assert.equal(rg.match, undefined);
+  assert.deepEqual(rg.like, ['Fav One', 'Fav Two']);
+  assert.ok(rg.genres.includes('survival'));
 });
 
 test('taste blend: own Steam games only; score, hours, recent play and tag share all lift, none rules', async () => {
