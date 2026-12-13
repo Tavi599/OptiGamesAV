@@ -92,3 +92,37 @@ test('Steam Deck: filter by category and sort verified first', () => {
   assert.equal(isFiltered({ deck: 'playable' }), true);
   assert.equal(isFiltered({ deck: 'all' }), false);
 });
+
+test('filter panel groups: options add up within a group, groups narrow', async () => {
+  const { OPTION_GROUPS, normalizeView, optionCounts } = await import('../js/filters.js');
+  const now = Date.UTC(2026, 11, 13);
+  const list = [
+    { id: 'steam:10', title: 'A', status: 'planned', score: 9, playtimeMinutes: 0, added: now - 3 * 864e5, steam: { deck: 3, reviewCount: 500, reviewPercent: 95, released: Date.UTC(2025, 5, 1) } },
+    { id: 'steam:11', title: 'B', status: 'playing', score: 6, playtimeMinutes: 600, added: now - 90 * 864e5, steam: { deck: 2, reviewCount: 20000, reviewPercent: 81, released: Date.UTC(2008, 1, 1) } },
+    { id: 'steam:12', title: 'C', status: 'dropped', playtimeMinutes: 3000, added: 1, uaOfficial: true, steam: { deck: 1, reviewCount: 5000, reviewPercent: 60, released: Date.UTC(2016, 1, 1) } },
+  ].map(sanitize);
+  const show = v => titles(visibleGames(list, { shelves: ALL, sort: 'title', dir: 1, ...v }));
+  assert.deepEqual(show({ scores: ['high', 'none'] }), ['A', 'C']);
+  assert.deepEqual(show({ hours: ['never'] }), ['A']);
+  assert.deepEqual(show({ hours: ['mid', 'long'] }), ['B', 'C']);
+  assert.deepEqual(show({ decks: ['verified', 'playable'] }), ['A', 'B']);
+  assert.deepEqual(show({ decks: ['verified', 'playable'], scores: ['low'] }), ['B']);
+  assert.deepEqual(show({ uas: ['official'] }), ['C']);
+  assert.deepEqual(show({ uas: ['none'] }), ['A', 'B']);
+  assert.deepEqual(show({ pop: ['niche'] }), ['A']);
+  assert.deepEqual(show({ pop: ['popular'] }), ['B']);
+  assert.deepEqual(show({ years: ['before2010'] }), ['B']);
+  assert.deepEqual(show({ years: ['since2015'] }), ['A', 'C']);
+  assert.equal(isFiltered({ hours: ['never'] }), true);
+  assert.equal(isFiltered({ hours: ['bogus'] }), false);
+  // Old single menus and marks turn into options of the groups.
+  const n = normalizeView({ deck: 'verified', ua: 'any', marks: ['deckLiked', 'uaOfficial'] });
+  assert.deepEqual(n.decks.sort(), ['liked', 'verified']);
+  assert.deepEqual(n.uas.sort(), ['fan', 'official']);
+  assert.deepEqual([n.deck, n.ua, n.marks.length], ['all', 'all', 0]);
+  const c = optionCounts(list, { shelves: ALL, decks: ['verified'] }, now);
+  assert.equal(c.decks.playable, 1);
+  assert.equal(c.scores.high, 1);
+  assert.equal(c.added[7], 1);
+  assert.ok(Object.keys(OPTION_GROUPS).every(g => c[g]));
+});

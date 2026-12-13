@@ -1,7 +1,7 @@
 // Personal lists on top of the library: the priority queue ("what to play
 // next", ordered by hand) and collections (saved sets of filters). Pure: no
 // DOM, no storage. Covered by tests/lists.test.mjs.
-import { DEFAULT_VIEW, viewShelves, sanitizeRanges } from './filters.js';
+import { DEFAULT_VIEW, viewShelves, sanitizeRanges, OPTION_GROUPS, ADDED_DAYS } from './filters.js';
 
 // ---- Priority queue -------------------------------------------------------
 // An entry is in the queue when `priority` > 0; smaller number = play sooner.
@@ -37,7 +37,7 @@ export function priorityPatches(entries, id, action) {
 // "Co-op to finish" = favourite + planned + genre co-op. It holds no games:
 // new games that fit appear in it by themselves.
 
-export const COLLECTION_KEYS = ['q', 'status', 'favorite', 'genres', 'marks', 'source', 'deck', 'ua', 'family', 'shelves', 'pick', 'minReview', 'ranges', 'sort', 'dir'];
+export const COLLECTION_KEYS = ['q', 'status', 'favorite', 'genres', 'marks', 'source', 'deck', 'ua', 'family', 'shelves', 'pick', 'minReview', 'ranges', 'sort', 'dir', 'scores', 'hours', 'added', 'decks', 'uas', 'years', 'pop', 'both'];
 const NAME_MAX = 60;
 export const MAX_COLLECTIONS = 50;
 
@@ -74,6 +74,9 @@ export function sanitizeCollection(raw) {
     shelves: Array.isArray(v.shelves) ? v.shelves.filter(x => typeof x === 'string').slice(0, 10) : undefined,
     sort: typeof v.sort === 'string' ? v.sort : DEFAULT_VIEW.sort,
     dir: v.dir === 1 ? 1 : -1,
+    ...Object.fromEntries(Object.keys(OPTION_GROUPS).map(g => [g, Array.isArray(v[g]) ? v[g].filter(k => typeof k === 'string' && OPTION_GROUPS[g][k]) : []])),
+    added: ADDED_DAYS.includes(v.added) ? v.added : 0,
+    both: v.both === true,
   });
   return { id, name, view };
 }

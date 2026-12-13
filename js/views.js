@@ -2,10 +2,10 @@
 import { t, genreName, genreGroupName, getLang } from './i18n.js';
 import { isEpicExclusive } from './epic.js';
 import { CRITERIA, DEAL_CRITERIA, sanitizeTasteOff } from './taste.js';
-import { genreGroups } from './genres.js';
-import { STATUSES, MARKS, SHELVES, DEFAULT_SHELVES } from './schema.js';
+import { genreGroups, entryGenres } from './genres.js';
+import { STATUSES, MARKS, SHELVES, DEFAULT_SHELVES, GENRES } from './schema.js';
 import { esc, fmtScore, fmtHours, coverUrls, hasMark, uaFileId } from './logic.js';
-import { SORTS, visibleGames, pickReason, tasteContext, statusCounts, favoriteCount, PICKS, pickMoreMax, pickCounts, MIN_REVIEWS, RANGES, sanitizeRanges, shelfCounts, viewShelves, toggleShelf, entryShelves, showStoreBadges, isFiltered, DEFAULT_VIEW, DECK_KEYS, deckKey, UA_KEYS, UA_MARKS } from './filters.js';
+import { SORTS, visibleGames, pickReason, tasteContext, statusCounts, favoriteCount, PICKS, TASTE_BASES, isTastePick, pickMoreMax, MIN_REVIEWS, RANGES, sanitizeRanges, shelfCounts, viewShelves, toggleShelf, entryShelves, showStoreBadges, isFiltered, DEFAULT_VIEW, deckKey, OPTION_GROUPS, ADDED_DAYS, normalizeView, optionCounts } from './filters.js';
 import { icon, coverImg, toast } from './ui.js';
 import { store } from './store.js';
 import { openGame } from './panel.js';
@@ -53,15 +53,9 @@ function markTitle(e, m) {
 }
 // Fan translation: a small round "UA" badge, yellow while only found
 // automatically (KULI / Steam), green once the person confirmed it.
-const markBadges = e => MARKS.filter(m => hasMark(e, m)).map(m => (m === 'uaFanTranslation'
+const markBadges = e => MARKS.filter(m => m !== 'deckLiked' && hasMark(e, m)).map(m => (m === 'uaFanTranslation'
   ? `<span class="badge mark-uaFanTranslation${e.uaFanTranslation ? ' ok' : ''}" title="${esc(markTitle(e, m))}">UA</span>`
   : `<span class="badge mark-${m}" title="${esc(markTitle(e, m))}">${esc(t(`mark.${m}.short`))}</span>`)).join('');
-
-// Steam Deck category as a small coloured icon (nothing while Steam has not checked the game).
-const deckBadge = e => {
-  const k = deckKey(e);
-  return k === 'unknown' ? '' : `<span class="badge deck dk-${k}" title="${esc('Steam Deck: ' + t('deck.cat.' + k))}">${icon('deck')}</span>`;
-};
 
 // Colour of the Steam review badge, like Steam's own: blue / yellow / red.
 export const reviewTone = p => (p >= 70 ? 'good' : p >= 40 ? 'mixed' : 'bad');
@@ -70,17 +64,33 @@ export const reviewTone = p => (p >= 70 ? 'good' : p >= 40 ? 'mixed' : 'bad');
 const storeBadges = e => entryShelves(e).filter(x => x === 'steam' || x === 'epic')
   .map(x => `<span class="badge store st-${x}" title="${esc(t('source.' + x))}">${esc(t('shelf.badge.' + x))}</span>`).join('');
 
-function card(e, stores = false, why = null) {
+// One line under the title: Steam reviews, hours, Steam Deck, family / Epic-only.
+function tileMeta(e) {
+  const parts = [];
+  if (e.steam?.reviewPercent) parts.push(`<span class="rv-${reviewTone(e.steam.reviewPercent)}" title="${esc(t('review.' + e.steam.reviewScore))}">${e.steam.reviewPercent}%</span>`);
+  else if (isEpicExclusive(e)) parts.push(`<span class="rv-epic" title="${esc(t('epic.exclusive.hint'))}">${esc(t('epic.exclusive'))}</span>`);
   const hours = fmtHours(e.playtimeMinutes);
+  if (hours) parts.push(`<span>${esc(hours)} ${esc(t('h'))}</span>`);
+  const k = deckKey(e);
+  if (k !== 'unknown' || hasMark(e, 'deckLiked')) {
+    parts.push(`<span class="mdeck dk-${k}" title="${esc('Steam Deck: ' + t('deck.cat.' + k) + (hasMark(e, 'deckLiked') ? ' · ' + t('mark.deckLiked') : ''))}">${icon('deck')}${k === 'verified' ? '✓' : ''}${hasMark(e, 'deckLiked') ? '<b class="mlike">♥</b>' : ''}</span>`);
+  }
+  if (e.family) parts.push(`<span class="mfam" title="${esc(t('family.badge.title'))}">${icon('family')}</span>`);
+  return parts.length ? `<span class="tile-meta">${parts.join('<i aria-hidden="true">·</i>')}</span>` : '';
+}
+
+// Cover: my score on the left; on the right only what matters at a glance
+// (stores when both are shown, favourite, Russian developers, Ukrainian).
+// The status is the coloured strip at the bottom of the cover.
+function card(e, stores = false, why = null) {
   return `<button class="tile" type="button" data-open="${esc(e.id)}"${why ? ` title="${esc(why.full)}"` : ''}>
     <div class="cover">${coverImg(coverUrls(e), e.title)}
       ${e.score ? `<span class="score">${icon('star')}${esc(fmtScore(e.score))}</span>` : ''}
-      <span class="badges">${stores ? storeBadges(e) : ''}${e.family ? `<span class="badge fam" title="${esc(t('family.badge.title'))}">${icon('family')}</span>` : ''}${e.favorite ? `<span class="badge fav" title="${esc(t('favorite'))}">${icon('bookmark')}</span>` : ''}${store.isRuDev(e.steamAppId, e) ? `<span class="badge ru" title="${esc(t('ru.title'))}">RU</span>` : ''}${deckBadge(e)}${markBadges(e)}</span>
-      ${e.steam?.reviewPercent ? `<span class="review rv-${reviewTone(e.steam.reviewPercent)}" title="${esc(t('review.' + e.steam.reviewScore))}">${e.steam.reviewPercent}%</span>`
-        : isEpicExclusive(e) ? `<span class="review rv-epic" title="${esc(t('epic.exclusive.hint'))}">${esc(t('epic.exclusive'))}</span>` : ''}
-      ${hours ? `<span class="hours">${icon('clock')}${esc(hours)} ${esc(t('h'))}</span>` : ''}
+      <span class="badges">${stores ? storeBadges(e) : ''}${e.favorite ? `<span class="badge fav" title="${esc(t('favorite'))}">${icon('bookmark')}</span>` : ''}${store.isRuDev(e.steamAppId, e) ? `<span class="badge ru" title="${esc(t('ru.title'))}">RU</span>` : ''}${markBadges(e)}</span>
+      ${STATUSES.includes(e.status) ? `<i class="sstrip st-${e.status}" title="${esc(t('status.' + e.status))}"></i>` : ''}
     </div>
-    <span class="tile-name"><i class="dot st-${e.status}"></i><span>${esc(e.title)}</span></span>
+    <span class="tile-name">${esc(e.title)}</span>
+    ${tileMeta(e)}
     ${why?.short ? `<span class="tile-why">${esc(why.short)}</span>` : ''}
   </button>`;
 }
@@ -126,7 +136,7 @@ function pickWhy(all, view) {
     if (r.match !== undefined) {
       full.push(t('why.match', { p: r.match }));
       short.push(t('why.short.match', { p: r.match }));
-      full.push(...partLines(r.parts, pick === 'likeFav' ? 'likeFav' : 'likeScore'));
+      full.push(...partLines(r.parts, pick === 'likeFav' ? 'likeFav' : pick === 'likeAny' ? 'like' : 'likeScore'));
     } else if (r.step) {
       full.push(t('why.reviews', { p: r.p, n: fmtNum(r.n) }));
       full.push(r.pick === 'gems'
@@ -146,7 +156,7 @@ function pickWhy(all, view) {
 // deals: the Deals page's tuner (one taste pick, plus the wishlist part).
 export function tasteTuner(view, deals = false) {
   const pick = deals ? '' : view.pick === 'taste' ? 'likeScore' : view.pick;
-  if (!deals && !['likeFav', 'likeScore'].includes(pick) && view.sort !== 'match') return '';
+  if (!deals && !TASTE_BASES.includes(pick) && view.sort !== 'match') return '';
   const parts = deals ? DEAL_CRITERIA : CRITERIA;
   const off = sanitizeTasteOff(view.tasteOff, parts);
   const onCount = parts.length - off.length;
@@ -182,94 +192,165 @@ function shelfSynced(x) {
   return ` title="${esc(at ? t('shelf.synced.' + x, { time: fmtDate(at) }) : t('shelf.never.' + x))}"`;
 }
 
-const chip = (on, attrs, label, count) =>
-  `<button type="button" class="chip${on ? ' on' : ''}" ${attrs} aria-pressed="${on}">${esc(label)}${count !== undefined ? ` <small>${count}</small>` : ''}</button>`;
+const chip = (on, attrs, label, count, cls = '') =>
+  `<button type="button" class="chip${on ? ' on' : ''}${!on && count === 0 ? ' zero' : ''}${cls ? ' ' + cls : ''}" ${attrs} aria-pressed="${on}">${esc(label)}${count !== undefined ? ` <small>${count}</small>` : ''}</button>`;
 
-// Phones: the second filter row hides behind a "Filters" button.
-let filtersOpen = false;
+// The filter panel: a side panel on computers, a sheet from below on phones.
+// Kept open across redraws (every filter applies at once); its scroll survives them.
+let panelOpen = false;
+let keysBound = false;
 
-export function renderLibrary(root) {
-  const view = store.settings.view;
-  const all = store.list();
-  const counts = statusCounts(all, view);
-  const games = visibleGames(all, view);
-  const why = pickWhy(all, view);
-  const shelfN = shelfCounts(all, view);
-  const pickN = pickCounts(all, view);
-  const shown = viewShelves(view);
-  const stores = showStoreBadges(view);
-  // Shelf switches (Steam / Epic / other / family): appear once games sit on
-  // more than one shelf; a shelf with no games gets no switch.
+// Views from before the panel carry the old Deck / UA menus and marks: the panel
+// works on the normalized view and writes the new keys back.
+const legacyFree = nv => ({ deck: 'all', ua: 'all', marks: nv.marks, decks: nv.decks, uas: nv.uas });
+const GROUP_SHORT = { scores: 'opt.scores.tag', hours: 'opt.hours.tag', decks: 'opt.decks.tag', uas: 'opt.uas.tag', years: 'opt.years.tag', pop: 'opt.pop.tag' };
+const reviewLabel = n => (n > 0 ? t('opt.review.min', { n }) : t('opt.review.below', { n: -n - 1 }));
+const fmtRange = ([a, b]) => (a !== null && b !== null ? `${a}–${b}` : a !== null ? `≥ ${a}` : `≤ ${b}`);
+
+// Every active filter as a removable chip: { label, patch } (patch turns it off).
+function activeFilters(nv) {
+  const out = [];
+  const pick = nv.pick === 'taste' ? 'likeScore' : nv.pick;
+  if (PICKS.includes(pick)) out.push({ label: `${t('grp.hints')}: ${t(isTastePick(pick) ? 'pick.taste.chip' : 'pick.' + pick)}`, patch: { pick: 'all', pickMore: 0 } });
+  const shelves = viewShelves(nv);
+  if (shelves.join() !== DEFAULT_SHELVES.join()) out.push({ label: `${t('opt.shelves')}: ${shelves.map(x => t('shelf.' + x).replace(/^\+\s*/, '')).join(', ')}`, patch: { shelves: [...DEFAULT_SHELVES] } });
+  if (nv.both) out.push({ label: t('opt.both'), patch: { both: false } });
+  for (const g of Object.keys(OPTION_GROUPS)) {
+    for (const k of nv[g]) out.push({ label: `${t(GROUP_SHORT[g])}: ${t(`opt.${g}.${k}`)}`, patch: { [g]: nv[g].filter(x => x !== k) } });
+  }
+  if (ADDED_DAYS.includes(nv.added)) out.push({ label: `${t('opt.added')}: ${t('opt.added.' + nv.added)}`, patch: { added: 0 } });
+  if (MIN_REVIEWS.includes(nv.minReview)) out.push({ label: `${t('filter.review')}: ${reviewLabel(nv.minReview)}`, patch: { minReview: 0 } });
+  for (const g of nv.genres) out.push({ label: genreName(g), patch: { genres: nv.genres.filter(x => x !== g) } });
+  const ranges = sanitizeRanges(nv.ranges);
+  for (const [k, r] of Object.entries(ranges)) {
+    const next = { ...ranges }; delete next[k];
+    out.push({ label: `${t('range.' + k)} ${fmtRange(r)}`, patch: { ranges: next } });
+  }
+  for (const m of nv.marks) out.push({ label: t('mark.' + m), patch: { marks: nv.marks.filter(x => x !== m) } });
+  if (nv.source !== 'all') out.push({ label: t('source.' + nv.source), patch: { source: 'all' } });
+  return out;
+}
+
+// Genres most common among the games on the shown shelves (first row of the genre filter).
+function topGenres(all, view, n = 8) {
+  const shelves = viewShelves(view);
+  const counts = new Map();
+  for (const e of all) {
+    if (e.deleted || !entryShelves(e).some(x => shelves.includes(x))) continue;
+    for (const g of entryGenres(e)) counts.set(g, (counts.get(g) || 0) + 1);
+  }
+  return [...counts].sort((a, b) => b[1] - a[1]).slice(0, n).map(([g]) => g);
+}
+
+// Store switches with counts: in the toolbar menu and in the panel.
+function shelfChips(all, nv, shelfN, both) {
   const present = shelfCounts(all, { shelves: SHELVES });
-  // Chip order as the person asked: Steam, + family, Epic, other.
-  const usedShelves = ['steam', 'family', 'epic', 'other'].filter(x => present[x]);
-  const familyChips = usedShelves.length > 1 ? `<div class="chips family-chips" role="group" aria-label="${esc(t('shelf.filter'))}">
-      ${usedShelves.map(x => chip(shown.includes(x), `data-shelf="${x}"${shelfSynced(x)}`, t('shelf.' + x), shelfN[x])).join('')}
-    </div>` : '';
-  const sortOptions = SORTS.map(s => `<option value="${s.id}"${s.id === view.sort ? ' selected' : ''}>${esc(t('sort.' + s.id))}</option>`).join('');
+  const used = ['steam', 'family', 'epic', 'other'].filter(x => present[x]);
+  if (used.length < 2) return '';
+  const shown = viewShelves(nv);
+  return used.map(x => chip(shown.includes(x), `data-shelf="${x}"${shelfSynced(x)}`, t('shelf.' + x), shelfN[x])).join('')
+    + (present.epic && present.steam ? chip(nv.both, 'data-both', t('opt.both'), both) : '');
+}
 
-  const active = store.settings.collections.find(c => sameView(c.view, view));
-  const canSave = !active && isFiltered(view);
-  const clean = store.settings.cleanCovers === true;
-  const extraFilters = view.marks.length + view.genres.length + (view.source !== 'all' ? 1 : 0) + (DECK_KEYS.includes(view.deck) ? 1 : 0) + (UA_KEYS.includes(view.ua) ? 1 : 0) + (shown.join() !== DEFAULT_SHELVES.join() ? 1 : 0) + (PICKS.includes(view.pick) || view.pick === 'taste' ? 1 : 0) + (MIN_REVIEWS.includes(view.minReview) ? 1 : 0) + Object.keys(sanitizeRanges(view.ranges)).length;
-  const ranges = sanitizeRanges(view.ranges);
+const row = (label, body) => body ? `<div class="frow"><span class="frow-label">${esc(label)}</span><div class="chips">${body}</div></div>` : '';
+const group = (n, key, body) => `<section class="fgroup"><h3><span>${n}</span> · ${esc(t(key))}</h3>${body}</section>`;
+
+function filterPanel(all, nv, shown, extra) {
+  const cnt = optionCounts(all, nv);
+  const shelfN = shelfCounts(all, nv);
+  const pick = nv.pick === 'taste' ? 'likeScore' : nv.pick;
+  const taste = isTastePick(pick);
+  const basis = taste ? pick : 'likeAny';
+  const pickN = k => visibleGames(all, { ...nv, pick: k, pickMore: k === pick ? nv.pickMore : 0, sort: 'title' }).length;
+  const opts = g => Object.keys(OPTION_GROUPS[g]).map(k => chip(nv[g].includes(k), `data-opt="${g}" data-key="${k}"`, t(`opt.${g}.${k}`), cnt[g][k])).join('');
+  const top = topGenres(all, nv);
+  const genreChips = [...new Set([...top, ...nv.genres])].map(g => chip(nv.genres.includes(g), `data-genre="${g}"`, genreName(g))).join('');
+  const ranges = sanitizeRanges(nv.ranges);
   const nRanges = Object.keys(ranges).length;
-  root.innerHTML = `
-  ${active ? `<div class="colbar"><b>${esc(t('col.active', { name: active.name }))}</b><button type="button" class="linkbtn" id="col-close">${esc(t('col.close'))}</button></div>` : ''}
-  <section class="toolbar">
-    <label class="field search">${icon('search')}<input id="q" type="search" value="${esc(view.q)}" placeholder="${esc(t('search'))}" aria-label="${esc(t('search'))}"></label>
-    <div class="chips status-chips" role="group" aria-label="${esc(t('sort.status'))}">
-      ${chip(view.status === 'all', 'data-status="all"', t('filter.status.all'), counts.all)}
-      ${STATUSES.map(s => chip(view.status === s, `data-status="${s}"`, t('status.' + s), counts[s])).join('')}
-      ${chip(view.favorite, 'data-fav', t('favorite'), favoriteCount(all, view))}
-    </div>
-    <label class="field sortsel">${icon('sort')}<span class="sr">${esc(t('sort'))}</span><select id="sort">${sortOptions}</select></label>
-    <button type="button" class="rb" id="dir" title="${esc(t('sort.dir'))}" aria-label="${esc(t('sort.dir'))}">${view.dir > 0 ? '↑' : '↓'}</button>
-    <button type="button" class="rb${clean ? ' on' : ''}" id="clean" title="${esc(t(clean ? 'lib.clean.off' : 'lib.clean.on'))}" aria-label="${esc(t('lib.clean'))}" aria-pressed="${clean}">${icon(clean ? 'eyeOff' : 'eye')}</button>
-    <button type="button" class="btn filt-btn${filtersOpen ? ' on' : ''}" id="filt" aria-expanded="${filtersOpen}">${icon('filter')}${esc(t('filter.more'))}${extraFilters ? ` <small>${extraFilters}</small>` : ''}</button>
-    <button type="button" class="btn primary" id="add">${icon('plus')}<span class="add-label">${esc(t('add'))}</span></button>
-  </section>
-  <section class="toolbar second${filtersOpen ? ' open' : ''}">
-    ${familyChips}
-    <div class="chips pick-chips" role="group" aria-label="${esc(t('pick.title'))}">
-      ${PICKS.map(k => { const on = (view.pick === 'taste' ? 'likeScore' : view.pick) === k; return `<button type="button" class="chip${on ? ' on' : ''}" data-pick="${k}" aria-pressed="${on}" title="${esc(t('pick.' + k + '.hint'))}">${esc(t('pick.' + k))} <small>${pickN[k]}</small></button>`; }).join('')}
-    </div>
-    ${tasteTuner(view)}
-    <label class="field">${icon('star')}<select id="minrev" data-clear="${esc(t('filter.clear'))}" aria-label="${esc(t('filter.review'))}">
-      <option value="0">${esc(t('filter.review.any'))}</option>
-      ${MIN_REVIEWS.map(n => `<option value="${n}"${view.minReview === n ? ' selected' : ''}>${esc(n > 0 ? t('filter.review.min', { n }) : t('filter.review.below', { n: -n - 1 }))}</option>`).join('')}
-    </select></label>
-    <details class="dd ranges-dd"><summary class="field${nRanges ? ' on' : ''}">${esc(t('range.title'))}${nRanges ? ` <small>${nRanges}</small>` : ''}</summary>
-      <div class="pop ranges">
+  const sets = store.settings.collections;
+  const active = sets.find(c => sameView(c.view, nv));
+  const canSave = !active && isFiltered(nv);
+  return `<div class="fscrim" data-fclose></div>
+  <aside class="fpanel" id="fpanel" role="dialog" aria-modal="false" aria-labelledby="fpanel-h">
+    <div class="fhead"><h2 id="fpanel-h">${esc(t('lib.filters.title'))}</h2>
+      ${isFiltered({ ...nv, q: '', status: 'all', favorite: false }) ? `<button type="button" class="linkbtn" data-freset>${esc(t('lib.filters.resetAll'))}</button>` : ''}
+      <button type="button" class="rb ghost" data-fclose aria-label="${esc(t('lib.filters.close'))}" title="${esc(t('lib.filters.close'))}">${icon('close')}</button></div>
+    <div class="fbody">
+      ${sets.length || canSave ? `<div class="frow"><span class="frow-label">${esc(t('lib.filters.sets'))}</span><div class="chips">
+        ${sets.map(c => chip(active?.id === c.id, `data-set="${esc(c.id)}"`, c.name)).join('')}
+        ${canSave ? `<button type="button" class="chip ghost" id="col-save">${esc(t('lib.filters.saveSet'))}</button>` : ''}
+      </div>
+      ${canSave ? `<form class="colform" id="col-form" hidden><input class="inp" id="col-name" maxlength="60" placeholder="${esc(t('col.name.ph'))}" aria-label="${esc(t('col.name'))}"><button class="btn sm primary" type="submit">${esc(t('col.create'))}</button><button class="btn sm ghost" type="button" id="col-cancel">${esc(t('cancel'))}</button></form>` : ''}</div>` : ''}
+      ${group(1, 'grp.hints', `<div class="chips">
+          ${chip(taste, `data-pick="${basis}"`, t('pick.taste.chip'), pickN(basis))}
+          ${chip(pick === 'gems', 'data-pick="gems"', t('pick.gems'), pickN('gems'))}
+          ${chip(pick === 'acclaimed', 'data-pick="acclaimed"', t('pick.acclaimed'), pickN('acclaimed'))}
+        </div>
+        ${taste ? row(t('pick.basis'), TASTE_BASES.map(k => chip(pick === k, `data-pick="${k}" data-basis`, t('pick.basis.' + k))).join('')) + tasteTuner(nv) : ''}`)}
+      ${group(2, 'grp.mine', row(t('opt.scores'), opts('scores')) + row(t('opt.hours'), opts('hours'))
+        + row(t('opt.added'), ADDED_DAYS.map(d => chip(nv.added === d, `data-added="${d}"`, t('opt.added.' + d), cnt.added[d])).join('')))}
+      ${group(3, 'grp.where', row(t('opt.shelves'), shelfChips(all, nv, shelfN, cnt.both)) + row(t('opt.decks'), opts('decks')) + row(t('opt.uas'), opts('uas')))}
+      ${group(4, 'grp.game', `${row(t('opt.genres'), genreChips)}
+        <details class="fmore"><summary>${esc(t('opt.genres.all', { n: GENRES.length }))}</summary>
+          ${genreGroups().map(gr => `<div class="genre-group"><span class="genre-group-name">${esc(genreGroupName(gr.id))}</span>
+          <div class="chips">${gr.keys.map(g => chip(nv.genres.includes(g), `data-genre="${g}"`, genreName(g))).join('')}</div></div>`).join('')}
+          <p class="small muted">${esc(t('opt.genres.hint'))}</p></details>
+        ${row(t('opt.years'), opts('years'))}
+        ${row(t('filter.review'), MIN_REVIEWS.map(n => chip(nv.minReview === n, `data-minrev="${n}"`, reviewLabel(n), cnt.minReview[n])).join(''))}
+        ${row(t('opt.pop'), opts('pop'))}`)}
+      <details class="fmore"${nRanges ? ' open' : ''}><summary>${esc(t('range.custom'))}${nRanges ? ` <small>${nRanges}</small>` : ''}</summary>
+        <div class="ranges">
         ${Object.entries(RANGES).map(([k, r]) => `<div class="range-row"><span>${esc(t('range.' + k))}</span>
           <input class="inp" type="number" inputmode="decimal" data-range="${k}" data-end="0" min="${r.min}" step="${r.step}" placeholder="${esc(t('range.from'))}" value="${ranges[k]?.[0] ?? ''}" aria-label="${esc(t('range.' + k) + ' ' + t('range.from'))}">
           <span class="muted">–</span>
           <input class="inp" type="number" inputmode="decimal" data-range="${k}" data-end="1" min="${r.min}" step="${r.step}" placeholder="${esc(t('range.to'))}" value="${ranges[k]?.[1] ?? ''}" aria-label="${esc(t('range.' + k) + ' ' + t('range.to'))}"></div>`).join('')}
-        <p class="small muted">${esc(t('range.hint'))}</p>
-      </div>
-    </details>
-    <div class="chips" role="group" aria-label="${esc(t('filter.marks'))}">
-      ${MARKS.filter(m => !UA_MARKS.includes(m) || view.marks.includes(m)).map(m => chip(view.marks.includes(m), `data-mark="${m}"`, t('mark.' + m))).join('')}
+        <p class="small muted">${esc(t('range.hint'))}</p></div>
+      </details>
     </div>
-    <label class="field"><span class="ua-flag" aria-hidden="true">UA</span><select id="ua" data-clear="${esc(t('filter.clear'))}" aria-label="${esc(t('filter.ua'))}">
-      <option value="all">${esc(t('filter.ua.all'))}</option>
-      ${UA_KEYS.map(k => `<option value="${k}"${view.ua === k ? ' selected' : ''}>${esc(t('ua.' + k))}</option>`).join('')}
-    </select></label>
-    <label class="field">${icon('deck')}<select id="deck" data-clear="${esc(t('filter.clear'))}" aria-label="${esc(t('filter.deck'))}">
-      <option value="all">${esc(t('filter.deck.any'))}</option>
-      ${[...DECK_KEYS].reverse().map(k => `<option value="${k}"${view.deck === k ? ' selected' : ''}>${esc(t('deck.cat.' + k))}</option>`).join('')}
-    </select></label>
-    <details class="dd genres-dd"><summary class="field">${esc(view.genres.length ? `${t('filter.genres')}: ${view.genres.map(genreName).join(', ')}` : t('filter.genres.any'))}</summary>
-      <div class="pop genre-pop">${genreGroups().map(gr => `<div class="genre-group"><span class="genre-group-name">${esc(genreGroupName(gr.id))}</span>
-        <div class="chips wrapchips">${gr.keys.map(g => chip(view.genres.includes(g), `data-genre="${g}"`, genreName(g))).join('')}</div></div>`).join('')}</div>
-    </details>
-    ${isFiltered(view) && !active ? `<button type="button" class="linkbtn" id="reset">${esc(t('lib.reset'))}</button>` : ''}
-    ${canSave ? `<button type="button" class="btn sm" id="col-save">${esc(t('col.save'))}</button>
-      <form class="colform" id="col-form" hidden><input class="inp" id="col-name" maxlength="60" placeholder="${esc(t('col.name.ph'))}" aria-label="${esc(t('col.name'))}"><button class="btn sm primary" type="submit">${esc(t('col.create'))}</button><button class="btn sm ghost" type="button" id="col-cancel">${esc(t('cancel'))}</button></form>` : ''}
+    <div class="ffoot"><button type="button" class="btn primary" data-fclose>${esc(t('lib.filters.show', { n: shown }))}</button></div>
+  </aside>`;
+}
+
+export function renderLibrary(root) {
+  const view = store.settings.view;
+  const nv = normalizeView(view);
+  const all = store.list();
+  const counts = statusCounts(all, view);
+  const games = visibleGames(all, view);
+  const why = pickWhy(all, view);
+  const stores = showStoreBadges(view);
+  const sortOptions = SORTS.map(s => `<option value="${s.id}"${s.id === view.sort ? ' selected' : ''}>${esc(t('sort.' + s.id))}</option>`).join('');
+  const active = store.settings.collections.find(c => sameView(c.view, view));
+  const clean = store.settings.cleanCovers === true;
+  const chipsOn = activeFilters(nv);
+  const favN = favoriteCount(all, view);
+  // Status tabs: empty statuses step aside (the chosen one stays).
+  const tabs = [chip(view.status === 'all' && !view.favorite, 'data-status="all"', t('filter.status.all'), counts.all, 'stab'),
+    ...STATUSES.filter(s => counts[s] || view.status === s).map(s => chip(view.status === s, `data-status="${s}"`, t('status.' + s), counts[s], 'stab st-' + s)),
+    ...(favN || view.favorite ? [chip(view.favorite, 'data-fav', t('favorite'), favN, 'stab fav')] : [])].join('');
+  const prevPanel = root.querySelector('.fbody');
+  const keepScroll = prevPanel ? prevPanel.scrollTop : 0;
+  root.innerHTML = `
+  ${active ? `<div class="colbar"><b>${esc(t('col.active', { name: active.name }))}</b><button type="button" class="linkbtn" id="col-close">${esc(t('col.close'))}</button></div>` : ''}
+  <section class="toolbar">
+    <label class="field search">${icon('search')}<input id="q" type="search" value="${esc(view.q)}" placeholder="${esc(t('search'))}" aria-label="${esc(t('search'))}"></label>
+    <label class="field sortsel">${icon('sort')}<span class="sr">${esc(t('sort'))}</span><select id="sort">${sortOptions}</select></label>
+    <button type="button" class="rb" id="dir" title="${esc(t('sort.dir'))}" aria-label="${esc(t('sort.dir'))}">${view.dir > 0 ? '↑' : '↓'}</button>
+    <button type="button" class="btn ftoggle${panelOpen || chipsOn.length ? ' on' : ''}" id="filt" aria-expanded="${panelOpen}" aria-controls="fpanel">${icon('filter')}<span>${esc(t('lib.filters.title'))}</span>${chipsOn.length ? ` <small>${chipsOn.length}</small>` : ''}</button>
+    <button type="button" class="rb${clean ? ' on' : ''}" id="clean" title="${esc(t(clean ? 'lib.clean.off' : 'lib.clean.on'))}" aria-label="${esc(t('lib.clean'))}" aria-pressed="${clean}">${icon(clean ? 'eyeOff' : 'eye')}</button>
+    <button type="button" class="btn primary" id="add">${icon('plus')}<span class="add-label">${esc(t('add'))}</span></button>
   </section>
+  <div class="stabs" role="group" aria-label="${esc(t('sort.status'))}">${tabs}</div>
+  ${chipsOn.length ? `<div class="activef" role="group" aria-label="${esc(t('lib.filters.active'))}">
+    ${chipsOn.map((f, i) => `<button type="button" class="achip" data-unset="${i}" aria-label="${esc(t('lib.filters.remove', { name: f.label }))}">${esc(f.label)}<i aria-hidden="true">${icon('close')}</i></button>`).join('')}
+    <button type="button" class="linkbtn" id="reset">${esc(t('lib.filters.resetAll'))}</button>
+  </div>` : ''}
   <p class="count">${esc(t('lib.count', { n: games.length }))}</p>
   ${games.length ? `<div class="grid${clean ? ' clean' : ''}">${games.map((e, i) => card(e, stores, why(e, i))).join('')}</div>${moreButton(all, view, games.length)}`
-    : all.length ? `<div class="empty"><p>${esc(t('lib.nothing'))}</p></div>` : welcome()}`;
+    : all.length ? `<div class="empty"><p>${esc(t('lib.nothing'))}</p></div>` : welcome()}
+  ${panelOpen && all.length ? filterPanel(all, nv, games.length) : ''}`;
+  const fb = root.querySelector('.fbody');
+  if (fb) fb.scrollTop = keepScroll;
 
   const wform = root.querySelector('#w-form');
   if (wform) wform.onsubmit = e => {
@@ -279,52 +360,62 @@ export function renderLibrary(root) {
     store.setSetting('steamProfile', v);
     syncNow();
   };
-  const q = root.querySelector('#q');
+  // Every change from the panel writes the new keys (old Deck / UA menus folded in).
+  const set = patch => store.setView({ ...legacyFree(nv), ...patch });
+  const $ = s => root.querySelector(s);
+  const q = $('#q');
   q.oninput = () => { store.settings.view.q = q.value; rerenderGrid(root); store.setSetting('view', store.settings.view); };
-  root.querySelectorAll('[data-status]').forEach(b => { b.onclick = () => store.setView({ status: b.dataset.status }); });
-  root.querySelectorAll('[data-shelf]').forEach(b => { b.onclick = () => store.setView({ shelves: toggleShelf(view, b.dataset.shelf) }); });
-  root.querySelector('[data-fav]').onclick = () => store.setView({ favorite: !view.favorite });
-  root.querySelectorAll('[data-mark]').forEach(b => {
-    b.onclick = () => store.setView({ marks: toggle(view.marks, b.dataset.mark) });
-  });
-  root.querySelectorAll('[data-genre]').forEach(b => {
-    b.onclick = () => { store.setView({ genres: toggle(view.genres, b.dataset.genre) }); root.querySelector('.genres-dd')?.setAttribute('open', ''); };
-  });
-  root.querySelector('#sort').onchange = e => {
+  root.querySelectorAll('[data-status]').forEach(b => { b.onclick = () => store.setView({ status: b.dataset.status, favorite: false }); });
+  root.querySelector('[data-fav]')?.addEventListener('click', () => store.setView({ favorite: !view.favorite, status: 'all' }));
+  $('#sort').onchange = e => {
     const s = SORTS.find(x => x.id === e.target.value);
     store.setView({ sort: s.id, dir: s.defaultDir });
   };
-  root.querySelector('#filt').onclick = () => { filtersOpen = !filtersOpen; renderLibrary(root); };
+  $('#dir').onclick = () => store.setView({ dir: -view.dir });
   // Clean covers: hides every badge on the covers (score and title stay). Per device.
-  root.querySelector('#clean').onclick = () => { store.setSetting('cleanCovers', !clean); renderLibrary(root); };
-  root.querySelector('#dir').onclick = () => store.setView({ dir: -view.dir });
-  root.querySelector('#deck').onchange = e => store.setView({ deck: e.target.value });
+  $('#clean').onclick = () => { store.setSetting('cleanCovers', !clean); renderLibrary(root); };
+  const openPanel = on => { panelOpen = on; renderLibrary(root); if (on) root.querySelector('.fpanel .fhead h2')?.focus?.(); else $('#filt')?.focus(); };
+  $('#filt').onclick = () => openPanel(!panelOpen);
+  root.querySelectorAll('[data-fclose]').forEach(b => { b.onclick = () => openPanel(false); });
+  root.querySelectorAll('[data-unset]').forEach(b => { b.onclick = () => set(chipsOn[Number(b.dataset.unset)].patch); });
+  const reset = () => store.setView({ ...DEFAULT_VIEW, shelves: [...DEFAULT_SHELVES], sort: view.sort, dir: view.dir, tasteOff: view.tasteOff, status: view.status, favorite: view.favorite, q: view.q });
+  $('#reset')?.addEventListener('click', reset);
+  root.querySelector('[data-freset]')?.addEventListener('click', reset);
+  root.querySelectorAll('[data-shelf]').forEach(b => { b.onclick = () => set({ shelves: toggleShelf(view, b.dataset.shelf) }); });
+  root.querySelector('[data-both]')?.addEventListener('click', () => set({ both: !nv.both }));
+  root.querySelectorAll('[data-opt]').forEach(b => { b.onclick = () => set({ [b.dataset.opt]: toggle(nv[b.dataset.opt], b.dataset.key) }); });
+  root.querySelectorAll('[data-added]').forEach(b => { b.onclick = () => set({ added: nv.added === Number(b.dataset.added) ? 0 : Number(b.dataset.added) }); });
+  root.querySelectorAll('[data-minrev]').forEach(b => { b.onclick = () => set({ minReview: nv.minReview === Number(b.dataset.minrev) ? 0 : Number(b.dataset.minrev) }); });
+  root.querySelectorAll('[data-genre]').forEach(b => {
+    b.onclick = () => { const open = b.closest('details')?.open; set({ genres: toggle(nv.genres, b.dataset.genre) }); if (open) root.querySelector('.fgroup details.fmore')?.setAttribute('open', ''); };
+  });
+  root.querySelectorAll('[data-pick]').forEach(b => {
+    const k = b.dataset.pick;
+    const cur = view.pick === 'taste' ? 'likeScore' : view.pick;
+    // The taste chip switches the taste pick off; a basis chip only changes the basis.
+    const on = b.hasAttribute('data-basis') ? false : (isTastePick(k) ? isTastePick(cur) : cur === k);
+    b.onclick = () => set(on ? { pick: 'all', pickMore: 0 } : { pickMore: 0, pick: k, ...(isTastePick(k) ? { sort: 'match', dir: -1 } : {}) });
+  });
+  root.querySelectorAll('[data-set]').forEach(b => {
+    b.onclick = () => { const c = store.settings.collections.find(x => x.id === b.dataset.set); if (c) store.setView(collectionView(c.view)); };
+  });
   root.querySelectorAll('[data-range]').forEach(inp => {
     inp.onchange = () => {
       const next = {};
       root.querySelectorAll('[data-range]').forEach(i => { (next[i.dataset.range] ||= [null, null])[Number(i.dataset.end)] = i.value === '' ? null : Number(i.value); });
-      store.setView({ ranges: sanitizeRanges(next) });
-      root.querySelector('.ranges-dd')?.setAttribute('open', '');
+      set({ ranges: sanitizeRanges(next) });
     };
   });
   bindTasteTuner(root);
-  const more = root.querySelector('#pick-more');
+  const more = $('#pick-more');
   if (more) more.onclick = () => store.setView({ pickMore: (Number(view.pickMore) | 0) + 1 });
-  root.querySelector('#minrev').onchange = e => store.setView({ minReview: Number(e.target.value) || 0 });
-  root.querySelectorAll('[data-pick]').forEach(b => {
-    // "Like my favourites" reads best closest-first.
-    const on = (view.pick === 'taste' ? 'likeScore' : view.pick) === b.dataset.pick;
-    b.onclick = () => store.setView(on ? { pick: 'all', pickMore: 0 } : { pickMore: 0, pick: b.dataset.pick, ...(b.dataset.pick.startsWith('like') ? { sort: 'match', dir: -1 } : {}) });
-  });
-  root.querySelector('#ua').onchange = e => store.setView({ ua: e.target.value });
-  const reset = root.querySelector('#reset');
-  const colClose = root.querySelector('#col-close');
-  if (colClose) colClose.onclick = () => store.setView({ ...DEFAULT_VIEW, shelves: [...DEFAULT_SHELVES], sort: view.sort, dir: view.dir });
-  const colSave = root.querySelector('#col-save');
+  const colClose = $('#col-close');
+  if (colClose) colClose.onclick = () => store.setView({ ...DEFAULT_VIEW, shelves: [...DEFAULT_SHELVES], sort: view.sort, dir: view.dir, tasteOff: view.tasteOff });
+  const colSave = $('#col-save');
   if (colSave) {
-    const form = root.querySelector('#col-form');
+    const form = $('#col-form');
     colSave.onclick = () => { colSave.hidden = true; form.hidden = false; form.querySelector('input').focus(); };
-    root.querySelector('#col-cancel').onclick = () => { colSave.hidden = false; form.hidden = true; };
+    $('#col-cancel').onclick = () => { colSave.hidden = false; form.hidden = true; };
     form.onsubmit = e => {
       e.preventDefault();
       const name = form.querySelector('input').value.trim();
@@ -333,9 +424,18 @@ export function renderLibrary(root) {
       toast(t('col.saved', { name }));
     };
   }
-  if (reset) reset.onclick = () => store.setView({ ...DEFAULT_VIEW, shelves: viewShelves(view), sort: view.sort, dir: view.dir });
-  for (const id of ['#add', '#add2']) { const b = root.querySelector(id); if (b) b.onclick = () => openGame(null); }
+  for (const id of ['#add', '#add2']) { const b = $(id); if (b) b.onclick = () => openGame(null); }
   bindTiles(root);
+  // Esc closes the panel (only while the library is on screen and no game card is open).
+  if (!keysBound) {
+    keysBound = true;
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || !panelOpen || !document.querySelector('.fpanel') || document.querySelector('#layer .panel')) return;
+      panelOpen = false;
+      renderLibrary(document.querySelector('#app'));
+      document.querySelector('#filt')?.focus();
+    });
+  }
 }
 
 // "Show more" under a pick: the next fifth of the closest games (taste picks) or looser

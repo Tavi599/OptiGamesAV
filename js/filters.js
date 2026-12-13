@@ -35,7 +35,8 @@ export const SORTS = [
     (STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status)) * dir || byTitle(a, b) },
 ];
 
-export const DEFAULT_VIEW = { q: '', status: 'all', favorite: false, genres: [], marks: [], source: 'all', deck: 'all', ua: 'all', family: 'hide', pick: 'all', pickMore: 0, minReview: 0, ranges: {}, sort: 'score', dir: -1 };
+export const DEFAULT_VIEW = { q: '', status: 'all', favorite: false, genres: [], marks: [], source: 'all', deck: 'all', ua: 'all', family: 'hide', pick: 'all', pickMore: 0, minReview: 0, ranges: {}, sort: 'score', dir: -1,
+  scores: [], hours: [], added: 0, decks: [], uas: [], years: [], pop: [], both: false };
 
 // "From – to" filters. A game with no such value (no Steam data, no score)
 // is left out while the range is set. Hours: 0 is a value (never played).
@@ -70,13 +71,17 @@ const inRanges = (e, ranges) => Object.entries(sanitizeRanges(ranges)).every(([k
 //    person's favourites / to the games they scored highly;
 //  - gems: well liked by few players ("hidden gems");
 //  - acclaimed: loved by very many players.
-export const PICKS = ['likeFav', 'likeScore', 'gems', 'acclaimed'];
+export const PICKS = ['likeFav', 'likeScore', 'likeAny', 'gems', 'acclaimed'];
+// The taste picks: one "By my taste" chip, counted from favourites, scores 8+ or both.
+export const TASTE_BASES = ['likeAny', 'likeFav', 'likeScore'];
+export const isTastePick = pick => TASTE_BASES.includes(pick === 'taste' ? 'likeScore' : pick);
 // Taste picks: which own games count as "liked" for the taste, and which games
 // are left out as already judged. likeFav: favourites; likeScore: scored 8+.
 // Without a taste pick (the "match" sort, Deals): taste.js isLiked.
 const TASTE_PICKS = {
   likeFav: { liked: e => Boolean(e.favorite), judged: e => e.favorite },
   likeScore: { liked: e => (e.score || 0) >= 8, judged: e => Boolean(e.score) },
+  likeAny: { liked: isLiked, judged: e => Boolean(e.favorite || e.score) },
 };
 // Saved views and collections from before the split ("taste" = score + favourite).
 const pickOf = v => (v.pick === 'taste' ? 'likeScore' : v.pick);
@@ -90,7 +95,7 @@ const GEM_STEPS = [GEM, { minPercent: 80, minCount: 50, maxCount: 10000 }, { min
 const ACCLAIMED_STEPS = [ACCLAIMED, { minPercent: 85, minCount: 5000 }, { minPercent: 80, minCount: 2000 }];
 // Last "show more" step of a pick (0 = the pick has none).
 export const pickMoreMax = pick => (pick === 'gems' ? GEM_STEPS.length - 1 : pick === 'acclaimed' ? ACCLAIMED_STEPS.length - 1
-  : ['likeFav', 'likeScore', 'taste'].includes(pick) ? PICK_MORE_MAX : 0);
+  : ['likeFav', 'likeScore', 'likeAny', 'taste'].includes(pick) ? PICK_MORE_MAX : 0);
 // Review bar of gems / masterpieces at a "show more" step (deals use it too).
 export const reviewStep = (pick, pickMore = 0) => stepOf({ pickMore }, pick === 'gems' ? GEM_STEPS : ACCLAIMED_STEPS);
 export const passesStep = (s, p, n) => p >= s.minPercent && n >= s.minCount && (!s.maxCount || n < s.maxCount);
@@ -193,6 +198,71 @@ export function uaMatches(entry, key) {
 export const DECK_KEYS = ['unknown', 'unsupported', 'playable', 'verified'];
 export const deckKey = e => DECK_KEYS[e.steam?.deck || 0] || 'unknown';
 
+// ---- Option groups of the filter panel ----------------------------------
+// Each group is a list of options; within a group the chosen options add up
+// ("RPG or roguelike" style: any of them), between groups they narrow.
+// Keys are data (saved views, collections): labels may change, keys may not.
+const yearOf = e => (e.steam?.released > 0 ? new Date(e.steam.released).getUTCFullYear() : null);
+const DAY = 864e5;
+export const OPTION_GROUPS = {
+  scores: {
+    none: e => !e.score,
+    low: e => e.score > 0 && e.score < 7,
+    mid: e => e.score >= 7 && e.score < 9,
+    high: e => e.score >= 9,
+  },
+  hours: {
+    never: e => !(e.playtimeMinutes > 0),
+    short: e => e.playtimeMinutes > 0 && e.playtimeMinutes < 120,
+    mid: e => e.playtimeMinutes >= 120 && e.playtimeMinutes < 1200,
+    long: e => e.playtimeMinutes >= 1200,
+  },
+  decks: {
+    verified: e => deckKey(e) === 'verified',
+    playable: e => deckKey(e) === 'playable',
+    unsupported: e => deckKey(e) === 'unsupported',
+    unknown: e => deckKey(e) === 'unknown',
+    liked: e => hasMark(e, 'deckLiked'),
+  },
+  uas: {
+    official: e => uaMatches(e, 'official'),
+    fan: e => uaMatches(e, 'fan'),
+    none: e => uaMatches(e, 'none'),
+  },
+  years: {
+    new: (e, now) => e.steam?.released > 0 && e.steam.released >= now - 730 * DAY,
+    since2015: e => yearOf(e) >= 2015,
+    before2010: e => yearOf(e) !== null && yearOf(e) < 2010,
+  },
+  pop: {
+    niche: e => e.steam?.reviewCount > 0 && e.steam.reviewCount < 3000,
+    popular: e => e.steam?.reviewCount >= 10000,
+  },
+};
+export const ADDED_DAYS = [7, 30, 365];
+const optionList = (v, g) => (Array.isArray(v[g]) ? v[g].filter(k => OPTION_GROUPS[g][k]) : []);
+const inGroups = (e, v, now) => Object.keys(OPTION_GROUPS).every(g => {
+  const on = optionList(v, g);
+  return !on.length || on.some(k => OPTION_GROUPS[g][k](e, now));
+});
+
+// Views saved before the filter panel: the single Steam Deck / Ukrainian menus and
+// the Deck / UA marks become options of the new groups (same games, cleaner panel).
+export function normalizeView(view) {
+  const v = { ...DEFAULT_VIEW, ...view };
+  const decks = new Set(optionList(v, 'decks'));
+  const uas = new Set(optionList(v, 'uas'));
+  if (DECK_KEYS.includes(v.deck)) decks.add(v.deck);
+  if (v.ua === 'any') { uas.add('official'); uas.add('fan'); } else if (UA_KEYS.includes(v.ua)) uas.add(v.ua);
+  const marks = v.marks.filter(m => {
+    if (m === 'deckLiked') { decks.add('liked'); return false; }
+    if (m === 'uaOfficial') { uas.add('official'); return false; }
+    if (m === 'uaFanTranslation') { uas.add('fan'); return false; }
+    return true;
+  });
+  return { ...v, deck: 'all', ua: 'all', marks, decks: [...decks], uas: [...uas] };
+}
+
 // Lower-case text a game can be found by: title, note and genre names in the
 // current language (so "стратегія" finds strategy games).
 const haystack = e => [e.title, e.note, ...e.genres.map(genreName), ...e.genres].join(' ').toLowerCase();
@@ -219,7 +289,7 @@ export function viewShelves(view) {
   return [...DEFAULT_SHELVES];
 }
 
-export function matches(entry, view, ctx = null) {
+export function matches(entry, view, ctx = null, now = Date.now()) {
   const v = { ...DEFAULT_VIEW, ...view };
   // Family and Epic games do not clutter the Steam list: shown only when asked.
   const shelves = viewShelves(v);
@@ -229,6 +299,9 @@ export function matches(entry, view, ctx = null) {
   if (MIN_REVIEWS.includes(v.minReview) && !reviewBand(entry, v.minReview)) return false;
   if (!inRanges(entry, v.ranges)) return false;
   if (v.favorite && !entry.favorite) return false;
+  if (!inGroups(entry, v, now)) return false;
+  if (ADDED_DAYS.includes(v.added) && !((entry.added || 0) >= now - v.added * DAY)) return false;
+  if (v.both) { const sh = entryShelves(entry); if (!sh.includes('epic') || !sh.includes('steam')) return false; }
   if (v.source !== 'all' && entry.source !== v.source) return false;
   if (DECK_KEYS.includes(v.deck) && deckKey(entry) !== v.deck) return false;
   if (UA_KEYS.includes(v.ua) && !uaMatches(entry, v.ua)) return false;
@@ -300,5 +373,25 @@ export function favoriteCount(entries, view) {
 
 export const isFiltered = view => {
   const v = { ...DEFAULT_VIEW, ...view };
-  return Boolean(v.q.trim() || v.status !== 'all' || v.favorite || v.source !== 'all' || DECK_KEYS.includes(v.deck) || UA_KEYS.includes(v.ua) || v.genres.length || v.marks.length || PICKS.includes(pickOf(v)) || MIN_REVIEWS.includes(v.minReview) || Object.keys(sanitizeRanges(v.ranges)).length > 0);
+  return Boolean(v.q.trim() || v.status !== 'all' || v.favorite || v.source !== 'all' || DECK_KEYS.includes(v.deck) || UA_KEYS.includes(v.ua) || v.genres.length || v.marks.length || PICKS.includes(pickOf(v)) || MIN_REVIEWS.includes(v.minReview) || Object.keys(sanitizeRanges(v.ranges)).length > 0
+    || Object.keys(OPTION_GROUPS).some(g => optionList(v, g).length) || ADDED_DAYS.includes(v.added) || v.both);
 };
+
+// Counts for the options of one group (or of "added" / "both"): what the list
+// would show with that option alone in its group and every other filter as it is.
+// One taste context for all (the current one), so a panel full of counts stays cheap.
+export function optionCounts(entries, view, now = Date.now()) {
+  const v = { ...DEFAULT_VIEW, ...view };
+  const ctx = contextFor(entries, v);
+  const live = entries.filter(e => !e.deleted);
+  const count = patch => { const w = { ...v, ...patch }; return live.filter(e => matches(e, w, ctx, now)).length; };
+  const out = {};
+  for (const g of Object.keys(OPTION_GROUPS)) {
+    out[g] = {};
+    for (const k of Object.keys(OPTION_GROUPS[g])) out[g][k] = count({ [g]: [k] });
+  }
+  out.added = Object.fromEntries(ADDED_DAYS.map(d => [d, count({ added: d })]));
+  out.both = count({ both: true });
+  out.minReview = Object.fromEntries(MIN_REVIEWS.map(n => [n, count({ minReview: n })]));
+  return out;
+}

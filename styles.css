@@ -466,3 +466,64 @@ body.gated .tabs{display:none}
 .legal h2{font-size:18px; margin:24px 0 8px}
 .legal li{margin:6px 0}
 .legal hr{border:0; border-top:1px solid var(--line); margin:40px 0}
+
+/* ---- Library: status tabs, active filters, filter panel (2026-12 redesign) ---- */
+.stabs{display:flex; gap:20px; margin-top:16px; border-bottom:1px solid var(--line2); overflow-x:auto; scrollbar-width:none}
+.stabs::-webkit-scrollbar{display:none}
+.chip.stab{flex:none; height:42px; padding:0 2px; border:0; border-bottom:2px solid transparent; border-radius:0; background:none; color:var(--muted); font-size:14px; display:inline-flex; align-items:center; gap:7px}
+.chip.stab::before{content:""; width:8px; height:8px; border-radius:50%; background:transparent; display:none}
+.chip.stab.st-playing::before,.chip.stab.st-planned::before,.chip.stab.st-considering::before,.chip.stab.st-completed::before,.chip.stab.st-dropped::before{display:block}
+.chip.stab.st-playing::before{background:var(--accent)} .chip.stab.st-planned::before{background:var(--blue)} .chip.stab.st-considering::before{background:var(--amber)} .chip.stab.st-completed::before{background:var(--violet)} .chip.stab.st-dropped::before{background:var(--red)}
+.chip.stab.on{background:none; color:var(--text); border-bottom-color:var(--accent)}
+.chip.stab.fav.on{border-bottom-color:var(--fav); color:var(--fav)}
+.chip.stab small{margin-left:0}
+.ftoggle.on{border-color:var(--accent); color:var(--accent); background:var(--accent-soft)}
+.ftoggle small{color:var(--accent); font-weight:800}
+.activef{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:14px}
+.achip{display:inline-flex; align-items:center; gap:6px; height:34px; padding:0 6px 0 12px; border:0; border-radius:99px; background:var(--accent-soft); color:var(--accent-2); font:inherit; font-size:13px; font-weight:700; cursor:pointer}
+.achip i{display:grid; place-items:center; width:24px; height:24px; border-radius:50%; background:rgba(0,0,0,.25)}
+.achip i .ic{width:12px; height:12px}
+.achip:hover i{background:rgba(0,0,0,.45)}
+.chip.zero{opacity:.55}
+.chip.ghost{border-style:dashed; background:transparent}
+/* the panel itself */
+.fpanel{position:fixed; z-index:40; right:0; top:var(--top-h); bottom:0; width:400px; max-width:100vw; display:flex; flex-direction:column; background:var(--bg2); border-left:1px solid var(--line2); box-shadow:var(--shadow)}
+.fscrim{display:none}
+@media (min-width:1100px){ .wrap:has(.fpanel){padding-right:432px} }
+@media (max-width:1099px){ .fscrim{display:block; position:fixed; inset:0; z-index:39; background:var(--scrim)} }
+.fhead{display:flex; align-items:center; gap:12px; padding:18px 20px 10px}
+.fhead h2{margin:0; flex:1; font-size:20px; font-weight:800}
+.fbody{flex:1; overflow-y:auto; overscroll-behavior:contain; padding:4px 20px 20px; display:flex; flex-direction:column; gap:16px}
+.ffoot{padding:12px 20px calc(12px + env(safe-area-inset-bottom)); border-top:1px solid var(--line2); display:flex}
+.ffoot .btn{flex:1; height:46px}
+.fgroup{display:flex; flex-direction:column; gap:12px; padding-top:16px; border-top:1px solid var(--line2)}
+.fgroup h3{margin:0; color:var(--muted); font-size:12px; font-weight:800; letter-spacing:.08em; text-transform:uppercase}
+.fgroup h3 span{color:var(--accent)}
+.frow{display:flex; flex-direction:column; gap:7px}
+.frow-label{font-size:13px; font-weight:700; color:#C9CFD9}
+.fmore summary{cursor:pointer; color:var(--accent); font-size:13px; font-weight:700; list-style:none; padding:4px 0}
+.fmore summary::-webkit-details-marker{display:none}
+.fmore[open] summary{margin-bottom:8px}
+.fmore .ranges{display:grid; gap:8px}
+.fmore .genre-group{margin-bottom:10px}
+.fpanel .dd .pop{position:static; width:auto; min-width:0; margin-top:8px; box-shadow:none}
+/* cards: status strip, one line of facts under the title */
+.sstrip{position:absolute; left:0; right:0; bottom:0; height:4px; background:var(--gray)}
+.sstrip.st-playing{background:var(--accent)} .sstrip.st-planned{background:var(--blue)} .sstrip.st-considering{background:var(--amber)} .sstrip.st-completed{background:var(--violet)} .sstrip.st-dropped{background:var(--red)}
+.tile-name{display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.tile-meta{display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:-6px; color:var(--muted); font-size:12px; font-weight:700}
+.tile-meta > i{font-style:normal; color:var(--faint)}
+.tile-meta .ic{width:14px; height:14px; vertical-align:-2px}
+.mdeck{display:inline-flex; align-items:center; gap:2px}
+.mdeck.dk-verified{color:var(--accent)} .mdeck.dk-playable{color:var(--amber)} .mdeck.dk-unsupported{color:var(--faint)}
+.mlike{color:var(--fav); margin-left:2px}
+.mfam{color:#9fd3ff; display:inline-flex}
+.grid.clean .sstrip{display:none}
+@media (max-width:720px){
+  .fpanel{top:auto; left:0; width:auto; max-height:88dvh; border-left:0; border-top:1px solid var(--line); border-radius:22px 22px 0 0}
+  .fhead{padding-top:14px}
+  .stabs{gap:16px; margin:8px -14px 0; padding:0 14px}
+  .ftoggle{padding:0 12px}
+  .tile-meta{font-size:11px}
+}
+@media (max-width:420px){ .ftoggle span{display:none} }
