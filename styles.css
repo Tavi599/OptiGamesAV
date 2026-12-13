@@ -73,6 +73,8 @@ textarea.inp{resize:vertical; min-height:80px}
 .dd{position:relative}
 .pop{position:absolute; right:0; top:calc(100% + 8px); z-index:25; min-width:260px; padding:8px; background:var(--surface); border:1px solid var(--line); border-radius:16px; box-shadow:var(--shadow)}
 .genres-dd .pop{left:0; right:auto; width:min(560px,86vw)}
+/* Long menus (Steam, family, Epic, deals…) scroll inside the panel: the top bar is sticky, so the page cannot scroll them into view. */
+.menu-dd .pop, .acc-dd .pop{max-height:calc(100dvh - var(--top-h) - 24px); overflow-y:auto; overscroll-behavior:contain}
 .menu button{display:flex; width:100%; align-items:center; gap:10px; border:0; background:none; padding:10px 12px; border-radius:10px; font-size:14px; font-weight:600; text-align:left}
 .menu button:hover{background:var(--surface2)}
 /* real buttons inside a menu keep their button look */
