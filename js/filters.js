@@ -4,7 +4,7 @@
 import { STATUSES, MARKS, SHELVES, DEFAULT_SHELVES } from './schema.js';
 import { genreName } from './i18n.js';
 import { hasMark } from './logic.js';
-import { blendTaste, tasteSignals, sanitizeTasteOff, tagMatch, becauseOf } from './recs.js';
+import { blendTaste, tasteSignals, TASTE_PARTS, tagMatch, becauseOf } from './recs.js';
 import { entryGenres } from './genres.js';
 
 const byTitle = (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true });
@@ -115,13 +115,14 @@ const reviewOf = e => ({ p: e.steam?.reviewPercent || 0, n: e.steam?.reviewCount
 // from the own games that fit them (e.g. the chosen genre, any status), and the
 // top fifth is counted among the games the view shows. Fewer than 3 games that
 // say something within the filters → the whole own library's taste.
-export function tasteContext(entries, pick = '', view = null, now = Date.now()) {
+// extra: more taste parts as weight maps (the Deals page's wishlist part).
+export function tasteContext(entries, pick = '', view = null, now = Date.now(), extra = []) {
   const tp = TASTE_PICKS[pick];
   const lead = tp ? tp.lead : BOTH_LEAD;
-  const off = sanitizeTasteOff(view?.tasteOff);
+  const off = TASTE_PARTS.filter(k => Array.isArray(view?.tasteOff) && view.tasteOff.includes(k));
   // How much a game says about taste: the parts that are on, apart from tag share
   // (every game has that). A disliked game says "not this".
-  const parts = tasteSignals(lead, now, [...off, 'share']);
+  const parts = tasteSignals(lead, now, off.length === TASTE_PARTS.length && !extra.length ? ['share'] : [...off, 'share']);
   const said = parts.length ? (e => (lead(e) < 0 ? 0 : parts.reduce((s, f) => s + f(e), 0))) : (() => 1);
   const live = entries.filter(e => !e.deleted);
   // Taste comes from the person's own Steam library: not the family's games, not Epic.
@@ -133,7 +134,7 @@ export function tasteContext(entries, pick = '', view = null, now = Date.now()) 
     // Too few games that say something within the filters (e.g. a rare genre): the whole library's taste is steadier.
     if (src.filter(e => said(e) > 0).length >= MIN_TASTE_GAMES) source = src;
   }
-  const weights = blendTaste(source, lead, now, off);
+  const weights = blendTaste(source, lead, now, off, extra);
   const memo = new Map();
   const match = e => {
     if (!memo.has(e.id)) memo.set(e.id, weights.size ? tagMatch(e.steam?.tagIds, weights) : 0);
