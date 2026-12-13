@@ -1,5 +1,5 @@
 // Library screen: toolbar (search, status, filters, sort) and the cover grid.
-import { t, genreName, genreGroupName } from './i18n.js';
+import { t, genreName, genreGroupName, getLang } from './i18n.js';
 import { isEpicExclusive } from './epic.js';
 import { genreGroups } from './genres.js';
 import { STATUSES, MARKS, SHELVES, DEFAULT_SHELVES } from './schema.js';
@@ -83,6 +83,17 @@ function card(e, stores = false) {
   </button>`;
 }
 
+// Hover hint on a shelf switch: when that library was last synced / imported.
+const SHELF_SYNC = { steam: 'steamLastSync', family: 'familyLastSync', epic: 'epicLastImport' };
+const fmtDate = ms => new Date(ms).toLocaleString(getLang() === 'uk' ? 'uk-UA' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+function shelfSynced(x) {
+  const key = SHELF_SYNC[x];
+  if (!key) return '';
+  // Imports made before the date was kept: the newest Epic game's "added" stands in.
+  const at = Number(store.settings[key]) || (x === 'epic' ? Math.max(0, ...store.list().filter(e => e.source === 'epic').map(e => e.added || 0)) : 0);
+  return ` title="${esc(at ? t('shelf.synced.' + x, { time: fmtDate(at) }) : t('shelf.never.' + x))}"`;
+}
+
 const chip = (on, attrs, label, count) =>
   `<button type="button" class="chip${on ? ' on' : ''}" ${attrs} aria-pressed="${on}">${esc(label)}${count !== undefined ? ` <small>${count}</small>` : ''}</button>`;
 
@@ -103,7 +114,7 @@ export function renderLibrary(root) {
   // Chip order as the person asked: Steam, + family, Epic, other.
   const usedShelves = ['steam', 'family', 'epic', 'other'].filter(x => present[x]);
   const familyChips = usedShelves.length > 1 ? `<div class="chips family-chips" role="group" aria-label="${esc(t('shelf.filter'))}">
-      ${usedShelves.map(x => chip(shown.includes(x), `data-shelf="${x}"`, t('shelf.' + x), shelfN[x])).join('')}
+      ${usedShelves.map(x => chip(shown.includes(x), `data-shelf="${x}"${shelfSynced(x)}`, t('shelf.' + x), shelfN[x])).join('')}
     </div>` : '';
   const sortOptions = SORTS.map(s => `<option value="${s.id}"${s.id === view.sort ? ' selected' : ''}>${esc(t('sort.' + s.id))}</option>`).join('');
 

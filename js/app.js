@@ -338,6 +338,8 @@ function renderEpicBox() {
       store.applySteam(plan);
       for (const id of plan.remove) store.remove(id);
       epicResult = { added: plan.add.length, dupes: plan.dupes, known: plan.known, at: Date.now() };
+      // Shown on the "Epic" switch above the list.
+      store.setSetting('epicLastImport', epicResult.at);
       renderEpicBox();
       toast(t('epic.added', { n: plan.add.length }));
       epicSteamSync();
