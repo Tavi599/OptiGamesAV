@@ -35,7 +35,7 @@ export const SORTS = [
     (STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status)) * dir || byTitle(a, b) },
 ];
 
-export const DEFAULT_VIEW = { q: '', status: 'all', favorite: false, genres: [], marks: [], source: 'all', deck: 'all', ua: 'all', family: 'hide', pick: 'all', minReview: 0, ranges: {}, sort: 'score', dir: -1 };
+export const DEFAULT_VIEW = { q: '', status: 'all', favorite: false, genres: [], marks: [], source: 'all', deck: 'all', ua: 'all', family: 'hide', pick: 'all', pickMore: 0, minReview: 0, ranges: {}, sort: 'score', dir: -1 };
 
 // "From – to" filters. A game with no such value (no Steam data, no score)
 // is left out while the range is set. Hours: 0 is a value (never played).
@@ -84,7 +84,17 @@ export const MIN_REVIEWS = [-70, 70, 80, 90];
 const reviewBand = (e, n) => (n > 0 ? (e.steam?.reviewPercent || 0) >= n : Boolean(e.steam?.reviewCount) && (e.steam.reviewPercent || 0) < -n);
 export const GEM = { minPercent: 85, minCount: 50, maxCount: 3000 };
 export const ACCLAIMED = { minPercent: 90, minCount: 10000 };
+// "Show more" loosens the review thresholds step by step (each step keeps the earlier games).
+const GEM_STEPS = [GEM, { minPercent: 80, minCount: 50, maxCount: 10000 }, { minPercent: 75, minCount: 50, maxCount: 30000 }];
+const ACCLAIMED_STEPS = [ACCLAIMED, { minPercent: 85, minCount: 5000 }, { minPercent: 80, minCount: 2000 }];
+// Last "show more" step of a pick (0 = the pick has none).
+export const pickMoreMax = pick => (pick === 'gems' ? GEM_STEPS.length - 1 : pick === 'acclaimed' ? ACCLAIMED_STEPS.length - 1
+  : ['likeFav', 'likeScore', 'taste'].includes(pick) ? PICK_MORE_MAX : 0);
+const stepOf = (v, steps) => steps[Math.min(steps.length - 1, Math.max(0, Number(v?.pickMore) | 0))];
 const TASTE_SHARE = 0.2;
+// "Show more" under a taste pick: each step adds another fifth (view.pickMore = 0..4).
+export const PICK_MORE_MAX = Math.round(1 / TASTE_SHARE) - 1;
+const shareOf = v => TASTE_SHARE * (1 + Math.min(PICK_MORE_MAX, Math.max(0, Number(v?.pickMore) | 0)));
 // Fewest favourites / well-scored games within the filters for a taste of their own.
 export const MIN_TASTE_GAMES = 3;
 const reviewOf = e => ({ p: e.steam?.reviewPercent || 0, n: e.steam?.reviewCount || 0 });
@@ -117,16 +127,16 @@ export function tasteContext(entries, pick = '', view = null) {
   const candView = view ? { ...DEFAULT_VIEW, ...view, pick: 'all' } : null;
   const scores = live.filter(e => e.steam?.tagIds?.length && !judged(e) && (!candView || matches(e, candView, null)))
     .map(match).filter(x => x > 0).sort((a, b) => b - a);
-  const cut = scores.length ? scores[Math.max(0, Math.ceil(scores.length * TASTE_SHARE) - 1)] : Infinity;
+  const cut = scores.length ? scores[Math.max(0, Math.ceil(scores.length * shareOf(view)) - 1)] : Infinity;
   return { match, cut };
 }
 const needsTaste = v => Boolean(TASTE_PICKS[pickOf(v)]) || SORTS.find(s => s.id === v.sort)?.taste;
 const contextFor = (entries, v) => (needsTaste(v) ? tasteContext(entries, pickOf(v), v) : null);
 
-export function pickMatches(entry, pick, ctx) {
+export function pickMatches(entry, pick, ctx, view = null) {
   const { p, n } = reviewOf(entry);
-  if (pick === 'gems') return p >= GEM.minPercent && n >= GEM.minCount && n < GEM.maxCount;
-  if (pick === 'acclaimed') return p >= ACCLAIMED.minPercent && n >= ACCLAIMED.minCount;
+  if (pick === 'gems') { const g = stepOf(view, GEM_STEPS); return p >= g.minPercent && n >= g.minCount && n < g.maxCount; }
+  if (pick === 'acclaimed') { const a = stepOf(view, ACCLAIMED_STEPS); return p >= a.minPercent && n >= a.minCount; }
   // Games already judged are what the taste is made of, not finds.
   const tp = TASTE_PICKS[pick];
   if (tp) return Boolean(ctx) && !tp.judged(entry) && ctx.match(entry) > 0 && ctx.match(entry) >= ctx.cut;
@@ -183,7 +193,7 @@ export function matches(entry, view, ctx = null) {
   const shelves = viewShelves(v);
   if (!entryShelves(entry).some(x => shelves.includes(x))) return false;
   if (v.status !== 'all' && entry.status !== v.status) return false;
-  if (PICKS.includes(pickOf(v)) && !pickMatches(entry, pickOf(v), ctx)) return false;
+  if (PICKS.includes(pickOf(v)) && !pickMatches(entry, pickOf(v), ctx, v)) return false;
   if (MIN_REVIEWS.includes(v.minReview) && !reviewBand(entry, v.minReview)) return false;
   if (!inRanges(entry, v.ranges)) return false;
   if (v.favorite && !entry.favorite) return false;
@@ -245,7 +255,7 @@ export const showStoreBadges = view => { const s = viewShelves(view); return s.i
 // Counts for the pick chips: what each would show with every other filter as it is.
 export function pickCounts(entries, view) {
   const out = {};
-  for (const k of PICKS) out[k] = visibleGames(entries, { ...view, pick: k, sort: 'title' }).length;
+  for (const k of PICKS) out[k] = visibleGames(entries, { ...view, pick: k, pickMore: k === view?.pick ? view.pickMore : 0, sort: 'title' }).length;
   return out;
 }
 
