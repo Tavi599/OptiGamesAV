@@ -167,21 +167,22 @@ export function pickMatches(entry, pick, ctx, view = null) {
 // Why a game is in the active pick: what the tile's hint says.
 // ctx = tasteContext(…) for the taste picks; null for the others.
 // → { pick, p, n, match?, like?: [titles], genres?: [keys], step? } or null without a pick.
-export function pickReason(entry, view, ctx = null) {
+// taste: explain by the taste even without a taste pick (the "taste match" sort).
+export function pickReason(entry, view, ctx = null, taste = false) {
   const pick = pickOf(view);
-  if (!PICKS.includes(pick)) return null;
+  if (!PICKS.includes(pick) && !taste) return null;
   const { p, n } = reviewOf(entry);
   const out = { pick, p, n };
   // ctx (any taste) gives "similar to …" and shared genres, for every pick.
   if (ctx) {
-    if (TASTE_PICKS[pick]) { out.match = Math.round(ctx.match(entry) * 100); out.shares = ctx.shares(entry); }
+    if (TASTE_PICKS[pick] || taste) { out.match = Math.round(ctx.match(entry) * 100); out.shares = ctx.shares(entry); }
     const like = entry.steam?.tagIds?.length
       ? becauseOf(entry.steam, ctx.source.filter(e => e.id !== entry.id), 2, ctx.weightOf) : [];
     out.like = like.map(e => e.title);
     const mine = entryGenres(entry);
     out.genres = [...new Set(like.flatMap(e => [...entryGenres(e)]))].filter(g => mine.has(g)).slice(0, 3);
   }
-  if (TASTE_PICKS[pick]) return out;
+  if (TASTE_PICKS[pick] || taste) return out;
   // The strictest step the game passes: with "show more" the loosest ones join in.
   const steps = pick === 'gems' ? GEM_STEPS : ACCLAIMED_STEPS;
   out.step = steps.find(s => p >= s.minPercent && n >= s.minCount && (!s.maxCount || n < s.maxCount)) || stepOf(view, steps);
