@@ -81,12 +81,16 @@ export function listedAppIds(entries) {
 
 // 0..1: how close the game's tags are to the person's taste.
 export function tagMatch(tagIds, weights) {
+  return Math.max(0, tagScore(tagIds, weights));
+}
+// The same without the floor at 0 (a disliked tag can pull below).
+export function tagScore(tagIds, weights) {
   let sum = 0, norm = 0;
   (tagIds || []).slice(0, TAGS_PER_GAME).forEach((tag, i) => {
     sum += (weights.get(tag) || 0) * decay(i);
     norm += decay(i);
   });
-  return norm ? Math.max(0, sum / norm) : 0;
+  return norm ? sum / norm : 0;
 }
 
 // Steam reviews as 0..1: share of positive reviews, trusted more with more reviews.
@@ -117,11 +121,28 @@ export function tasteSignals(lead, now, off = []) {
   const all = { lead, hours: hoursSignal, recent: e => recentSignal(e, now), share: () => 1 };
   return TASTE_PARTS.filter(k => !off.includes(k)).map(k => all[k]);
 }
-// extra: more parts as ready weight maps (the wishlist's tags on the Deals page).
+// The taste's parts, each a weight map: [{ key, weights }].
+// extra: more parts, { key, weights } (the wishlist's tags on the Deals page).
+export function tasteParts(entries, lead, now = Date.now(), off = [], extra = []) {
+  const all = { lead, hours: hoursSignal, recent: e => recentSignal(e, now), share: () => 1 };
+  let keys = TASTE_PARTS.filter(k => !off.includes(k));
+  if (!keys.length && !extra.length) keys = [...TASTE_PARTS];
+  return [...keys.map(key => ({ key, weights: tasteWeights(entries, all[key]) })),
+    ...extra.map(x => (x instanceof Map ? { key: 'extra', weights: x } : x))];
+}
+// How much each part gave to one game's match, strongest first: [{ key, pct }]
+// (pct of all the parts' pull together; negative = it pulled down).
+export function partShares(tagIds, parts) {
+  const cs = parts.map(p => ({ key: p.key, c: tagScore(tagIds, p.weights) }));
+  const total = cs.reduce((s, x) => s + Math.abs(x.c), 0);
+  if (!total) return [];
+  return cs.filter(x => x.c).sort((a, b) => b.c - a.c).map(x => ({ key: x.key, pct: Math.round(x.c / total * 100) }));
+}
 export function blendTaste(entries, lead, now = Date.now(), off = [], extra = []) {
-  let signals = tasteSignals(lead, now, off);
-  if (!signals.length && !extra.length) signals = tasteSignals(lead, now, []);
-  const parts = [...signals.map(f => tasteWeights(entries, f)), ...extra];
+  return combineParts(tasteParts(entries, lead, now, off, extra));
+}
+export function combineParts(list) {
+  const parts = list.map(p => p.weights);
   const sum = new Map();
   for (const part of parts) for (const [tag, w] of part) sum.set(tag, (sum.get(tag) || 0) + w / parts.length);
   const max = Math.max(0, ...sum.values());

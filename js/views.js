@@ -85,6 +85,12 @@ function card(e, stores = false, why = null) {
   </button>`;
 }
 
+// Taste parts, strongest first: "  • My scores — 46%". lead: the label of the lead part.
+export function partLines(shares, lead = 'lead') {
+  if (!shares?.length) return [];
+  return [t('why.parts'), ...shares.map(x => `  • ${t('taste.' + (x.key === 'lead' ? lead : x.key))} — ${x.pct}%`)];
+}
+
 // Under a pick, every tile says why it is there: a short line (seen on phones too)
 // and the full reason on hover. → (entry, index) → { short, full } | null.
 const fmtNum = n => Number(n || 0).toLocaleString(getLang() === 'uk' ? 'uk-UA' : 'en-GB');
@@ -102,6 +108,7 @@ function pickWhy(all, view) {
     if (r.match !== undefined) {
       full.push(t('why.match', { p: r.match }));
       short.push(t('why.short.match', { p: r.match }));
+      full.push(...partLines(r.shares, pick === 'likeFav' ? 'leadFav' : 'leadScore'));
     } else if (r.step) {
       full.push(t('why.reviews', { p: r.p, n: fmtNum(r.n) }));
       full.push(r.pick === 'gems'

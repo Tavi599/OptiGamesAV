@@ -4,7 +4,7 @@
 import { STATUSES, MARKS, SHELVES, DEFAULT_SHELVES } from './schema.js';
 import { genreName } from './i18n.js';
 import { hasMark } from './logic.js';
-import { blendTaste, tasteSignals, TASTE_PARTS, tagMatch, becauseOf } from './recs.js';
+import { tasteParts, combineParts, partShares, tasteSignals, TASTE_PARTS, tagMatch, becauseOf } from './recs.js';
 import { entryGenres } from './genres.js';
 
 const byTitle = (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true });
@@ -122,8 +122,8 @@ export function tasteContext(entries, pick = '', view = null, now = Date.now(), 
   const off = TASTE_PARTS.filter(k => Array.isArray(view?.tasteOff) && view.tasteOff.includes(k));
   // How much a game says about taste: the parts that are on, apart from tag share
   // (every game has that). A disliked game says "not this".
-  const parts = tasteSignals(lead, now, off.length === TASTE_PARTS.length && !extra.length ? ['share'] : [...off, 'share']);
-  const said = parts.length ? (e => (lead(e) < 0 ? 0 : parts.reduce((s, f) => s + f(e), 0))) : (() => 1);
+  const saidParts = tasteSignals(lead, now, off.length === TASTE_PARTS.length && !extra.length ? ['share'] : [...off, 'share']);
+  const said = saidParts.length ? (e => (lead(e) < 0 ? 0 : saidParts.reduce((s, f) => s + f(e), 0))) : (() => 1);
   const live = entries.filter(e => !e.deleted);
   // Taste comes from the person's own Steam library: not the family's games, not Epic.
   const own = live.filter(e => entryShelves(e).includes('steam'));
@@ -134,7 +134,8 @@ export function tasteContext(entries, pick = '', view = null, now = Date.now(), 
     // Too few games that say something within the filters (e.g. a rare genre): the whole library's taste is steadier.
     if (src.filter(e => said(e) > 0).length >= MIN_TASTE_GAMES) source = src;
   }
-  const weights = blendTaste(source, lead, now, off, extra);
+  const parts = tasteParts(source, lead, now, off, extra);
+  const weights = combineParts(parts);
   const memo = new Map();
   const match = e => {
     if (!memo.has(e.id)) memo.set(e.id, weights.size ? tagMatch(e.steam?.tagIds, weights) : 0);
@@ -146,7 +147,9 @@ export function tasteContext(entries, pick = '', view = null, now = Date.now(), 
   const scores = live.filter(e => e.steam?.tagIds?.length && !judged(e) && (!candView || matches(e, candView, null)))
     .map(match).filter(x => x > 0).sort((a, b) => b - a);
   const cut = scores.length ? scores[Math.max(0, Math.ceil(scores.length * shareOf(view)) - 1)] : Infinity;
-  return { match, cut, source, weightOf: said };
+  // What each part of the taste gave to a game's match: [{ key, pct }], strongest first.
+  const shares = e => partShares(e.steam?.tagIds, parts);
+  return { match, cut, source, weightOf: said, shares };
 }
 const needsTaste = v => Boolean(TASTE_PICKS[pickOf(v)]) || SORTS.find(s => s.id === v.sort)?.taste;
 const contextFor = (entries, v) => (needsTaste(v) ? tasteContext(entries, pickOf(v), v) : null);
@@ -171,7 +174,7 @@ export function pickReason(entry, view, ctx = null) {
   const out = { pick, p, n };
   // ctx (any taste) gives "similar to …" and shared genres, for every pick.
   if (ctx) {
-    if (TASTE_PICKS[pick]) out.match = Math.round(ctx.match(entry) * 100);
+    if (TASTE_PICKS[pick]) { out.match = Math.round(ctx.match(entry) * 100); out.shares = ctx.shares(entry); }
     const like = entry.steam?.tagIds?.length
       ? becauseOf(entry.steam, ctx.source.filter(e => e.id !== entry.id), 2, ctx.weightOf) : [];
     out.like = like.map(e => e.title);

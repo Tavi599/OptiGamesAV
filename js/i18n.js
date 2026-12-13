@@ -459,6 +459,7 @@ export const DICT = {
   'why.recs.bar': ['In the list: not in your library, matches your taste, {min}%+ positive and at least {count} reviews', 'У списку, бо: немає в бібліотеці, збігається зі смаком, від {min}% позитивних і щонайменше {count} відгуків'],
   'why.recs.deck': ['Steam Deck filter: {deck}', 'Фільтр Steam Deck: {deck}'],
   'why.recs.ua': ['Has official Ukrainian', 'Є офіційна українська'],
+  'why.parts': ['What lifted it (taste parts, strongest first):', 'Що підняло (частини смаку, від найсильнішої):'],
   'why.place': ['#{n} in this pick, sorted by: {sort}', '№{n} у добірці, сортування: {sort}'],
   'why.match': ['Taste match: {p}% (how much its Steam tags overlap with the tags of your games)', 'Збіг зі смаком: {p}% (наскільки теги Steam гри збігаються з тегами твоїх ігор)'],
   'why.like': ['Similar to: {list}', 'Схоже на: {list}'],

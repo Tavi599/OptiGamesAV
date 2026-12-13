@@ -215,12 +215,13 @@ export function dealTaste(pick, entries, wish, { genre = '', tasteOff = [] } = {
   const inGenre = genre ? tagged.filter(e => entryGenres(e).has(genre)) : tagged;
   const wishSrc = inGenre.length >= 3 ? inGenre : tagged;
   const useWish = !off.includes('wish') && wishSrc.length > 0;
-  const extra = useWish ? [tasteWeights(wishSrc, () => 1)] : [];
+  const extra = useWish ? [{ key: 'wish', weights: tasteWeights(wishSrc, () => 1) }] : [];
   const ctx = tasteContext(entries, '', { genres: genre ? [genre] : [], tasteOff: off.filter(k => k !== 'wish') }, now, extra);
   const likeFrom = useWish ? [...ctx.source, ...wishSrc] : ctx.source;
   const weightOf = e => (e.wish ? 1 : ctx.weightOf(e));
   return {
     match: r => ctx.match(asEntry(r)),
+    shares: r => ctx.shares(asEntry(r)),
     like: r => (r.tagIds?.length ? becauseOf({ tagIds: r.tagIds }, likeFrom.filter(e => e.id !== `deal:${r.appId}`), 2, weightOf) : []),
     judged: () => false,
   };
@@ -243,7 +244,7 @@ export function pickDeals(rows, pick, taste, pickMore = 0) {
 // Why a deal is in the pick → { match?, like: [titles], genres: [keys], step? }.
 export function dealReason(r, pick, taste) {
   const out = { like: [], genres: [] };
-  if (TASTE_DEAL_PICKS.includes(pick)) out.match = Math.round(taste.match(r) * 100);
+  if (TASTE_DEAL_PICKS.includes(pick)) { out.match = Math.round(taste.match(r) * 100); out.shares = taste.shares?.(r) || []; }
   if (pick === 'gems' || pick === 'acclaimed') out.step = strictestStep(pick, r.reviewPercent || 0, r.reviewCount || 0);
   if (taste) {
     const like = taste.like(r);
