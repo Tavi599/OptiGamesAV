@@ -207,7 +207,8 @@ test('picks: hidden gems, masterpieces, taste, minimum review', async () => {
   assert.deepEqual(vg(favList2, { pick: 'likeFav', sort: 'title', dir: 1 }).map(e => e.title), ['Meh']);
   const ctx = tasteContext(list);
   assert.ok(ctx.match(list[0]) > ctx.match(list[4]));
-  assert.deepEqual(vg(list, { sort: 'match', dir: -1 }).map(e => e.title).slice(0, 3), ['Gem', 'Loved', 'Close']);
+  // Loved itself has no other liked game to be like; Big lifts by its reviews.
+  assert.deepEqual(vg(list, { sort: 'match', dir: -1 }).map(e => e.title).slice(0, 3), ['Gem', 'Close', 'Big']);
 });
 
 test('ranges and "below 70%": games without the value are left out', async () => {
@@ -305,35 +306,43 @@ test('pickReason says why a game is in a pick', async () => {
   assert.ok(rg.genres.includes('survival'));
 });
 
-test('taste blend: own Steam games only; score, hours, recent play and tag share all lift, none rules', async () => {
+test('taste: own Steam games only (not family, not Epic)', async () => {
   const { tasteContext } = await import('../js/filters.js');
   const now = Date.UTC(2026, 11, 13);
   const g = (id, tagIds, extra = {}) => sanitize({ id: `steam:${id}`, title: `G${id}`, source: 'steam', steam: { tagIds }, ...extra });
   const list = [
-    g(1, [10], { score: 10 }),                                            // loved, never played much
-    g(2, [20], { playtimeMinutes: 300 * 60, lastPlayed: now - 3 * 864e5 }), // many hours, played this week
-    g(3, [30], { family: true, score: 10, playtimeMinutes: 900 * 60 }),    // family: not my taste
-    sanitize({ id: 'custom:epicx', title: 'Ex', source: 'epic', epicApp: 'x', score: 10, steam: { tagIds: [40] } }),
+    g(1, [10, 11], { score: 10 }),
+    g(3, [30, 31], { family: true, score: 10, playtimeMinutes: 900 * 60 }),
+    sanitize({ id: 'custom:epicx', title: 'Ex', source: 'epic', epicApp: 'x', score: 10, steam: { tagIds: [40, 41] } }),
   ];
-  const ctx = tasteContext(list, 'likeScore', null, now);
+  const ctx = tasteContext(list, 'likeScore', { tasteOff: ['genres', 'reviews', 'recent', 'dislike'] }, now);
   const m = tags => ctx.match({ id: 't' + tags, steam: { tagIds: tags } });
-  assert.ok(m([10]) > 0 && m([20]) > 0);
-  assert.ok(m([10]) / m([20]) < 3 && m([20]) / m([10]) < 3);
-  assert.equal(m([30]), 0);
-  assert.equal(m([40]), 0);
+  assert.ok(m([10, 11]) > 0.9);
+  assert.equal(m([30, 31]), 0);
+  assert.equal(m([40, 41]), 0);
 });
 
-test('taste parts can be switched off; the rest share the weight', async () => {
+test('taste criteria can be switched off; the explanation lists them strongest first', async () => {
   const { tasteContext } = await import('../js/filters.js');
-  const { sanitizeTasteOff } = await import('../js/recs.js');
+  const { sanitizeTasteOff } = await import('../js/taste.js');
   const now = Date.UTC(2026, 11, 13);
-  const g = (id, tagIds, extra = {}) => sanitize({ id: `steam:${id}`, title: `G${id}`, source: 'steam', steam: { tagIds }, ...extra });
-  const list = [g(1, [10], { score: 10 }), g(2, [20], { playtimeMinutes: 300 * 60 })];
-  const m = (off, tags) => tasteContext(list, 'likeScore', { tasteOff: off }, now).match({ id: 'x' + tags + off, steam: { tagIds: tags } });
-  assert.ok(m([], [20]) > 0);
-  // Only scores: the hours-only game's tag says nothing.
-  assert.equal(m(['hours', 'recent', 'share'], [20]), 0);
-  assert.ok(m(['hours', 'recent', 'share'], [10]) > 0);
-  assert.deepEqual(sanitizeTasteOff(['lead', 'hours', 'recent', 'share']), []);
-  assert.deepEqual(sanitizeTasteOff(['x', 'hours']), ['hours']);
+  const g = (id, title, tagIds, extra = {}) => sanitize({ id: `steam:${id}`, title, source: 'steam', steam: { tagIds }, ...extra });
+  const list = [g(1, 'Loved', [10, 11], { score: 10 }), g(2, 'Now', [20, 21], { playtimeMinutes: 60, lastPlayed: now - 864e5 }),
+    g(3, 'Bad', [30, 31], { score: 3 })];
+  const ex = (off, tags) => tasteContext(list, 'likeScore', { tasteOff: off }, now).explain({ id: 'x', steam: { tagIds: tags, reviewPercent: 90, reviewCount: 100 } });
+  const all = ex([], [10, 11, 20]);
+  assert.deepEqual(all.parts.map(p => p.key).slice(0, 1), ['like']);
+  assert.ok(all.parts.some(p => p.key === 'recent' && p.like[0] === 'Now'));
+  assert.ok(all.parts.some(p => p.key === 'reviews'));
+  // Only "what I play now".
+  const recent = ex(['like', 'genres', 'reviews', 'dislike'], [20, 21]);
+  assert.deepEqual(recent.parts.map(p => p.key), ['recent']);
+  assert.ok(recent.match > 0.9);
+  // Not mine: like a game scored 3 → a minus, the match goes down.
+  const bad = ex(['genres', 'reviews', 'recent'], [30, 31, 10]);
+  const minus = bad.parts.find(p => p.key === 'dislike');
+  assert.ok(minus.value < 0);
+  assert.deepEqual(minus.like, ['Bad']);
+  assert.deepEqual(sanitizeTasteOff(['like', 'genres', 'recent', 'reviews', 'dislike']), []);
+  assert.deepEqual(sanitizeTasteOff(['x', 'recent']), ['recent']);
 });

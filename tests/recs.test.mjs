@@ -98,22 +98,3 @@ test('becauseOf: one top-rated game with broad tags is not "like" everything', (
   assert.deepEqual(becauseOf(item(30, [1695, 122, 4182, 492]), lib).map(e => e.title), ['Open RPG']);
   assert.deepEqual(becauseOf(item(31, [1716, 4182]), lib).map(e => e.title), ['Broad Ten']);
 });
-
-test('partShares: what each taste part gave to a match, strongest first', async () => {
-  const { partShares } = await import('../js/recs.js');
-  const parts = [{ key: 'lead', weights: new Map([[1, 1]]) }, { key: 'hours', weights: new Map([[1, 0.5], [2, 1]]) }, { key: 'share', weights: new Map() }];
-  const s = partShares([1], parts);
-  assert.deepEqual(s.map(x => x.key), ['lead', 'hours']);
-  assert.equal(s[0].pct, 67);
-  assert.equal(s[1].pct, 33);
-  assert.deepEqual(partShares([9], parts), []);
-});
-
-test('partRanker: each part against the other games, so games differ', async () => {
-  const { partRanker } = await import('../js/recs.js');
-  const parts = [{ key: 'hours', weights: new Map([[1, 1]]) }, { key: 'share', weights: new Map([[2, 1]]) }];
-  const rank = partRanker(parts, [[1], [2], [3], [4]]);
-  assert.deepEqual(rank([1]), [{ key: 'hours', pct: 75 }]);
-  assert.deepEqual(rank([2]), [{ key: 'share', pct: 75 }]);
-  assert.deepEqual(rank([2, 1]).map(x => x.key), ['share', 'hours']);
-});

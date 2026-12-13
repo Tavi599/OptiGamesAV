@@ -6,7 +6,8 @@
 // from the Steam store in the Ukrainian region (hryvnias, in kopecks). Record
 // lows are the biggest discount (%) over 6 months and 2 years from
 // IsThereAnyDeal; the price at that discount is today's regular price × cut.
-import { rankRecs, tasteWeights, becauseOf, sanitizeTasteOff, DEAL_TASTE_PARTS } from './recs.js';
+import { rankRecs } from './recs.js';
+import { DEAL_CRITERIA } from './taste.js';
 import { tasteContext, pickShare, reviewStep, passesStep, strictestStep, PICK_MORE_MAX } from './filters.js';
 import { entryGenres } from './genres.js';
 
@@ -206,26 +207,20 @@ const asEntry = r => ({ id: `deal:${r.appId}`, title: r.title, genres: r.genres 
 
 // The deals taste. entries = the library; wish = wishlist games as
 // [{ appId, title, tagIds, genres }] (on sale or not). opts: { genre, tasteOff }.
-// Library part: scores and favourites together, hours, last 4 weeks, tag share
-// (own Steam games, filters.js tasteContext); wishlist part: the wishlist's tags.
-// → { match(row) → 0..1, like(row) → [entries], judged(row) }.
-// rows (optional): the deals shown, to rank the taste parts against.
-export function dealTaste(pick, entries, wish, { genre = '', tasteOff = [], rows = null } = {}, now = Date.now()) {
-  const off = sanitizeTasteOff(tasteOff, DEAL_TASTE_PARTS);
-  const tagged = wish.filter(w => w.tagIds?.length).map(w => ({ ...asEntry(w), wish: true }));
+// The library's criteria (taste.js: like, genres, recent, reviews, dislike; own
+// Steam games, filters.js tasteContext) plus "like my wishlist".
+// → { match(row) → 0..1, explain(row), like(row) → [entries], judged(row) }.
+export function dealTaste(pick, entries, wish, { genre = '', tasteOff = [] } = {}, now = Date.now()) {
+  const tagged = wish.filter(w => w.tagIds?.length).map(asEntry);
   const inGenre = genre ? tagged.filter(e => entryGenres(e).has(genre)) : tagged;
-  const wishSrc = inGenre.length >= 3 ? inGenre : tagged;
-  const useWish = !off.includes('wish') && wishSrc.length > 0;
-  const extra = useWish ? [{ key: 'wish', weights: tasteWeights(wishSrc, () => 1) }] : [];
-  const ctx = tasteContext(entries, '', { genres: genre ? [genre] : [], tasteOff: off.filter(k => k !== 'wish') }, now, extra);
-  let rank = null;
-  const refTags = rows ? rows.filter(r => r.tagIds?.length).map(r => r.tagIds) : null;
-  const likeFrom = useWish ? [...ctx.source, ...wishSrc] : ctx.source;
-  const weightOf = e => (e.wish ? 1 : ctx.weightOf(e));
+  const ctx = tasteContext(entries, '', { genres: genre ? [genre] : [], tasteOff }, now,
+    { wish: inGenre.length >= 3 ? inGenre : tagged, keys: DEAL_CRITERIA });
+  const explain = r => ctx.explain(asEntry(r));
   return {
-    match: r => ctx.match(asEntry(r)),
-    shares: r => (refTags ? (rank ||= ctx.ranker(refTags))(r.tagIds) : ctx.shares(asEntry(r))),
-    like: r => (r.tagIds?.length ? becauseOf({ tagIds: r.tagIds }, likeFrom.filter(e => e.id !== `deal:${r.appId}`), 2, weightOf) : []),
+    match: r => explain(r).match,
+    explain,
+    // "Similar to": the closest liked games, else the closest wishlist games.
+    like: r => { const ps = explain(r).parts; return (ps.find(p => p.key === 'like' && p.games?.length) || ps.find(p => p.key === 'wish' && p.games?.length))?.games || []; },
     judged: () => false,
   };
 }
@@ -247,7 +242,7 @@ export function pickDeals(rows, pick, taste, pickMore = 0) {
 // Why a deal is in the pick → { match?, like: [titles], genres: [keys], step? }.
 export function dealReason(r, pick, taste) {
   const out = { like: [], genres: [] };
-  if (TASTE_DEAL_PICKS.includes(pick)) { out.match = Math.round(taste.match(r) * 100); out.shares = taste.shares?.(r) || []; }
+  if (TASTE_DEAL_PICKS.includes(pick)) { const x = taste.explain(r); out.match = Math.round(x.match * 100); out.parts = x.parts; }
   if (pick === 'gems' || pick === 'acclaimed') out.step = strictestStep(pick, r.reviewPercent || 0, r.reviewCount || 0);
   if (taste) {
     const like = taste.like(r);

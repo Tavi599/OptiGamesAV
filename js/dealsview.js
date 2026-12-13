@@ -39,7 +39,7 @@ function why(r, i, taste, general) {
   if (r.record) full.push(t('deals.record', { window: t('deals.window.' + r.record) }));
   const short = [];
   if (x.match !== undefined) { full.push(t('why.match', { p: x.match })); short.push(t('why.short.match', { p: x.match })); }
-  if ((picked || ui.sort === 'match') && x.shares) full.push(...partLines(x.shares));
+  if ((picked || ui.sort === 'match') && x.parts) full.push(...partLines(x.parts));
   if (r.reviewCount) full.push(t('why.reviews', { p: r.reviewPercent, n: fmtNum(r.reviewCount) }));
   if (x.step) {
     full.push(ui.pick === 'gems'
@@ -149,7 +149,7 @@ export function renderDeals(root) {
   const filtered = filterDeals(every, ui);
   // Picks: each chip's count follows the other filters.
   const wish = wishGames();
-  const opts = { genre: ui.genre, tasteOff: store.settings.view?.tasteOff || [], rows: filtered };
+  const opts = { genre: ui.genre, tasteOff: store.settings.view?.tasteOff || [] };
   const tastes = {};
   const tasteOf = p => (tastes[p] ||= dealTaste(p, store.list(), wish, opts));
   const base = () => filtered;

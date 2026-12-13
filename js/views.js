@@ -1,7 +1,7 @@
 // Library screen: toolbar (search, status, filters, sort) and the cover grid.
 import { t, genreName, genreGroupName, getLang } from './i18n.js';
 import { isEpicExclusive } from './epic.js';
-import { TASTE_PARTS, DEAL_TASTE_PARTS, sanitizeTasteOff } from './recs.js';
+import { CRITERIA, DEAL_CRITERIA, sanitizeTasteOff } from './taste.js';
 import { genreGroups } from './genres.js';
 import { STATUSES, MARKS, SHELVES, DEFAULT_SHELVES } from './schema.js';
 import { esc, fmtScore, fmtHours, coverUrls, hasMark, uaFileId } from './logic.js';
@@ -85,10 +85,16 @@ function card(e, stores = false, why = null) {
   </button>`;
 }
 
-// Taste parts, strongest first: "  • My scores — 46%". lead: the label of the lead part.
-export function partLines(shares, lead = 'lead') {
-  if (!shares?.length) return [];
-  return [t('why.parts'), ...shares.map(x => `  • ${t('taste.' + (x.key === 'lead' ? lead : x.key))} — ${t('why.partPct', { p: x.pct })}`)];
+// Taste criteria, strongest first: "  • Like my favourites — 89% · like Hades".
+// like: the label key of the "like" criterion (it depends on the pick).
+export function partLines(parts, like = 'like') {
+  if (!parts?.length) return [];
+  const label = k => t('taste.' + (k === 'like' ? like : k));
+  return [t('why.parts'), ...parts.map(p => {
+    const pct = `${p.value < 0 ? '−' : ''}${Math.round(Math.abs(p.value) * 100)}%`;
+    const more = p.like?.length ? t('why.short.like', { title: p.like[0] }) : p.genres?.length ? p.genres.map(genreName).join(', ') : '';
+    return `  • ${label(p.key)} — ${pct}${more ? ' · ' + more : ''}`;
+  })];
 }
 
 // Under a pick, every tile says why it is there: a short line (seen on phones too)
@@ -101,7 +107,7 @@ function pickWhy(all, view) {
     const ctx = tasteContext(all, '', view);
     return (e, i) => {
       const r = pickReason(e, view, ctx, true);
-      const full = [t('why.placeList', { n: i + 1, sort: t('sort.match') }), t('why.match', { p: r.match }), ...partLines(r.shares)];
+      const full = [t('why.placeList', { n: i + 1, sort: t('sort.match') }), t('why.match', { p: r.match }), ...partLines(r.parts)];
       if (r.like?.length) full.push(t('why.like', { list: r.like.join(', ') }));
       if (r.genres?.length) full.push(t('why.genres', { list: r.genres.map(genreName).join(', ') }));
       if (r.n) full.push(t('why.reviews', { p: r.p, n: fmtNum(r.n) }));
@@ -120,7 +126,7 @@ function pickWhy(all, view) {
     if (r.match !== undefined) {
       full.push(t('why.match', { p: r.match }));
       short.push(t('why.short.match', { p: r.match }));
-      full.push(...partLines(r.shares, pick === 'likeFav' ? 'leadFav' : 'leadScore'));
+      full.push(...partLines(r.parts, pick === 'likeFav' ? 'likeFav' : 'likeScore'));
     } else if (r.step) {
       full.push(t('why.reviews', { p: r.p, n: fmtNum(r.n) }));
       full.push(r.pick === 'gems'
@@ -141,13 +147,13 @@ function pickWhy(all, view) {
 export function tasteTuner(view, deals = false) {
   const pick = deals ? '' : view.pick === 'taste' ? 'likeScore' : view.pick;
   if (!deals && !['likeFav', 'likeScore'].includes(pick) && view.sort !== 'match') return '';
-  const parts = deals ? DEAL_TASTE_PARTS : TASTE_PARTS;
+  const parts = deals ? DEAL_CRITERIA : CRITERIA;
   const off = sanitizeTasteOff(view.tasteOff, parts);
   const onCount = parts.length - off.length;
-  const lead = pick === 'likeFav' ? 'leadFav' : pick === 'likeScore' ? 'leadScore' : 'lead';
+  const like = pick === 'likeFav' ? 'likeFav' : pick === 'likeScore' ? 'likeScore' : 'like';
   return `<details class="dd taste-dd"><summary class="field${off.length ? ' on' : ''}">${icon('star')}${esc(t('taste.title'))}${off.length ? ` <small>${onCount}/${parts.length}</small>` : ''}</summary>
     <div class="pop taste-pop">
-      ${parts.map(k => { const on = !off.includes(k); return `<label class="check"><input type="checkbox" data-taste="${k}"${on ? ' checked' : ''}${on && onCount === 1 ? ' disabled' : ''}> ${esc(t('taste.' + (k === 'lead' ? lead : k)))}</label>`; }).join('')}
+      ${parts.map(k => { const on = !off.includes(k); return `<label class="check"><input type="checkbox" data-taste="${k}"${on ? ' checked' : ''}${on && onCount === 1 ? ' disabled' : ''}> ${esc(t('taste.' + (k === 'like' ? like : k)))}</label>`; }).join('')}
       <p class="small muted">${esc(t('taste.hint'))}</p>
     </div>
   </details>`;
@@ -158,7 +164,7 @@ export function bindTasteTuner(root) {
     c.onchange = () => {
       // Parts not on this page (the wishlist part, outside Deals) keep their state.
       const here = [...root.querySelectorAll('[data-taste]')];
-      const keep = (store.settings.view.tasteOff || []).filter(k => DEAL_TASTE_PARTS.includes(k) && !here.some(x => x.dataset.taste === k));
+      const keep = (store.settings.view.tasteOff || []).filter(k => DEAL_CRITERIA.includes(k) && !here.some(x => x.dataset.taste === k));
       store.setView({ tasteOff: [...keep, ...here.filter(x => !x.checked).map(x => x.dataset.taste)] });
       root.querySelector('.taste-dd')?.setAttribute('open', '');
     };
