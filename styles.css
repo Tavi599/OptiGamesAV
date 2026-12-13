@@ -176,6 +176,8 @@ textarea.inp{resize:vertical; min-height:80px}
 .ua-no{border:1px solid var(--red); color:var(--red)}
 .ua-no::before{content:'✕'}
 .ua-no:hover{background:var(--red); color:#fff}
+.ua-off{border:1px solid var(--line); color:var(--muted)}
+.ua-off:hover{border-color:var(--text); color:var(--text)}
 .ua-list a{color:var(--text); font-weight:600}
 .steam-box{display:grid; gap:8px; padding:10px 12px; min-width:320px}
 .steam-box .row{display:flex; gap:8px}

@@ -4,7 +4,7 @@ import { t, genreName, genreGroupName, getLang } from './i18n.js';
 import { genreGroups } from './genres.js';
 import { STATUSES, MARKS, SOURCES, SCORE_MAX } from './schema.js';
 import { epicStoreUrl } from './epic.js';
-import { esc, fmtScore, toggleHalf, steamAppIdFrom, steamStoreUrl, LBK_CATALOG_URL, safeUrl, coverUrls, entryId, sanitize } from './logic.js';
+import { esc, fmtScore, toggleHalf, steamAppIdFrom, steamStoreUrl, LBK_CATALOG_URL, safeUrl, coverUrls, entryId, sanitize, uaFanMarked, uaFanPick } from './logic.js';
 import { icon, openPanel, closePanel, coverImg, toast } from './ui.js';
 import { store } from './store.js';
 import { priorityPlace, priorityPatches } from './lists.js';
@@ -91,17 +91,18 @@ export function openGame(id) {
     const no = draft.uaNotFan || [];
     const kuli = (existing && store.get(existing.id)?.steam?.kuli) || null;
     const files = ua.files.filter(f => !no.includes(String(f.id)));
-    const useBtn = (url, attr) => (draft.uaFanTranslation && draft.uaFanTranslationUrl === url && url
-      ? `<span class="muted small">· ${esc(t('card.uaSteam.used'))}</span>`
-      : `<button type="button" class="ua-btn ua-yes" ${attr}>${esc(t('card.uaSteam.use'))}</button>`);
+    // Several can be marked (different groups); each one is unmarked on its own.
+    const useBtn = (id, url) => (uaFanMarked(draft, id, url)
+      ? `<span class="muted small">· ${esc(t('card.uaSteam.used'))}</span> <button type="button" class="ua-btn ua-off" data-ua-off="${esc(id)}">${esc(t('card.uaSteam.unuse'))}</button>`
+      : `<button type="button" class="ua-btn ua-yes" data-ua-on="${esc(id)}">${esc(t('card.uaSteam.use'))}</button>`);
     const notBtn = id => `<button type="button" class="ua-btn ua-no" data-ua-not="${esc(id)}">${esc(t('card.uaSteam.not'))}</button>`;
     const rows = [];
     if (kuli && !no.includes('kuli')) rows.push(`<li><b>KULI</b> <span>${esc(kuli.text)}</span>
         ${kuli.url ? `<a href="${esc(safeUrl(kuli.url))}" target="_blank" rel="noopener noreferrer">${esc(t('card.uaKuli.link'))}</a>` : ''}
-        ${useBtn(safeUrl(kuli.url), 'data-ua-kuli')} ${notBtn('kuli')}</li>`);
+        ${useBtn('kuli', safeUrl(kuli.url))} ${notBtn('kuli')}</li>`);
     if (ua.state === 'done') files.forEach(f => rows.push(`<li><a href="${esc(safeUrl(f.url))}" target="_blank" rel="noopener noreferrer">${esc(f.title)}</a>
         <span class="muted small">${esc(t(f.kind === 'guide' ? 'card.uaSteam.guide' : 'card.uaSteam.workshop'))}</span>
-        ${useBtn(f.url, `data-ua="${esc(String(f.id))}"`)} ${notBtn(String(f.id))}</li>`));
+        ${useBtn(String(f.id), safeUrl(f.url))} ${notBtn(String(f.id))}</li>`));
     const hint = ua.state === 'loading' ? 'card.uaSteam.loading' : ua.state === 'error' ? 'card.uaSteam.error' : rows.length ? '' : 'card.uaSteam.none';
     box.innerHTML = head + (rows.length ? `<ul class="ua-list">${rows.join('')}</ul>` : '')
       + (hint ? `<p class="hint">${esc(t(hint))}</p>` : '')
@@ -112,18 +113,18 @@ export function openGame(id) {
       const cur = existing && store.get(existing.id);
       if (cur?.steam && ua.state === 'done') store.applySteam({ meta: [uaCheckPatch(cur, ua.files, Date.now())] });
     };
-    box.querySelectorAll('[data-ua]').forEach(b => {
-      b.onclick = () => { const f = ua.files.find(x => String(x.id) === b.dataset.ua); commit({ uaFanTranslation: true, uaFanTranslationUrl: safeUrl(f.url) }); render(); };
+    const urlOf = id => (id === 'kuli' ? safeUrl(kuli?.url) : safeUrl(ua.files.find(x => String(x.id) === id)?.url));
+    box.querySelectorAll('[data-ua-on]').forEach(b => {
+      b.onclick = () => { const id = b.dataset.uaOn; commit(uaFanPick(draft, id, urlOf(id), true)); render(); };
     });
-    const k = box.querySelector('[data-ua-kuli]');
-    if (k) k.onclick = () => { commit({ uaFanTranslation: true, uaFanTranslationUrl: safeUrl(kuli.url) || draft.uaFanTranslationUrl }); render(); };
+    box.querySelectorAll('[data-ua-off]').forEach(b => {
+      b.onclick = () => { const id = b.dataset.uaOff; commit(uaFanPick(draft, id, urlOf(id), false)); render(); };
+    });
     box.querySelectorAll('[data-ua-not]').forEach(b => {
       b.onclick = () => {
         const id = b.dataset.uaNot;
-        const patch = { uaNotFan: [...no, id] };
-        // Marked by hand from this very file: take the mark off too.
-        const url = id === 'kuli' ? safeUrl(kuli?.url) : safeUrl(ua.files.find(x => String(x.id) === id)?.url);
-        if (draft.uaFanTranslation && url && draft.uaFanTranslationUrl === url) Object.assign(patch, { uaFanTranslation: false, uaFanTranslationUrl: '' });
+        // Marked by hand from this very item: take that mark off too.
+        const patch = { ...(uaFanMarked(draft, id, urlOf(id)) ? uaFanPick(draft, id, urlOf(id), false) : {}), uaNotFan: [...no, id] };
         commit(patch); recheck(); render();
       };
     });
@@ -259,7 +260,14 @@ export function openGame(id) {
     body.querySelectorAll('[data-ru]').forEach(b => { b.onclick = () => { commit({ ruMark: b.dataset.ru }); render(); }; });
     const ign = $('#ign');
     if (ign) ign.onclick = () => { store.setIgnored(draft.steamAppId, draft.title, !store.isIgnored(draft.steamAppId)); render(); };
-    body.querySelectorAll('[data-mark]').forEach(b => { b.onclick = () => { commit({ [b.dataset.mark]: !draft[b.dataset.mark] }); render(); }; });
+    body.querySelectorAll('[data-mark]').forEach(b => {
+      b.onclick = () => {
+        const m = b.dataset.mark;
+        // Turning the fan-translation mark off also unmarks every found item.
+        commit(m === 'uaFanTranslation' && draft[m] ? { [m]: false, uaFanYes: [] } : { [m]: !draft[m] });
+        render();
+      };
+    });
     body.querySelectorAll('[data-genre]').forEach(b => {
       b.onclick = () => {
         const g = b.dataset.genre;

@@ -67,6 +67,7 @@ import { sanitize, hasMark } from '../js/logic.js';
 
 const game = (appId, steam) => sanitize({ id: `steam:${appId}`, title: `G${appId}`, source: 'steam', steamAppId: appId, updated: 1, steam });
 const URL1 = 'https://steamcommunity.com/sharedfiles/filedetails/?id=1';
+const URL2 = 'https://steamcommunity.com/sharedfiles/filedetails/?id=2';
 
 test('fan translation from Steam counts for the mark and its filter', () => {
   const found = game(10, { uaFan: URL1, uaFanAt: 5 });
@@ -175,4 +176,28 @@ test('"not a translation": rejected files are skipped and stop counting', () => 
   assert.equal(uaCheckPatch(e, [{ id: '1', url: URL1 }], 9).patch.steam.uaFan, '');
   // A check made before the stricter rules is redone.
   assert.equal(uaCheckQueue([game(31, { uaFanAt: UA_RULES_SINCE - 1 })], UA_RULES_SINCE + 1000, 5).length, 1);
+});
+
+test('several found fan translations can be marked and unmarked one by one', async () => {
+  const { uaFanMarked, uaFanPick } = await import('../js/logic.js');
+  let e = sanitize({ id: 'steam:40', title: 'G', uaFanYes: ['1', 'kuli', '1', 'bad<'] });
+  assert.deepEqual(e.uaFanYes, ['1', 'kuli']);
+  e = sanitize({ id: 'steam:41', title: 'G' });
+  assert.deepEqual(e.uaFanYes, []);
+  e = { ...e, ...uaFanPick(e, '1', URL1, true) };
+  e = { ...e, ...uaFanPick(e, '2', URL2, true) };
+  assert.deepEqual(e.uaFanYes, ['1', '2']);
+  assert.ok(e.uaFanTranslation && uaFanMarked(e, '1', URL1) && uaFanMarked(e, '2', URL2));
+  assert.equal(e.uaFanTranslationUrl, URL1);
+  e = { ...e, ...uaFanPick(e, '1', URL1, false) };
+  assert.ok(!uaFanMarked(e, '1', URL1) && uaFanMarked(e, '2', URL2));
+  assert.ok(e.uaFanTranslation);
+  assert.equal(e.uaFanTranslationUrl, '');
+  e = { ...e, ...uaFanPick(e, '2', URL2, false) };
+  assert.ok(!e.uaFanTranslation);
+  // Marked before v10: only by its link.
+  const old = sanitize({ id: 'steam:42', title: 'G', uaFanTranslation: true, uaFanTranslationUrl: URL1 });
+  assert.ok(uaFanMarked(old, '1', URL1) && !uaFanMarked(old, '2', URL2));
+  const both = { ...old, ...uaFanPick(old, '2', URL2, true) };
+  assert.ok(uaFanMarked(both, '1', URL1) && uaFanMarked(both, '2', URL2));
 });
