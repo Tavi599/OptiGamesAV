@@ -432,7 +432,7 @@ export const DICT = {
   'shelf.steam': ['Steam', 'Steam'],
   'shelf.epic': ['Epic', 'Epic'],
   'shelf.other': ['Other', 'Інші'],
-  'shelf.family': ['Family', 'Сімейні'],
+  'shelf.family': ['+ Family', '+ Сімейна'],
   'shelf.badge.steam': ['Steam', 'Steam'],
   'shelf.badge.epic': ['Epic', 'Epic'],
   'family.badge.title': ['From the family library', 'Із сімейної бібліотеки'],
