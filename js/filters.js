@@ -4,7 +4,7 @@
 import { STATUSES, MARKS, SHELVES, DEFAULT_SHELVES } from './schema.js';
 import { genreName } from './i18n.js';
 import { hasMark } from './logic.js';
-import { tasteWeights, tagMatch, gameWeight } from './recs.js';
+import { tasteWeights, tagMatch, gameWeight, becauseOf } from './recs.js';
 import { entryGenres } from './genres.js';
 
 const byTitle = (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true });
@@ -109,12 +109,13 @@ export function tasteContext(entries, pick = '', view = null) {
   const weigh = list => (tp ? tasteWeights(list, tp.weight) : tasteWeights(list));
   const live = entries.filter(e => !e.deleted);
   let weights = new Map();
+  let source = live;
   if (view) {
     const srcView = { ...DEFAULT_VIEW, ...view, pick: 'all', shelves: SHELVES, status: 'all', favorite: false };
     const src = live.filter(e => matches(e, srcView, null));
     // Too few games that say something about taste (e.g. 1 favourite of the genre): the whole list's taste is steadier.
     const said = src.filter(e => (tp ? tp.weight(e) : gameWeight(e)) > 0).length;
-    if (said >= MIN_TASTE_GAMES) weights = weigh(src);
+    if (said >= MIN_TASTE_GAMES) { weights = weigh(src); source = src; }
   }
   if (!weights.size) weights = weigh(live);
   const memo = new Map();
@@ -128,7 +129,7 @@ export function tasteContext(entries, pick = '', view = null) {
   const scores = live.filter(e => e.steam?.tagIds?.length && !judged(e) && (!candView || matches(e, candView, null)))
     .map(match).filter(x => x > 0).sort((a, b) => b - a);
   const cut = scores.length ? scores[Math.max(0, Math.ceil(scores.length * shareOf(view)) - 1)] : Infinity;
-  return { match, cut };
+  return { match, cut, source, weightOf: tp ? tp.weight : gameWeight };
 }
 const needsTaste = v => Boolean(TASTE_PICKS[pickOf(v)]) || SORTS.find(s => s.id === v.sort)?.taste;
 const contextFor = (entries, v) => (needsTaste(v) ? tasteContext(entries, pickOf(v), v) : null);
@@ -141,6 +142,30 @@ export function pickMatches(entry, pick, ctx, view = null) {
   const tp = TASTE_PICKS[pick];
   if (tp) return Boolean(ctx) && !tp.judged(entry) && ctx.match(entry) > 0 && ctx.match(entry) >= ctx.cut;
   return true;
+}
+
+// Why a game is in the active pick: what the tile's hint says.
+// ctx = tasteContext(…) for the taste picks; null for the others.
+// → { pick, p, n, match?, like?: [titles], genres?: [keys], step? } or null without a pick.
+export function pickReason(entry, view, ctx = null) {
+  const pick = pickOf(view);
+  if (!PICKS.includes(pick)) return null;
+  const { p, n } = reviewOf(entry);
+  const out = { pick, p, n };
+  if (TASTE_PICKS[pick]) {
+    if (!ctx) return out;
+    out.match = Math.round(ctx.match(entry) * 100);
+    const like = entry.steam?.tagIds?.length
+      ? becauseOf(entry.steam, ctx.source.filter(e => e.id !== entry.id), 2, ctx.weightOf) : [];
+    out.like = like.map(e => e.title);
+    const mine = entryGenres(entry);
+    out.genres = [...new Set(like.flatMap(e => [...entryGenres(e)]))].filter(g => mine.has(g)).slice(0, 3);
+    return out;
+  }
+  // The strictest step the game passes: with "show more" the loosest ones join in.
+  const steps = pick === 'gems' ? GEM_STEPS : ACCLAIMED_STEPS;
+  out.step = steps.find(s => p >= s.minPercent && n >= s.minCount && (!s.maxCount || n < s.maxCount)) || stepOf(view, steps);
+  return out;
 }
 
 // "Ukrainian" filter: official and fan translations complement each other.
