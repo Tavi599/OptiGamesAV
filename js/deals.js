@@ -209,7 +209,8 @@ const asEntry = r => ({ id: `deal:${r.appId}`, title: r.title, genres: r.genres 
 // Library part: scores and favourites together, hours, last 4 weeks, tag share
 // (own Steam games, filters.js tasteContext); wishlist part: the wishlist's tags.
 // → { match(row) → 0..1, like(row) → [entries], judged(row) }.
-export function dealTaste(pick, entries, wish, { genre = '', tasteOff = [] } = {}, now = Date.now()) {
+// rows (optional): the deals shown, to rank the taste parts against.
+export function dealTaste(pick, entries, wish, { genre = '', tasteOff = [], rows = null } = {}, now = Date.now()) {
   const off = sanitizeTasteOff(tasteOff, DEAL_TASTE_PARTS);
   const tagged = wish.filter(w => w.tagIds?.length).map(w => ({ ...asEntry(w), wish: true }));
   const inGenre = genre ? tagged.filter(e => entryGenres(e).has(genre)) : tagged;
@@ -217,11 +218,13 @@ export function dealTaste(pick, entries, wish, { genre = '', tasteOff = [] } = {
   const useWish = !off.includes('wish') && wishSrc.length > 0;
   const extra = useWish ? [{ key: 'wish', weights: tasteWeights(wishSrc, () => 1) }] : [];
   const ctx = tasteContext(entries, '', { genres: genre ? [genre] : [], tasteOff: off.filter(k => k !== 'wish') }, now, extra);
+  let rank = null;
+  const refTags = rows ? rows.filter(r => r.tagIds?.length).map(r => r.tagIds) : null;
   const likeFrom = useWish ? [...ctx.source, ...wishSrc] : ctx.source;
   const weightOf = e => (e.wish ? 1 : ctx.weightOf(e));
   return {
     match: r => ctx.match(asEntry(r)),
-    shares: r => ctx.shares(asEntry(r)),
+    shares: r => (refTags ? (rank ||= ctx.ranker(refTags))(r.tagIds) : ctx.shares(asEntry(r))),
     like: r => (r.tagIds?.length ? becauseOf({ tagIds: r.tagIds }, likeFrom.filter(e => e.id !== `deal:${r.appId}`), 2, weightOf) : []),
     judged: () => false,
   };

@@ -108,3 +108,12 @@ test('partShares: what each taste part gave to a match, strongest first', async 
   assert.equal(s[1].pct, 33);
   assert.deepEqual(partShares([9], parts), []);
 });
+
+test('partRanker: each part against the other games, so games differ', async () => {
+  const { partRanker } = await import('../js/recs.js');
+  const parts = [{ key: 'hours', weights: new Map([[1, 1]]) }, { key: 'share', weights: new Map([[2, 1]]) }];
+  const rank = partRanker(parts, [[1], [2], [3], [4]]);
+  assert.deepEqual(rank([1]), [{ key: 'hours', pct: 75 }]);
+  assert.deepEqual(rank([2]), [{ key: 'share', pct: 75 }]);
+  assert.deepEqual(rank([2, 1]).map(x => x.key), ['share', 'hours']);
+});
