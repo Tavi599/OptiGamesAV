@@ -1,7 +1,7 @@
 // Personal lists on top of the library: the priority queue ("what to play
 // next", ordered by hand) and collections (saved sets of filters). Pure: no
 // DOM, no storage. Covered by tests/lists.test.mjs.
-import { DEFAULT_VIEW, viewShelves } from './filters.js';
+import { DEFAULT_VIEW, viewShelves, sanitizeRanges } from './filters.js';
 
 // ---- Priority queue -------------------------------------------------------
 // An entry is in the queue when `priority` > 0; smaller number = play sooner.
@@ -37,7 +37,7 @@ export function priorityPatches(entries, id, action) {
 // "Co-op to finish" = favourite + planned + genre co-op. It holds no games:
 // new games that fit appear in it by themselves.
 
-export const COLLECTION_KEYS = ['q', 'status', 'favorite', 'genres', 'marks', 'source', 'deck', 'ua', 'family', 'shelves', 'pick', 'minReview', 'sort', 'dir'];
+export const COLLECTION_KEYS = ['q', 'status', 'favorite', 'genres', 'marks', 'source', 'deck', 'ua', 'family', 'shelves', 'pick', 'minReview', 'ranges', 'sort', 'dir'];
 const NAME_MAX = 60;
 export const MAX_COLLECTIONS = 50;
 
@@ -45,6 +45,7 @@ export function collectionView(view) {
   const v = { ...DEFAULT_VIEW, ...(view || {}) };
   const out = {};
   for (const k of COLLECTION_KEYS) out[k] = Array.isArray(v[k]) ? [...v[k]] : v[k];
+  out.ranges = sanitizeRanges(v.ranges);
   // Shelves replace the old `family` switch; `family` is still written for older copies of the app.
   out.shelves = viewShelves(v);
   out.family = !out.shelves.includes('family') ? 'hide' : out.shelves.length === 1 ? 'only' : 'with';
@@ -69,6 +70,7 @@ export function sanitizeCollection(raw) {
     family: typeof v.family === 'string' ? v.family : 'hide',
     pick: typeof v.pick === 'string' ? v.pick : 'all',
     minReview: Number.isInteger(v.minReview) ? v.minReview : 0,
+    ranges: sanitizeRanges(v.ranges),
     shelves: Array.isArray(v.shelves) ? v.shelves.filter(x => typeof x === 'string').slice(0, 10) : undefined,
     sort: typeof v.sort === 'string' ? v.sort : DEFAULT_VIEW.sort,
     dir: v.dir === 1 ? 1 : -1,

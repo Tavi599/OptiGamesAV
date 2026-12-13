@@ -28,7 +28,7 @@ export function autoStatus({ playtimeMinutes = 0, lastPlayed = 0, family = false
 const steamPart = (item, prev) => (item ? {
   deck: item.deck, uaOfficial: item.uaOfficial, uaAudio: item.uaAudio,
   reviewPercent: item.reviewPercent, reviewCount: item.reviewCount, reviewScore: item.reviewScore,
-  tagIds: item.tagIds, developers: item.developers, cover: item.cover || '', header: item.header || '',
+  tagIds: item.tagIds, developers: item.developers, cover: item.cover || '', header: item.header || '', released: item.released || 0,
   uaFan: prev?.uaFan, uaFanAt: prev?.uaFanAt, kuli: prev?.kuli,
 } : undefined);
 
@@ -217,6 +217,7 @@ export function idsNeedingItems(entries, owned, now) {
     if (!e) return true;
     if (e.deleted) return false;
     // Data saved before covers were asked for has no `cover` key yet.
-    return !e.steam || !e.metaAt || e.steam.cover === undefined || now - e.metaAt > ITEM_REFRESH;
+    // Data saved before release dates has no `released` key: fetched again once.
+    return !e.steam || !e.metaAt || e.steam.cover === undefined || e.steam.released === undefined || now - e.metaAt > ITEM_REFRESH;
   });
 }

@@ -52,7 +52,7 @@ export function itemsUrl(appIds) {
     ids: appIds.map(appid => ({ appid })),
     context: { language: 'english', country_code: 'UA' },
     data_request: { include_reviews: true, include_platforms: true, include_tag_count: 20,
-      include_basic_info: true, include_supported_languages: true, include_assets: true },
+      include_basic_info: true, include_supported_languages: true, include_assets: true, include_release: true },
   };
   return `${API}/IStoreBrowseService/GetItems/v1/?input_json=${encodeURIComponent(JSON.stringify(input))}`;
 }
@@ -166,6 +166,7 @@ export function parseItem(item) {
   const genres = [...new Set(tags.map(t => TAG_GENRES[t.tagid]).filter(Boolean))];
   const ua = (item.supported_languages || []).find(l => l.elanguage === LANG_UKRAINIAN && l.supported);
   const review = item.reviews?.summary_filtered;
+  const released = Number(item.release?.steam_release_date || item.release?.original_release_date) || 0;
   return {
     appId: item.appid,
     name: String(item.name || ''),
@@ -181,6 +182,8 @@ export function parseItem(item) {
     developers: (item.basic_info?.developers || []).map(d => String(d.name || '')).filter(Boolean),
     cover: assetPath(item.assets, 'library_capsule'),
     header: assetPath(item.assets, 'header'),
+    // Release date (ms); 0 = Steam does not say.
+    released: released > 0 ? released * 1000 : 0,
   };
 }
 
