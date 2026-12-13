@@ -80,7 +80,7 @@ const TASTE_PICKS = {
 // Saved views and collections from before the split ("taste" = score + favourite).
 const pickOf = v => (v.pick === 'taste' ? 'likeScore' : v.pick);
 // 70 / 80 / 90 = that share of positive Steam reviews or more; -70 = below 70% (games with reviews only).
-export const MIN_REVIEWS = [70, 80, 90, -70];
+export const MIN_REVIEWS = [-70, 70, 80, 90];
 const reviewBand = (e, n) => (n > 0 ? (e.steam?.reviewPercent || 0) >= n : Boolean(e.steam?.reviewCount) && (e.steam.reviewPercent || 0) < -n);
 export const GEM = { minPercent: 85, minCount: 50, maxCount: 3000 };
 export const ACCLAIMED = { minPercent: 90, minCount: 10000 };
