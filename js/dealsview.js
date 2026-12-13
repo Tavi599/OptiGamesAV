@@ -30,10 +30,13 @@ function wishGames() {
 
 // "№3 · 73% match · like Hades" under the tile; the full reason on hover.
 const fmtNum = n => Number(n || 0).toLocaleString(getLang() === 'uk' ? 'uk-UA' : 'en-GB');
-function why(r, i, taste) {
-  if (ui.pick === 'all') return null;
-  const x = dealReason(r, ui.pick, taste);
-  const full = [t('why.place', { n: i + 1, sort: t('deals.sort.' + ui.sort) })];
+// Without a pick the hover still says why: the general taste, reviews, where the game comes from.
+function why(r, i, taste, general) {
+  const picked = ui.pick !== 'all';
+  const x = dealReason(r, picked ? ui.pick : 'taste', picked ? taste : general);
+  const full = [t(picked ? 'why.place' : 'why.placeList', { n: i + 1, sort: t('deals.sort.' + ui.sort) })];
+  full.push(t(r.wishlist ? 'why.deal.wishlist' : 'why.deal.rec'));
+  if (r.record) full.push(t('deals.record', { window: t('deals.window.' + r.record) }));
   const short = [];
   if (x.match !== undefined) { full.push(t('why.match', { p: x.match })); short.push(t('why.short.match', { p: x.match })); }
   if (r.reviewCount) full.push(t('why.reviews', { p: r.reviewPercent, n: fmtNum(r.reviewCount) }));
@@ -45,7 +48,7 @@ function why(r, i, taste) {
   }
   if (x.like.length) { full.push(t('why.like', { list: x.like.join(', ') })); short.push(t('why.short.like', { title: x.like[0] })); }
   if (x.genres.length) full.push(t('why.genres', { list: x.genres.map(genreName).join(', ') }));
-  return { short: [`№${i + 1}`, ...short].join(' · '), full: full.join('\n') };
+  return { short: picked ? [`№${i + 1}`, ...short].join(' · ') : '', full: [...full, '', t('deals.openSteam')].join('\n') };
 }
 
 function rows() {
@@ -81,20 +84,20 @@ function tile(r, w = null) {
   const entry = r.entryId ? store.get(r.entryId) : null;
   const covers = entry ? coverUrls(entry) : coverUrls({ steamAppId: r.appId, steam: { cover: r.cover, header: r.header } });
   const itad = safeUrl(`https://isthereanydeal.com/search/?q=${encodeURIComponent(r.title)}`);
-  return `<div class="tile deal${r.record ? ' rec-' + r.record : ''}"${w ? ` title="${esc(w.full)}"` : ''}>
-    <a class="deal-link" href="${esc(safeUrl(steamStoreUrl(r.appId)))}" target="_blank" rel="noopener noreferrer" title="${esc(t('deals.openSteam'))}">
+  return `<div class="tile deal${r.record ? ' rec-' + r.record : ''}">
+    <a class="deal-link" href="${esc(safeUrl(steamStoreUrl(r.appId)))}" target="_blank" rel="noopener noreferrer" title="${esc(w ? w.full : t('deals.openSteam'))}">
       <div class="cover">${coverImg(covers, r.title)}
         <span class="cut">−${r.pct}%</span>
         ${r.reviewPercent ? `<span class="review rv-${reviewTone(r.reviewPercent)}">${r.reviewPercent}%</span>` : ''}
         ${r.record || r.uaOfficial ? `<span class="badges">${r.record ? `<span class="badge rec-badge">${esc(t('deals.recordShort.' + r.record))}</span>` : ''}${r.uaOfficial ? `<span class="badge mark-uaOfficial" title="${esc(t(r.uaAudio ? 'card.uaAudio' : 'mark.uaOfficial'))}">UA</span>` : ''}</span>` : ''}
       </div>
       <span class="tile-name"><span>${esc(r.title)}</span></span>
-      ${w ? `<span class="tile-why">${esc(w.short)}</span>` : ''}
+      ${w?.short ? `<span class="tile-why">${esc(w.short)}</span>` : ''}
     </a>
     <div class="deal-price"><b>${esc(uah(r.final))}</b> <s class="muted">${esc(uah(r.original))}</s></div>
     ${reviewLine(r)}
     ${r.ends ? `<div class="small muted">${esc(t('deals.ends', { date: date(r.ends) }))}</div>` : ''}
-    ${!w && r.rec && r.because?.length ? `<div class="small muted">${esc(t('recs.because', { games: r.because.join(', ') }))}</div>` : ''}
+    ${!w?.short && r.rec && r.because?.length ? `<div class="small muted">${esc(t('recs.because', { games: r.because.join(', ') }))}</div>` : ''}
     ${r.lowsKnown ? `<ul class="recs small">${recordLines(r)}</ul>` : ''}
     <div class="deal-acts small">
       ${r.wishlist ? `<span class="muted">${esc(t('deals.from.wishlist'))}</span>` : r.rec ? `<span class="muted">${esc(t('deals.recommended'))}</span>` : ''}
@@ -190,7 +193,7 @@ export function renderDeals(root) {
     <button type="button" class="btn sm ghost" id="deal-refresh" ${dealsState.busy ? 'disabled' : ''}>${esc(t('deals.refresh'))}</button>
   </div>
   <p class="muted small deal-status" aria-live="polite">${esc(status({ watched }))}</p>
-  ${list.length ? `<div class="grid deals">${list.map((r, i) => tile(r, why(r, i, taste))).join('')}</div>${morePick}`
+  ${list.length ? `<div class="grid deals">${list.map((r, i) => tile(r, why(r, i, taste, tasteOf('taste')))).join('')}</div>${morePick}`
     : `<div class="empty"><p>${esc(t(dealsState.busy ? 'deals.loading' : every.length ? 'deals.noneFiltered' : 'deals.none'))}</p></div>`}
   ${moreBtn()}`;
 

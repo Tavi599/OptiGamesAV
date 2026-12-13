@@ -11,7 +11,8 @@ import { openGame } from './panel.js';
 import { reviewTone } from './views.js';
 import { DECK_KEYS } from './filters.js';
 import { SHELVES } from './schema.js';
-import { tasteWeights, seedSets, setsParam, rankRecs, sanitizeRecsView, entryFromRec, RECS_DECK, RECS_REVIEWS, RECS_SORTS } from './recs.js';
+import { tasteWeights, seedSets, setsParam, rankRecs, sanitizeRecsView, entryFromRec, RECS_DECK, RECS_REVIEWS, RECS_SORTS, MIN_REVIEW_COUNT } from './recs.js';
+import { entryGenres } from './genres.js';
 import { discover, proxyReady } from './steam.js';
 import { entryId, steamStoreUrl } from './logic.js';
 
@@ -213,11 +214,29 @@ function loadRecs(param, force = false) {
 const recCovers = it => [it.cover && `${STEAM_ASSETS}/${it.cover}`, `${STEAM_ASSETS}/steam/apps/${it.appId}/library_600x900.jpg`,
   it.header && `${STEAM_ASSETS}/${it.header}`, `${STEAM_ASSETS}/steam/apps/${it.appId}/header.jpg`].filter(Boolean);
 
-function recCard({ item: it, because }) {
+// Hover on the cover: why the game is in the list and at its place (like the library's picks).
+const num = n => Number(n || 0).toLocaleString(getLang() === 'uk' ? 'uk-UA' : 'en-GB');
+function recWhy({ item: it, because, match }, i, view) {
+  const lines = [t('why.placeList', { n: i + 1, sort: t('recs.sort.' + view.sort) })];
+  if (view.sort === 'match') lines.push(t('why.recs.score'));
+  if (match !== undefined) lines.push(t('why.match', { p: Math.round(match * 100) }));
+  if (because.length) lines.push(t('why.like', { list: because.map(e => e.title).join(', ') }));
+  const mine = entryGenres({ genres: it.genres || [], steam: { tagIds: it.tagIds || [] } });
+  const shared = [...new Set(because.flatMap(e => [...entryGenres(e)]))].filter(g => mine.has(g)).slice(0, 3);
+  if (shared.length) lines.push(t('why.genres', { list: shared.map(genreName).join(', ') }));
+  if (it.reviewCount) lines.push(t('why.reviews', { p: it.reviewPercent, n: num(it.reviewCount) }));
+  lines.push(t('why.recs.bar', { min: view.minReview || 0, count: MIN_REVIEW_COUNT }));
+  if (view.deck !== 'all') lines.push(t('why.recs.deck', { deck: t('recs.deck.' + view.deck) }));
+  if (view.ua) lines.push(t('why.recs.ua'));
+  return [...lines, '', t('recs.open')].join('\n');
+}
+
+function recCard(r, i, view) {
+  const { item: it, because } = r;
   const deck = DECK_KEYS[it.deck] || 'unknown';
   const price = it.free ? t('recs.free') : it.price;
   return `<div class="tile rec">
-    <a class="cover" href="${esc(steamStoreUrl(it.appId))}" target="_blank" rel="noopener noreferrer" title="${esc(t('recs.open'))}">${coverImg(recCovers(it), it.name)}
+    <a class="cover" href="${esc(steamStoreUrl(it.appId))}" target="_blank" rel="noopener noreferrer" title="${esc(recWhy(r, i, view))}">${coverImg(recCovers(it), it.name)}
       <span class="badges">${deck !== 'unknown' ? `<span class="badge deck dk-${deck}" title="${esc('Steam Deck: ' + t('deck.cat.' + deck))}">${icon('deck')}</span>` : ''}${it.uaOfficial ? `<span class="badge mark-uaOfficial" title="${esc(t('mark.uaOfficial'))}">${esc(t('mark.uaOfficial.short'))}</span>` : ''}</span>
       ${it.reviewPercent ? `<span class="review rv-${reviewTone(it.reviewPercent)}" title="${esc(t('review.' + it.reviewScore) + ' · ' + t('recs.reviews', { n: it.reviewCount.toLocaleString(getLang() === 'uk' ? 'uk-UA' : 'en-GB') }))}">${it.reviewPercent}%</span>` : ''}
       ${price ? `<span class="hours price">${it.discount ? `<b>−${it.discount}%</b> ` : ''}${esc(price)}</span>` : ''}
@@ -250,7 +269,7 @@ export function renderRecs(root) {
   else if (recState.busy && !cache) body = `<div class="empty"><p>${esc(t('recs.loading'))}</p></div>`;
   else if (recState.error && !cache) body = `<div class="empty"><p class="err">${esc(t('steam.err.other'))}</p><button type="button" class="btn" id="recs-retry">${esc(t('recs.retry'))}</button></div>`;
   else if (!list.length) body = `<div class="empty"><p>${esc(t('recs.none'))}</p></div>`;
-  else body = `<p class="count">${esc(t('lib.count', { n: list.length }))}${recState.busy ? ` · ${esc(t('recs.loading'))}` : ''}</p><div class="grid">${list.map(recCard).join('')}</div>`;
+  else body = `<p class="count">${esc(t('lib.count', { n: list.length }))}${recState.busy ? ` · ${esc(t('recs.loading'))}` : ''}</p><div class="grid">${list.map((r, i) => recCard(r, i, view)).join('')}</div>`;
 
   root.innerHTML = `
   <section class="page-head">

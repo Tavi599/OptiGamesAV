@@ -191,7 +191,7 @@ export function rankRecs(items, entries, view = DEFAULT_RECS_VIEW, { hidden = ()
     if (v.ua && !item.uaOfficial) continue;
     const match = tagMatch(item.tagIds, weights);
     if (match <= 0) continue;
-    out.push({ item, score: match * (0.6 + 0.4 * reviewQuality(item)) });
+    out.push({ item, match, score: match * (0.6 + 0.4 * reviewQuality(item)) });
   }
   const cmp = {
     match: (a, b) => b.score - a.score,
