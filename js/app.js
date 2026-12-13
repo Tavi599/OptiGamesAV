@@ -298,17 +298,28 @@ function renderEpicBox() {
   if (r?.bad) status = `<p class="err">${esc(t('epic.bad'))}</p>`;
   else if (r) status = `<p class="small muted">${esc(t('epic.done', { n: r.added, d: r.dupes, k: r.known, time: fmtTime(r.at) }))}</p>`;
   box.innerHTML = `<b>${esc(t('epic.title'))}</b>
+    <span class="small"><b>${esc(t('epic.inHeroic'))}</b></span>
     <ol class="small">
-      <li><a href="${HEROIC_URL}" target="_blank" rel="noopener noreferrer">${esc(t('epic.step1'))}</a></li>
-      <li>${esc(t('epic.step2'))}</li>
-      <li>${esc(t('epic.step3'))} <code class="copy" title="${esc(t('epic.copy'))}">${esc(HEROIC_DIR)}</code></li>
-      <li>${esc(t('epic.step4'))}</li>
+      <li>${esc(t('epic.h1'))} <a href="${HEROIC_URL}" target="_blank" rel="noopener noreferrer">heroicgameslauncher.com</a></li>
+      <li>${esc(t('epic.h2'))}</li>
+      <li>${esc(t('epic.h3'))}</li>
     </ol>
-    <div class="row"><button type="button" class="btn sm primary" id="epic-file">${icon('upload')}${esc(t('epic.choose'))}</button></div>
+    <span class="small"><b>${esc(t('epic.onSite'))}</b></span>
+    <ol class="small">
+      <li>${esc(t('epic.s1'))}</li>
+      <li>${esc(t('epic.s2'))}</li>
+      <li>${esc(t('epic.s3'))}</li>
+      <li>${esc(t('epic.s4'))}</li>
+    </ol>
+    <div class="row"><button type="button" class="btn sm" id="epic-copy">${esc(t('epic.copyPath'))}</button>
+      <button type="button" class="btn sm primary" id="epic-file">${icon('upload')}${esc(t('epic.choose'))}</button></div>
+    <span class="small muted">${esc(HEROIC_DIR)}</span>
     ${status}
     <p class="small muted">${esc(t('epic.hint'))}</p>`;
-  const code = box.querySelector('code.copy');
-  code.onclick = () => navigator.clipboard?.writeText(HEROIC_DIR).then(() => toast(t('epic.copied')), () => {});
+  box.querySelector('#epic-copy').onclick = () => {
+    if (navigator.clipboard) navigator.clipboard.writeText(HEROIC_DIR).then(() => toast(t('epic.copied')), () => toast(HEROIC_DIR));
+    else toast(HEROIC_DIR);
+  };
   box.querySelector('#epic-file').onclick = () => {
     const input = document.createElement('input');
     input.type = 'file';
