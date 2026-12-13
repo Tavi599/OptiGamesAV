@@ -96,18 +96,31 @@ export function reviewQuality(item) {
   return p * confidence;
 }
 
-// Up to `n` games of the list that share the most taste with the candidate:
-// "similar to …".
+// Up to `n` games of the list that are most like the candidate: "similar to …".
+// Closeness = cosine of the two games' tag vectors (strong tags count more,
+// generic ones less), so one loved game with many broad tags cannot be "like"
+// everything. How much a game is loved only breaks ties; it must be > 0.
+const MIN_LIKE = 0.3;
+const tagVector = tagIds => {
+  const v = new Map();
+  (tagIds || []).slice(0, TAGS_PER_GAME).forEach((tag, i) => v.set(tag, decay(i) * (GENERIC_TAGS.has(tag) ? GENERIC_FACTOR : 1)));
+  return v;
+};
+const norm = v => Math.sqrt([...v.values()].reduce((s, x) => s + x * x, 0));
 export function becauseOf(item, entries, n = 2, weightOf = gameWeight) {
-  const tags = new Map((item.tagIds || []).slice(0, TAGS_PER_GAME).map((tag, i) => [tag, decay(i)]));
+  const a = tagVector(item.tagIds);
+  const na = norm(a);
+  if (!na) return [];
   return entries.filter(e => !e.deleted && weightOf(e) > 0)
     .map(e => {
-      let s = 0;
-      tagsOf(e).forEach((tag, i) => { if (tags.has(tag)) s += tags.get(tag) * decay(i) * (GENERIC_TAGS.has(tag) ? GENERIC_FACTOR : 1); });
-      return { e, s: s * weightOf(e) };
+      const b = tagVector(e.steam?.tagIds);
+      let dot = 0;
+      for (const [tag, x] of b) if (a.has(tag)) dot += x * a.get(tag);
+      const nb = norm(b);
+      return { e, s: nb ? dot / (na * nb) : 0, w: weightOf(e) };
     })
-    .filter(x => x.s > 0)
-    .sort((a, b) => b.s - a.s || a.e.title.localeCompare(b.e.title))
+    .filter(x => x.s >= MIN_LIKE)
+    .sort((x, y) => y.s - x.s || y.w - x.w || x.e.title.localeCompare(y.e.title))
     .slice(0, n).map(x => x.e);
 }
 
