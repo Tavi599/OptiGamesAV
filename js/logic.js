@@ -68,8 +68,14 @@ export const steamStoreUrl = appId => (appId ? `https://store.steampowered.com/a
 // games that have no tall art.
 const STEAM_ASSETS = 'https://shared.akamai.steamstatic.com/store_item_assets';
 const STEAM_CDN = `${STEAM_ASSETS}/steam/apps`;
+// Epic covers are full-size originals (often 2–8 MB). Epic's image CDN can
+// resize on the fly, as its own store does; the original stays as a fallback.
+const EPIC_CDN_RE = /^https:\/\/cdn\d*\.epicgames\.com\/[^?#]+\.(?:jpe?g|png|webp)$/i;
+export const epicThumb = url => (EPIC_CDN_RE.test(url || '') ? `${url}?resize=1&w=360&h=480&quality=medium` : '');
 export function coverUrls(entry) {
   const list = [];
+  const thumb = epicThumb(entry?.coverUrl);
+  if (thumb) list.push(thumb);
   if (entry?.coverUrl) list.push(entry.coverUrl);
   if (entry?.steam?.cover) list.push(`${STEAM_ASSETS}/${entry.steam.cover}`);
   if (entry?.steamAppId) {
