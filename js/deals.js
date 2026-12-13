@@ -6,7 +6,7 @@
 // from the Steam store in the Ukrainian region (hryvnias, in kopecks). Record
 // lows are the biggest discount (%) over 6 months and 2 years from
 // IsThereAnyDeal; the price at that discount is today's regular price × cut.
-import { rankRecs, tasteWeights, tagMatch, becauseOf } from './recs.js';
+import { rankRecs, tasteWeights, becauseOf, sanitizeTasteOff, DEAL_TASTE_PARTS } from './recs.js';
 import { tasteContext, pickShare, reviewStep, passesStep, strictestStep, PICK_MORE_MAX } from './filters.js';
 import { entryGenres } from './genres.js';
 
@@ -193,35 +193,35 @@ export function sanitizeDealsCache(raw, now = Date.now()) {
   return out;
 }
 
-// Picks on the Deals page, like the library's, plus "like my wishlist".
-// Taste picks keep the closest fifth of the deals (another fifth per "show more");
-// gems / masterpieces use the library's review bars.
-export const DEAL_PICKS = ['likeFav', 'likeScore', 'likeWish', 'gems', 'acclaimed'];
-const TASTE_DEAL_PICKS = ['likeFav', 'likeScore', 'likeWish'];
+// Picks on the Deals page: one taste pick (its parts are tuned in the "Taste"
+// menu, with a fifth part: like the wishlist), plus gems and masterpieces with
+// the library's review bars. The taste pick keeps the closest fifth of the
+// deals (another fifth per "show more").
+export const DEAL_PICKS = ['taste', 'gems', 'acclaimed'];
+const TASTE_DEAL_PICKS = ['taste'];
 export const dealPickMoreMax = pick => (TASTE_DEAL_PICKS.includes(pick) ? PICK_MORE_MAX : ['gems', 'acclaimed'].includes(pick) ? 2 : 0);
 // A deal row as a library-like entry, for the taste functions.
 const asEntry = r => ({ id: `deal:${r.appId}`, title: r.title, genres: r.genres || [],
   steam: { tagIds: r.tagIds || [], reviewPercent: r.reviewPercent || 0, reviewCount: r.reviewCount || 0 } });
 
-// Taste for a pick. entries = the library; wish = wishlist games as
+// The deals taste. entries = the library; wish = wishlist games as
 // [{ appId, title, tagIds, genres }] (on sale or not). opts: { genre, tasteOff }.
-// → { match(row) → 0..1, like(row) → [titles], judged(row) } or null for review picks.
+// Library part: scores and favourites together, hours, last 4 weeks, tag share
+// (own Steam games, filters.js tasteContext); wishlist part: the wishlist's tags.
+// → { match(row) → 0..1, like(row) → [entries], judged(row) }.
 export function dealTaste(pick, entries, wish, { genre = '', tasteOff = [] } = {}, now = Date.now()) {
-  if (pick === 'likeWish') {
-    const src = wish.filter(w => w.tagIds?.length && (!genre || entryGenres(asEntry(w)).has(genre))).map(asEntry);
-    const use = src.length >= 3 ? src : wish.filter(w => w.tagIds?.length).map(asEntry);
-    const weights = tasteWeights(use, () => 1);
-    return {
-      match: r => (weights.size ? tagMatch(r.tagIds, weights) : 0),
-      like: r => becauseOf({ tagIds: r.tagIds }, use.filter(e => e.id !== `deal:${r.appId}`), 2, () => 1),
-      judged: r => Boolean(r.wishlist),
-    };
-  }
-  // Review picks still say which liked games a deal is like: the whole taste.
-  const ctx = tasteContext(entries, TASTE_DEAL_PICKS.includes(pick) ? pick : '', { genres: genre ? [genre] : [], tasteOff }, now);
+  const off = sanitizeTasteOff(tasteOff, DEAL_TASTE_PARTS);
+  const tagged = wish.filter(w => w.tagIds?.length).map(w => ({ ...asEntry(w), wish: true }));
+  const inGenre = genre ? tagged.filter(e => entryGenres(e).has(genre)) : tagged;
+  const wishSrc = inGenre.length >= 3 ? inGenre : tagged;
+  const useWish = !off.includes('wish') && wishSrc.length > 0;
+  const extra = useWish ? [tasteWeights(wishSrc, () => 1)] : [];
+  const ctx = tasteContext(entries, '', { genres: genre ? [genre] : [], tasteOff: off.filter(k => k !== 'wish') }, now, extra);
+  const likeFrom = useWish ? [...ctx.source, ...wishSrc] : ctx.source;
+  const weightOf = e => (e.wish ? 1 : ctx.weightOf(e));
   return {
     match: r => ctx.match(asEntry(r)),
-    like: r => (r.tagIds?.length ? becauseOf({ tagIds: r.tagIds }, ctx.source, 2, ctx.weightOf) : []),
+    like: r => (r.tagIds?.length ? becauseOf({ tagIds: r.tagIds }, likeFrom.filter(e => e.id !== `deal:${r.appId}`), 2, weightOf) : []),
     judged: () => false,
   };
 }

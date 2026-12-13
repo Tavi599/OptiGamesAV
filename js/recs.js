@@ -105,21 +105,25 @@ const DAY_MS = 24 * 3600 * 1000;
 export const hoursSignal = e => { const h = (e.playtimeMinutes || 0) / 60; return h >= 1 ? Math.log2(1 + h) : 0; };
 export const recentSignal = (e, now) => (e.lastPlayed > 0 && now - e.lastPlayed <= RECENT_DAYS * DAY_MS ? 1 : 0);
 // The person can switch parts off (view.tasteOff); the rest share the weight. All off = all on.
+// The Deals page has a fifth part: like the Steam wishlist (DEAL_TASTE_PARTS).
 export const TASTE_PARTS = ['lead', 'hours', 'recent', 'share'];
-export const sanitizeTasteOff = off => {
-  const list = TASTE_PARTS.filter(k => Array.isArray(off) && off.includes(k));
-  return list.length < TASTE_PARTS.length ? list : [];
+export const DEAL_TASTE_PARTS = [...TASTE_PARTS, 'wish'];
+export const sanitizeTasteOff = (off, parts = TASTE_PARTS) => {
+  const list = parts.filter(k => Array.isArray(off) && off.includes(k));
+  return list.length < parts.length ? list : [];
 };
+// off: parts switched off (raw: may be all of them when `extra` parts are on).
 export function tasteSignals(lead, now, off = []) {
   const all = { lead, hours: hoursSignal, recent: e => recentSignal(e, now), share: () => 1 };
-  const skip = sanitizeTasteOff(off);
-  return TASTE_PARTS.filter(k => !skip.includes(k)).map(k => all[k]);
+  return TASTE_PARTS.filter(k => !off.includes(k)).map(k => all[k]);
 }
-export function blendTaste(entries, lead, now = Date.now(), off = []) {
-  const signals = tasteSignals(lead, now, off);
-  const parts = signals.map(f => tasteWeights(entries, f));
+// extra: more parts as ready weight maps (the wishlist's tags on the Deals page).
+export function blendTaste(entries, lead, now = Date.now(), off = [], extra = []) {
+  let signals = tasteSignals(lead, now, off);
+  if (!signals.length && !extra.length) signals = tasteSignals(lead, now, []);
+  const parts = [...signals.map(f => tasteWeights(entries, f)), ...extra];
   const sum = new Map();
-  for (const part of parts) for (const [tag, w] of part) sum.set(tag, (sum.get(tag) || 0) + w / signals.length);
+  for (const part of parts) for (const [tag, w] of part) sum.set(tag, (sum.get(tag) || 0) + w / parts.length);
   const max = Math.max(0, ...sum.values());
   const out = new Map();
   if (!max) return out;

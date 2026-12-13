@@ -112,7 +112,7 @@ test('money and cache helpers', () => {
   assert.equal(sanitizeDealsCache({ sale: { at: now, sets: '1', items: {}, pages: 3, end: true } }, now).sale.pages, 3);
 });
 
-test('deal picks: like my wishlist, taste picks, gems; reasons', async () => {
+test('deal picks: one taste pick with a wishlist part; gems; reasons', async () => {
   const { dealTaste, pickDeals, dealReason } = await import('../js/deals.js');
   const row = (appId, title, tagIds, extra = {}) => ({ appId, title, tagIds, genres: [], reviewPercent: 90, reviewCount: 1000, pct: 50, final: 100, original: 200, record: '', ...extra });
   const wish = [
@@ -120,22 +120,25 @@ test('deal picks: like my wishlist, taste picks, gems; reasons', async () => {
     { appId: 2, title: 'Wish B', tagIds: [1662, 51] },
     { appId: 3, title: 'Wish C', tagIds: [1662, 52] },
   ];
-  const rows = [row(1, 'Wish A', [1662, 50], { wishlist: true }), row(10, 'Close', [1662, 50]), row(11, 'Far', [9999]),
-    row(12, 'Mid', [1662, 7]), row(13, 'Other', [8888]), row(14, 'Other2', [7777])];
-  const wt = dealTaste('likeWish', [], wish);
-  const picked = pickDeals(rows, 'likeWish', wt, 0);
-  assert.deepEqual(picked.map(r => r.title), ['Close']);       // wishlist games themselves are left out
-  const why = dealReason(picked[0], 'likeWish', wt);
+  // Library: favourites of another kind (tag 3000).
+  const lib = [1, 2, 3].map(i => ({ id: `steam:${100 + i}`, title: `Fav${i}`, source: 'steam', favorite: true, steam: { tagIds: [3000, 3001] } }));
+  const rows = [row(10, 'Close to wishlist', [1662, 50]), row(11, 'Close to favs', [3000, 3001]), row(12, 'Far', [9999]),
+    row(13, 'Other', [8888]), row(14, 'Other2', [7777])];
+  // Only the wishlist part on.
+  const onlyWish = dealTaste('taste', lib, wish, { tasteOff: ['lead', 'hours', 'recent', 'share'] });
+  assert.deepEqual(pickDeals(rows, 'taste', onlyWish, 0).map(r => r.title), ['Close to wishlist']);
+  const why = dealReason(rows[0], 'taste', onlyWish);
   assert.ok(why.match > 0);
   assert.deepEqual(why.like, ['Wish A', 'Wish B']);
   assert.ok(why.genres.includes('survival'));
-  // Show more: a wider share.
-  assert.ok(pickDeals(rows, 'likeWish', wt, 4).length > 1);
-  // Gems: 85%+ and 50–3000 reviews.
+  // Wishlist part off: the library taste.
+  const noWish = dealTaste('taste', lib, wish, { tasteOff: ['wish'] });
+  assert.deepEqual(pickDeals(rows, 'taste', noWish, 0).map(r => r.title), ['Close to favs']);
+  // Both: each lifts its own games; "show more" widens.
+  const both = dealTaste('taste', lib, wish);
+  assert.ok(both.match(rows[0]) > 0 && both.match(rows[1]) > 0);
+  assert.ok(pickDeals(rows, 'taste', both, 4).length >= 2);
+  // Gems: 85%+ and 50–3000 reviews; they also say what they are like.
   assert.deepEqual(pickDeals([row(20, 'Gem', [1], { reviewPercent: 90, reviewCount: 800 }), row(21, 'Big', [1], { reviewCount: 50000 })], 'gems', null, 0).map(r => r.title), ['Gem']);
-  // Library taste: the deal closest to a favourite.
-  const lib = [1, 2, 3].map(i => ({ id: `steam:${100 + i}`, title: `Fav${i}`, source: 'steam', favorite: true, steam: { tagIds: [1662, 50] } }));
-  const ft = dealTaste('likeFav', lib, []);
-  assert.equal(pickDeals(rows.filter(r => !r.wishlist), 'likeFav', ft, 0)[0].title, 'Close');
   assert.equal(dealReason(rows[1], 'gems', dealTaste('gems', lib, [])).like[0], 'Fav1');
 });

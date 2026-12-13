@@ -11,7 +11,7 @@ import { reviewTone, tasteTuner, bindTasteTuner } from './views.js';
 
 // Filters live for the session only.
 const ui = { show: 'all', from: 'all', sort: 'record', minCut: 0, genre: '', minReview: 0, ua: '', pick: 'all', pickMore: 0 };
-const TASTE_PICKS = ['likeFav', 'likeScore', 'likeWish'];
+const TASTE_PICKS = ['taste'];
 let mountedRoot = null;
 let started = false;
 
@@ -148,12 +148,11 @@ export function renderDeals(root) {
   const opts = { genre: ui.genre, tasteOff: store.settings.view?.tasteOff || [] };
   const tastes = {};
   const tasteOf = p => (tastes[p] ||= dealTaste(p, store.list(), wish, opts));
-  // "Like my wishlist" looks beyond the wishlist itself, so the "Wishlist" source switch does not empty it.
-  const base = p => (p === 'likeWish' && ui.from === 'wishlist' ? filterDeals(every, { ...ui, from: 'all' }) : filtered);
+  const base = () => filtered;
   const pickN = Object.fromEntries(DEAL_PICKS.map(p => [p, pickDeals(base(p), p, tasteOf(p), 0).length]));
   const taste = ui.pick !== 'all' ? tasteOf(ui.pick) : null;
   const picked = ui.pick === 'all' ? filtered : pickDeals(base(ui.pick), ui.pick, taste, ui.pickMore);
-  if (ui.sort === 'match') { const m = TASTE_PICKS.includes(ui.pick) ? taste : tasteOf(''); for (const r of picked) r.match = m.match(r); }
+  if (ui.sort === 'match') { const m = TASTE_PICKS.includes(ui.pick) ? taste : tasteOf('taste'); for (const r of picked) r.match = m.match(r); }
   const list = sortDeals(picked, ui.sort);
   const moreMax = dealPickMoreMax(ui.pick);
   const morePick = moreMax && ui.pickMore < moreMax && pickDeals(base(ui.pick), ui.pick, taste, moreMax).length > list.length
@@ -185,9 +184,9 @@ export function renderDeals(root) {
       ${genres.map(g => `<option value="${esc(g.genre)}"${g.genre === ui.genre ? ' selected' : ''}>${esc(genreName(g.genre))} (${g.count})</option>`).join('')}
     </select></label>
     <div class="chips pick-chips" role="group" aria-label="${esc(t('pick.title'))}">
-      ${DEAL_PICKS.map(k => `<button type="button" class="chip${ui.pick === k ? ' on' : ''}" data-dpick="${k}" aria-pressed="${ui.pick === k}" title="${esc(t('pick.' + k + '.hint'))}">${esc(t('pick.' + k))} <small>${pickN[k]}</small></button>`).join('')}
+      ${DEAL_PICKS.map(k => `<button type="button" class="chip${ui.pick === k ? ' on' : ''}" data-dpick="${k}" aria-pressed="${ui.pick === k}" title="${esc(t((k === 'taste' ? 'deals.pick.taste' : 'pick.' + k) + '.hint'))}">${esc(t(k === 'taste' ? 'deals.pick.taste' : 'pick.' + k))} <small>${pickN[k]}</small></button>`).join('')}
     </div>
-    ${ui.pick === 'likeWish' ? '' : tasteTuner({ pick: ui.pick, sort: ui.sort, tasteOff: opts.tasteOff })}
+    ${ui.pick === 'taste' || ui.sort === 'match' ? tasteTuner({ tasteOff: opts.tasteOff }, true) : ''}
     <button type="button" class="btn sm ghost" id="deal-refresh" ${dealsState.busy ? 'disabled' : ''}>${esc(t('deals.refresh'))}</button>
   </div>
   <p class="muted small deal-status" aria-live="polite">${esc(status({ watched }))}</p>
@@ -207,7 +206,7 @@ export function renderDeals(root) {
       const k = b.dataset.dpick;
       ui.pickMore = 0;
       if (ui.pick === k) ui.pick = 'all';
-      else { ui.pick = k; if (TASTE_PICKS.includes(k)) ui.sort = 'match'; if (k === 'likeWish' && ui.from === 'wishlist') ui.from = 'all'; }
+      else { ui.pick = k; if (TASTE_PICKS.includes(k)) ui.sort = 'match'; }
       renderDeals(root);
     };
   });

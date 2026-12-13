@@ -1,7 +1,7 @@
 // Library screen: toolbar (search, status, filters, sort) and the cover grid.
 import { t, genreName, genreGroupName, getLang } from './i18n.js';
 import { isEpicExclusive } from './epic.js';
-import { TASTE_PARTS, sanitizeTasteOff } from './recs.js';
+import { TASTE_PARTS, DEAL_TASTE_PARTS, sanitizeTasteOff } from './recs.js';
 import { genreGroups } from './genres.js';
 import { STATUSES, MARKS, SHELVES, DEFAULT_SHELVES } from './schema.js';
 import { esc, fmtScore, fmtHours, coverUrls, hasMark, uaFileId } from './logic.js';
@@ -118,15 +118,17 @@ function pickWhy(all, view) {
 
 // Taste tuning: switch parts of the taste off (kept per list, also when filters are reset).
 // Shown while a taste pick or the "taste match" sort is on. The last part on cannot be switched off.
-export function tasteTuner(view) {
-  const pick = view.pick === 'taste' ? 'likeScore' : view.pick;
-  if (!['likeFav', 'likeScore'].includes(pick) && view.sort !== 'match') return '';
-  const off = sanitizeTasteOff(view.tasteOff);
-  const onCount = TASTE_PARTS.length - off.length;
+// deals: the Deals page's tuner (one taste pick, plus the wishlist part).
+export function tasteTuner(view, deals = false) {
+  const pick = deals ? '' : view.pick === 'taste' ? 'likeScore' : view.pick;
+  if (!deals && !['likeFav', 'likeScore'].includes(pick) && view.sort !== 'match') return '';
+  const parts = deals ? DEAL_TASTE_PARTS : TASTE_PARTS;
+  const off = sanitizeTasteOff(view.tasteOff, parts);
+  const onCount = parts.length - off.length;
   const lead = pick === 'likeFav' ? 'leadFav' : pick === 'likeScore' ? 'leadScore' : 'lead';
-  return `<details class="dd taste-dd"><summary class="field${off.length ? ' on' : ''}">${icon('star')}${esc(t('taste.title'))}${off.length ? ` <small>${onCount}/${TASTE_PARTS.length}</small>` : ''}</summary>
+  return `<details class="dd taste-dd"><summary class="field${off.length ? ' on' : ''}">${icon('star')}${esc(t('taste.title'))}${off.length ? ` <small>${onCount}/${parts.length}</small>` : ''}</summary>
     <div class="pop taste-pop">
-      ${TASTE_PARTS.map(k => { const on = !off.includes(k); return `<label class="check"><input type="checkbox" data-taste="${k}"${on ? ' checked' : ''}${on && onCount === 1 ? ' disabled' : ''}> ${esc(t('taste.' + (k === 'lead' ? lead : k)))}</label>`; }).join('')}
+      ${parts.map(k => { const on = !off.includes(k); return `<label class="check"><input type="checkbox" data-taste="${k}"${on ? ' checked' : ''}${on && onCount === 1 ? ' disabled' : ''}> ${esc(t('taste.' + (k === 'lead' ? lead : k)))}</label>`; }).join('')}
       <p class="small muted">${esc(t('taste.hint'))}</p>
     </div>
   </details>`;
@@ -135,8 +137,10 @@ export function tasteTuner(view) {
 export function bindTasteTuner(root) {
   root.querySelectorAll('[data-taste]').forEach(c => {
     c.onchange = () => {
-      const off = [...root.querySelectorAll('[data-taste]')].filter(x => !x.checked).map(x => x.dataset.taste);
-      store.setView({ tasteOff: sanitizeTasteOff(off) });
+      // Parts not on this page (the wishlist part, outside Deals) keep their state.
+      const here = [...root.querySelectorAll('[data-taste]')];
+      const keep = (store.settings.view.tasteOff || []).filter(k => DEAL_TASTE_PARTS.includes(k) && !here.some(x => x.dataset.taste === k));
+      store.setView({ tasteOff: [...keep, ...here.filter(x => !x.checked).map(x => x.dataset.taste)] });
       root.querySelector('.taste-dd')?.setAttribute('open', '');
     };
   });
