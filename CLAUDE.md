@@ -14,7 +14,7 @@ recommendations and deals. What it is and how to use it — `README.md`; the pla
 
 ## Layers
 
-- `schema.js`, `logic.js`, `filters.js`, `lists.js`, `profiles.js`, `cloud.js`, `steamsync.js`, `recs.js`, `epic.js`, `i18n.js` and `worker/steam-core.mjs` are pure: no DOM, no network, no storage. They are covered by `tests/`.
+- `schema.js`, `logic.js`, `filters.js`, `lists.js`, `profiles.js`, `cloud.js`, `steamsync.js`, `recs.js`, `epic.js`, `genres.js`, `i18n.js` and `worker/steam-core.mjs` are pure: no DOM, no network, no storage. They are covered by `tests/`.
 - `store.js` is the only place that touches `localStorage`. It emits `onChange`; it draws nothing.
 - `ui.js`, `views.js`, `pages.js`, `panel.js`, `app.js` draw the page (routes: `#` library, `#priority`, `#collections`, `#stats`, `#recs`) and call `store`.
 - A new sort or filter is one object in `filters.js` (`SORTS`) plus its label in `i18n.js`.
