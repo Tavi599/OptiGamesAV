@@ -11,6 +11,7 @@ import { store } from './store.js';
 import { openGame } from './panel.js';
 import { collectionView, newCollectionId } from './lists.js';
 import { syncNow, syncState, proxyReady } from './steam.js';
+import { viewToQuery, queryToView } from './viewurl.js';
 
 // First visit (empty library): show how to bring the whole Steam library in.
 function welcome() {
@@ -335,10 +336,11 @@ export function renderLibrary(root) {
   ${active ? `<div class="colbar"><b>${esc(t('col.active', { name: active.name }))}</b><button type="button" class="linkbtn" id="col-close">${esc(t('col.close'))}</button></div>` : ''}
   <section class="toolbar">
     ${all.length ? modeSwitch('all') : ''}
-    <label class="field search">${icon('search')}<input id="q" type="search" value="${esc(view.q)}" placeholder="${esc(t('search'))}" aria-label="${esc(t('search'))}"></label>
+    <label class="field search">${icon('search')}<input id="q" type="search" value="${esc(view.q)}" placeholder="${esc(t('search'))}" aria-label="${esc(t('search'))}" aria-keyshortcuts="/"></label>
     <label class="field sortsel">${icon('sort')}<span class="sr">${esc(t('sort'))}</span><select id="sort">${sortOptions}</select></label>
     <button type="button" class="rb" id="dir" title="${esc(t('sort.dir'))}" aria-label="${esc(t('sort.dir'))}">${view.dir > 0 ? '↑' : '↓'}</button>
-    <button type="button" class="btn ftoggle${panelOpen || chipsOn.length ? ' on' : ''}" id="filt" aria-expanded="${panelOpen}" aria-controls="fpanel">${icon('filter')}<span>${esc(t('lib.filters.title'))}</span>${chipsOn.length ? ` <small>${chipsOn.length}</small>` : ''}</button>
+    <button type="button" title="${esc(t('lib.filters.key'))}" class="btn ftoggle${panelOpen || chipsOn.length ? ' on' : ''}" id="filt" aria-expanded="${panelOpen}" aria-controls="fpanel">${icon('filter')}<span>${esc(t('lib.filters.title'))}</span>${chipsOn.length ? ` <small>${chipsOn.length}</small>` : ''}</button>
+    <button type="button" class="rb" id="copylink" title="${esc(t('lib.link'))}" aria-label="${esc(t('lib.link'))}">${icon('link')}</button>
     <button type="button" class="rb${clean ? ' on' : ''}" id="clean" title="${esc(t(clean ? 'lib.clean.off' : 'lib.clean.on'))}" aria-label="${esc(t('lib.clean'))}" aria-pressed="${clean}">${icon(clean ? 'eyeOff' : 'eye')}</button>
     <button type="button" class="btn primary" id="add">${icon('plus')}<span class="add-label">${esc(t('add'))}</span></button>
   </section>
@@ -348,7 +350,7 @@ export function renderLibrary(root) {
     <button type="button" class="linkbtn" id="reset">${esc(t('lib.filters.resetAll'))}</button>
   </div>` : ''}
   <p class="count">${esc(t('lib.count', { n: games.length }))}</p>
-  ${games.length ? `<div class="grid${clean ? ' clean' : ''}">${games.map((e, i) => card(e, stores, why(e, i))).join('')}</div>${moreButton(all, view, games.length)}`
+  ${games.length ? `<div class="grid${clean ? ' clean' : ''}">${gridHtml(games, stores, why)}</div>${moreButton(all, view, games.length)}`
     : all.length ? `<div class="empty"><p>${esc(t('lib.nothing'))}</p></div>` : welcome()}
   ${panelOpen && all.length ? filterPanel(all, nv, games.length) : ''}`;
   const fb = root.querySelector('.fbody');
@@ -427,18 +429,17 @@ export function renderLibrary(root) {
     };
   }
   for (const id of ['#add', '#add2']) { const b = $(id); if (b) b.onclick = () => openGame(null); }
+  $('#copylink').onclick = () => {
+    const done = () => toast(t('lib.link.copied'));
+    if (navigator.clipboard) navigator.clipboard.writeText(location.href).then(done, () => toast(location.href));
+    else toast(location.href);
+  };
+  syncAddress(view);
   bindModes(root);
   bindTiles(root);
+  watchGrid(root, games, stores, why);
   // Esc closes the panel (only while the library is on screen and no game card is open).
-  if (!keysBound) {
-    keysBound = true;
-    document.addEventListener('keydown', e => {
-      if (e.key !== 'Escape' || !panelOpen || !document.querySelector('.fpanel') || document.querySelector('#layer .panel')) return;
-      panelOpen = false;
-      renderLibrary(document.querySelector('#app'));
-      document.querySelector('#filt')?.focus();
-    });
-  }
+  bindKeys();
 }
 
 // ---- Overview: the library as shelves of rows -----------------------------
@@ -496,7 +497,9 @@ function renderOverview(root) {
     ${avg ? stat(fmtScore(Math.round(avg * 10) / 10), 'ov.avg') : ''}
   </div>
   ${rows || `<div class="empty"><p>${esc(t('lib.nothing'))}</p></div>`}`;
+  syncAddress(null);
   bindModes(root);
+  bindKeys();
   // Typing a search opens the full list with it.
   const q = root.querySelector('#q');
   q.oninput = () => {
@@ -528,6 +531,72 @@ function moreButton(all, view, n) {
   return `<div class="more-row"><button type="button" class="btn" id="pick-more">${esc(t('pick.more'))}</button></div>`;
 }
 
+// Big libraries (700+ games): the grid draws the first cards and adds the next
+// ones as the page scrolls near its end, so opening the library stays quick.
+const GRID_STEP = 120;
+const gridHtml = (games, stores, why, from = 0, to = GRID_STEP) => games.slice(from, to).map((e, i) => card(e, stores, why(e, from + i))).join('');
+let gridWatch = null;
+function watchGrid(root, games, stores, why) {
+  gridWatch?.disconnect();
+  gridWatch = null;
+  const grid = root.querySelector('.grid');
+  if (!grid || games.length <= GRID_STEP || !('IntersectionObserver' in window)) {
+    if (grid && games.length > GRID_STEP) { grid.insertAdjacentHTML('beforeend', gridHtml(games, stores, why, GRID_STEP, games.length)); bindTiles(root); }
+    return;
+  }
+  let shown = GRID_STEP;
+  const mark = document.createElement('div');
+  mark.className = 'grid-end';
+  grid.after(mark);
+  gridWatch = new IntersectionObserver(seen => {
+    if (!seen.some(x => x.isIntersecting)) return;
+    grid.insertAdjacentHTML('beforeend', gridHtml(games, stores, why, shown, shown + GRID_STEP));
+    shown += GRID_STEP;
+    bindTiles(root);
+    if (shown >= games.length) { gridWatch.disconnect(); mark.remove(); }
+  }, { rootMargin: '1200px 0px' });
+  gridWatch.observe(mark);
+}
+
+// The address follows the list: #?status=planned&decks=verified (nothing for the default).
+// replaceState: no new history step for every click, and no hashchange redraw.
+function syncAddress(view) {
+  if (location.hash.replace(/^#\/?/, '').split('?')[0]) return;
+  const q = view ? viewToQuery(view) : '';
+  const next = q ? '#?' + q : (location.hash ? '#' : '');
+  if (location.hash !== next && !(next === '#' && location.hash === '')) history.replaceState(null, '', location.pathname + location.search + next);
+}
+// A link with a view (#?…) opens the full list with it. → true when one was applied.
+export function applyViewFromAddress() {
+  const m = location.hash.match(/^#\/?\?(.*)$/);
+  const v = m && queryToView(m[1]);
+  if (!v) return false;
+  store.setSetting('libMode', 'all');
+  store.setView({ ...v, tasteOff: store.settings.view.tasteOff });
+  return true;
+}
+
+// Keys on the library: / search, F filters, Esc closes the filter panel.
+// Not while typing, and not over an open game card.
+function bindKeys() {
+  if (keysBound) return;
+  keysBound = true;
+  document.addEventListener('keydown', e => {
+    const app = document.querySelector('#app');
+    if (!app?.querySelector('.stabs, .ostats') || document.querySelector('#layer .panel') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Escape' && panelOpen) {
+      panelOpen = false;
+      renderLibrary(app);
+      document.querySelector('#filt')?.focus();
+      return;
+    }
+    const tag = e.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+    if (e.key === '/') { e.preventDefault(); app.querySelector('#q')?.focus(); }
+    else if (e.code === 'KeyF' && app.querySelector('#filt')) { e.preventDefault(); panelOpen = !panelOpen; renderLibrary(app); }
+  });
+}
+
 // Typing in search redraws only the grid, so the input keeps focus.
 function rerenderGrid(root) {
   const view = store.settings.view;
@@ -544,8 +613,10 @@ function rerenderGrid(root) {
     return;
   }
   root.querySelector('.count').textContent = t('lib.count', { n: games.length });
-  grid.innerHTML = games.map((e, i) => card(e, showStoreBadges(view), why(e, i))).join('');
+  grid.innerHTML = gridHtml(games, showStoreBadges(view), why);
+  syncAddress(view);
   bindTiles(root);
+  watchGrid(root, games, showStoreBadges(view), why);
 }
 const bindTiles = root => root.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => openGame(b.dataset.open); });
 const toggle = (list, x) => (list.includes(x) ? list.filter(y => y !== x) : [...list, x]);

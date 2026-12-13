@@ -46,7 +46,8 @@ export function fmtScore(x, lang = getLang()) {
 export const fmtHours = minutes => {
   const h = (Number(minutes) || 0) / 60;
   if (!h) return '';
-  return h < 10 ? String(Math.round(h * 10) / 10).replace('.', getLang() === 'uk' ? ',' : '.') : String(Math.round(h));
+  // 3 335 h in Ukrainian, 3,335 h in English (the language's own number rules).
+  return h < 10 ? String(Math.round(h * 10) / 10).replace('.', getLang() === 'uk' ? ',' : '.') : Math.round(h).toLocaleString(getLang() === 'uk' ? 'uk-UA' : 'en-GB');
 };
 
 // Accepts "620", "https://store.steampowered.com/app/620/Portal_2/",

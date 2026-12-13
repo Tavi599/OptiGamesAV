@@ -2,7 +2,7 @@
 :root{
   color-scheme:dark;
   --bg:#0B0D12; --bg2:#10131A; --surface:#161A22; --surface2:#1D222C; --line:#2A303B; --line2:#1F242D;
-  --text:#EEF1F6; --muted:#9AA3B2; --faint:#6B7383;
+  --text:#EEF1F6; --muted:#9AA3B2; --faint:#8A93A3;
   --accent:#3DD6B5; --accent-2:#64E3C8; --accent-ink:#04221C; --accent-soft:rgba(61,214,181,.13);
   --fav:#FF5C8A; --amber:#F2B84B; --red:#F27A64; --blue:#6FA8FF; --violet:#B48CFF; --gray:#8B93A1;
   --ua-blue:#2F7BFF; --ua-yellow:#FFD43B;
@@ -547,4 +547,19 @@ body.gated .tabs{display:none}
   .orow-list{grid-auto-columns:128px; gap:12px; margin:0 -14px; padding:4px 14px 10px; scroll-padding-inline:14px}
   .ovbar .field.search{flex:1 1 0}
   .ostat b{font-size:18px}
+}
+/* Quality rules (variant B): touch targets, keyboard focus, less motion */
+.tile:focus-visible{outline:none}
+.tile:focus-visible .cover{border-color:var(--accent); box-shadow:0 0 0 2px var(--accent)}
+.grid-end{height:1px}
+@media (pointer:coarse){
+  .chip,.achip,.btn,.field,.btn.sm{min-height:44px}
+  .rb{min-width:44px; height:44px}
+  .chip.stab{height:44px}
+  .achip i{width:30px; height:30px}
+  .modesw button{height:38px}
+}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{transition:none !important; animation:none !important; scroll-behavior:auto !important}
+  .tile:hover .cover{transform:none}
 }
