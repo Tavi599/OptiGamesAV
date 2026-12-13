@@ -36,10 +36,19 @@ export const DEFAULT_VIEW = { q: '', status: 'all', favorite: false, genres: [],
 
 // Ready-made picks for finding something to play among many unknown games
 // (e.g. a big Epic library), by Steam reviews and the person's taste.
-//  - taste: the fifth of the games closest to the person's taste (Steam tags);
+//  - likeFav / likeScore: the fifth of the games closest (Steam tags) to the
+//    person's favourites / to the games they scored highly;
 //  - gems: well liked by few players ("hidden gems");
 //  - acclaimed: loved by very many players.
-export const PICKS = ['taste', 'gems', 'acclaimed'];
+export const PICKS = ['likeFav', 'likeScore', 'gems', 'acclaimed'];
+// Taste picks: whose games make the taste, and which games are left out as already judged.
+//  likeFav: favourites only; likeScore: scores only (8 counts, 10 counts most, low scores count against).
+const TASTE_PICKS = {
+  likeFav: { weight: e => (e.favorite ? 1 : 0), judged: e => e.favorite },
+  likeScore: { weight: e => (e.score ? (e.score - 6) * 0.75 : 0), judged: e => Boolean(e.score) },
+};
+// Saved views and collections from before the split ("taste" = score + favourite).
+const pickOf = v => (v.pick === 'taste' ? 'likeScore' : v.pick);
 export const MIN_REVIEWS = [70, 80, 90];
 export const GEM = { minPercent: 85, minCount: 50, maxCount: 3000 };
 export const ACCLAIMED = { minPercent: 90, minCount: 10000 };
@@ -47,26 +56,29 @@ const TASTE_SHARE = 0.2;
 const reviewOf = e => ({ p: e.steam?.reviewPercent || 0, n: e.steam?.reviewCount || 0 });
 
 // What the taste pick and the "match" sort need, computed once per list.
-export function tasteContext(entries) {
-  const weights = tasteWeights(entries);
+export function tasteContext(entries, pick = '') {
+  const weights = TASTE_PICKS[pick] ? tasteWeights(entries, TASTE_PICKS[pick].weight) : tasteWeights(entries);
   const memo = new Map();
   const match = e => {
     if (!memo.has(e.id)) memo.set(e.id, weights.size ? tagMatch(e.steam?.tagIds, weights) : 0);
     return memo.get(e.id);
   };
-  const scores = entries.filter(e => !e.deleted && e.steam?.tagIds?.length).map(match).filter(x => x > 0).sort((a, b) => b - a);
+  // The fifth is counted among the candidates: games already judged make the taste, they are not picked.
+  const judged = TASTE_PICKS[pick]?.judged || (() => false);
+  const scores = entries.filter(e => !e.deleted && e.steam?.tagIds?.length && !judged(e)).map(match).filter(x => x > 0).sort((a, b) => b - a);
   const cut = scores.length ? scores[Math.max(0, Math.ceil(scores.length * TASTE_SHARE) - 1)] : Infinity;
   return { match, cut };
 }
-const needsTaste = v => v.pick === 'taste' || SORTS.find(s => s.id === v.sort)?.taste;
-const contextFor = (entries, v) => (needsTaste(v) ? tasteContext(entries) : null);
+const needsTaste = v => Boolean(TASTE_PICKS[pickOf(v)]) || SORTS.find(s => s.id === v.sort)?.taste;
+const contextFor = (entries, v) => (needsTaste(v) ? tasteContext(entries, pickOf(v)) : null);
 
 export function pickMatches(entry, pick, ctx) {
   const { p, n } = reviewOf(entry);
   if (pick === 'gems') return p >= GEM.minPercent && n >= GEM.minCount && n < GEM.maxCount;
   if (pick === 'acclaimed') return p >= ACCLAIMED.minPercent && n >= ACCLAIMED.minCount;
-  // Games already judged (scored or favourite) are what taste is made of, not finds.
-  if (pick === 'taste') return Boolean(ctx) && !entry.score && !entry.favorite && ctx.match(entry) > 0 && ctx.match(entry) >= ctx.cut;
+  // Games already judged are what the taste is made of, not finds.
+  const tp = TASTE_PICKS[pick];
+  if (tp) return Boolean(ctx) && !tp.judged(entry) && ctx.match(entry) > 0 && ctx.match(entry) >= ctx.cut;
   return true;
 }
 
@@ -120,7 +132,7 @@ export function matches(entry, view, ctx = null) {
   const shelves = viewShelves(v);
   if (!entryShelves(entry).some(x => shelves.includes(x))) return false;
   if (v.status !== 'all' && entry.status !== v.status) return false;
-  if (PICKS.includes(v.pick) && !pickMatches(entry, v.pick, ctx)) return false;
+  if (PICKS.includes(pickOf(v)) && !pickMatches(entry, pickOf(v), ctx)) return false;
   if (MIN_REVIEWS.includes(v.minReview) && (entry.steam?.reviewPercent || 0) < v.minReview) return false;
   if (v.favorite && !entry.favorite) return false;
   if (v.source !== 'all' && entry.source !== v.source) return false;
@@ -186,5 +198,5 @@ export function favoriteCount(entries, view) {
 
 export const isFiltered = view => {
   const v = { ...DEFAULT_VIEW, ...view };
-  return Boolean(v.q.trim() || v.status !== 'all' || v.favorite || v.source !== 'all' || DECK_KEYS.includes(v.deck) || UA_KEYS.includes(v.ua) || v.genres.length || v.marks.length || PICKS.includes(v.pick) || MIN_REVIEWS.includes(v.minReview));
+  return Boolean(v.q.trim() || v.status !== 'all' || v.favorite || v.source !== 'all' || DECK_KEYS.includes(v.deck) || UA_KEYS.includes(v.ua) || v.genres.length || v.marks.length || PICKS.includes(pickOf(v)) || MIN_REVIEWS.includes(v.minReview));
 };

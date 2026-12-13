@@ -109,7 +109,7 @@ export function renderLibrary(root) {
   const active = store.settings.collections.find(c => sameView(c.view, view));
   const canSave = !active && isFiltered(view);
   const clean = store.settings.cleanCovers === true;
-  const extraFilters = view.marks.length + view.genres.length + (view.source !== 'all' ? 1 : 0) + (DECK_KEYS.includes(view.deck) ? 1 : 0) + (UA_KEYS.includes(view.ua) ? 1 : 0) + (shown.join() !== DEFAULT_SHELVES.join() ? 1 : 0) + (PICKS.includes(view.pick) ? 1 : 0) + (MIN_REVIEWS.includes(view.minReview) ? 1 : 0);
+  const extraFilters = view.marks.length + view.genres.length + (view.source !== 'all' ? 1 : 0) + (DECK_KEYS.includes(view.deck) ? 1 : 0) + (UA_KEYS.includes(view.ua) ? 1 : 0) + (shown.join() !== DEFAULT_SHELVES.join() ? 1 : 0) + (PICKS.includes(view.pick) || view.pick === 'taste' ? 1 : 0) + (MIN_REVIEWS.includes(view.minReview) ? 1 : 0);
   root.innerHTML = `
   ${active ? `<div class="colbar"><b>${esc(t('col.active', { name: active.name }))}</b><button type="button" class="linkbtn" id="col-close">${esc(t('col.close'))}</button></div>` : ''}
   <section class="toolbar">
@@ -128,7 +128,7 @@ export function renderLibrary(root) {
   <section class="toolbar second${filtersOpen ? ' open' : ''}">
     ${familyChips}
     <div class="chips pick-chips" role="group" aria-label="${esc(t('pick.title'))}">
-      ${PICKS.map(k => `<button type="button" class="chip${view.pick === k ? ' on' : ''}" data-pick="${k}" aria-pressed="${view.pick === k}" title="${esc(t('pick.' + k + '.hint'))}">${esc(t('pick.' + k))}</button>`).join('')}
+      ${PICKS.map(k => { const on = (view.pick === 'taste' ? 'likeScore' : view.pick) === k; return `<button type="button" class="chip${on ? ' on' : ''}" data-pick="${k}" aria-pressed="${on}" title="${esc(t('pick.' + k + '.hint'))}">${esc(t('pick.' + k))}</button>`; }).join('')}
     </div>
     <label class="field">${icon('star')}<select id="minrev" data-clear="${esc(t('filter.clear'))}" aria-label="${esc(t('filter.review'))}">
       <option value="0">${esc(t('filter.review.any'))}</option>
@@ -192,7 +192,8 @@ export function renderLibrary(root) {
   root.querySelector('#minrev').onchange = e => store.setView({ minReview: Number(e.target.value) || 0 });
   root.querySelectorAll('[data-pick]').forEach(b => {
     // "Like my favourites" reads best closest-first.
-    b.onclick = () => store.setView(view.pick === b.dataset.pick ? { pick: 'all' } : { pick: b.dataset.pick, ...(b.dataset.pick === 'taste' ? { sort: 'match', dir: -1 } : {}) });
+    const on = (view.pick === 'taste' ? 'likeScore' : view.pick) === b.dataset.pick;
+    b.onclick = () => store.setView(on ? { pick: 'all' } : { pick: b.dataset.pick, ...(b.dataset.pick.startsWith('like') ? { sort: 'match', dir: -1 } : {}) });
   });
   root.querySelector('#ua').onchange = e => store.setView({ ua: e.target.value });
   const reset = root.querySelector('#reset');
