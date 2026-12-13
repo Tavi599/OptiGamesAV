@@ -114,7 +114,10 @@ export function sanitize(raw) {
     // Independent of the status: a favourite can be playing, planned, dropped…
     favorite: raw.favorite === true,
     // Steam guide / Workshop ids (or 'kuli') the person said are not a fan translation.
-    uaNotFan: (Array.isArray(raw.uaNotFan) ? raw.uaNotFan : []).filter(x => typeof x === 'string' && /^(?:\d{1,20}|kuli)$/.test(x)).slice(0, 100),
+    uaNotFan: uaIds(raw.uaNotFan),
+    // Steam guide / Workshop ids (or 'kuli') the person marked as a fan translation:
+    // a game can have several, from different groups.
+    uaFanYes: uaIds(raw.uaFanYes),
     // Place in the "play next" queue: 1 = first; 0 = not in the queue.
     priority: Number.isInteger(raw.priority) && raw.priority > 0 && raw.priority < 100000 ? raw.priority : 0,
     // A game from the Steam family library (someone else's copy): kept apart
@@ -141,6 +144,23 @@ export function sanitize(raw) {
     added: time(raw.added) || time(raw.updated) || 0,
     updated: time(raw.updated),
   };
+}
+
+const uaIds = v => [...new Set(Array.isArray(v) ? v : [])].filter(x => typeof x === 'string' && /^(?:\d{1,20}|kuli)$/.test(x)).slice(0, 100);
+
+// Is this found item (Steam guide / Workshop id, or 'kuli') one the person marked?
+// Before v10 only one could be marked, by its link in uaFanTranslationUrl.
+export function uaFanMarked(entry, id, url) {
+  return (entry.uaFanYes || []).includes(id) || Boolean(entry.uaFanTranslation && url && entry.uaFanTranslationUrl === url);
+}
+
+// Patch that marks (on) or unmarks one found item, leaving the others as they are.
+// The mark itself stays while any item is marked or a link of the person's own is set.
+export function uaFanPick(entry, id, url, on) {
+  const yes = (entry.uaFanYes || []).filter(x => x !== id);
+  if (on) return { uaFanYes: [...yes, id], uaFanTranslation: true, uaFanTranslationUrl: entry.uaFanTranslationUrl || url || '' };
+  const link = url && entry.uaFanTranslationUrl === url ? '' : entry.uaFanTranslationUrl || '';
+  return { uaFanYes: yes, uaFanTranslationUrl: link, uaFanTranslation: yes.length > 0 || Boolean(link) };
 }
 
 const EPIC_APP_RE = /^[\w.:-]{1,100}$/;
