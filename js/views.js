@@ -91,7 +91,8 @@ const fmtNum = n => Number(n || 0).toLocaleString(getLang() === 'uk' ? 'uk-UA' :
 function pickWhy(all, view) {
   const pick = PICKS.includes(view.pick) || view.pick === 'taste' ? view.pick : '';
   if (!pick) return () => null;
-  const ctx = pick === 'gems' || pick === 'acclaimed' ? null : tasteContext(all, pick === 'taste' ? 'likeScore' : pick, view);
+  // Gems and masterpieces: "similar to" comes from the whole taste (scores and favourites).
+  const ctx = tasteContext(all, pick === 'gems' || pick === 'acclaimed' ? '' : pick === 'taste' ? 'likeScore' : pick, view);
   const sort = t('sort.' + view.sort);
   return (e, i) => {
     const r = pickReason(e, view, ctx);
@@ -101,9 +102,6 @@ function pickWhy(all, view) {
     if (r.match !== undefined) {
       full.push(t('why.match', { p: r.match }));
       short.push(t('why.short.match', { p: r.match }));
-      if (r.like?.length) { full.push(t('why.like', { list: r.like.join(', ') })); short.push(t('why.short.like', { title: r.like[0] })); }
-      if (r.genres?.length) full.push(t('why.genres', { list: r.genres.map(genreName).join(', ') }));
-      if (r.n) full.push(t('why.reviews', { p: r.p, n: fmtNum(r.n) }));
     } else if (r.step) {
       full.push(t('why.reviews', { p: r.p, n: fmtNum(r.n) }));
       full.push(r.pick === 'gems'
@@ -111,6 +109,9 @@ function pickWhy(all, view) {
         : t('why.acclaimed', { min: r.step.minPercent, from: fmtNum(r.step.minCount) }));
       short.push(t('why.short.reviews', { n: fmtNum(r.n) }));
     }
+    if (r.like?.length) { full.push(t('why.like', { list: r.like.join(', ') })); short.push(t('why.short.like', { title: r.like[0] })); }
+    if (r.genres?.length) full.push(t('why.genres', { list: r.genres.map(genreName).join(', ') }));
+    if (r.match !== undefined && r.n) full.push(t('why.reviews', { p: r.p, n: fmtNum(r.n) }));
     return { short: `№${i + 1} · ${short.join(' · ')}`, full: full.join('\n') };
   };
 }
