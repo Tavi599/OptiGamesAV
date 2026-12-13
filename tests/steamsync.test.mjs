@@ -79,3 +79,13 @@ test('idsNeedingItems: new, never fetched or older than a week', () => {
   entries[0] = sanitize({ id: 'steam:620', title: 'P', steam: { deck: 3 }, metaAt: NOW - DAY, updated: 1 });
   assert.deepEqual(idsNeedingItems(entries, owned, NOW), [620, 1145360, 413150]);
 });
+
+test('"completed" is never set by Steam and a completed game keeps it', () => {
+  for (const g of [{ playtimeMinutes: 0 }, { playtimeMinutes: 0, family: true }, { playtimeMinutes: 6000, lastPlayed: NOW - 400 * DAY }, { playtimeMinutes: 60, lastPlayed: NOW }]) {
+    assert.notEqual(autoStatus(g, NOW), 'completed');
+  }
+  const entries = [sanitize({ id: 'steam:620', title: 'Portal 2', status: 'completed', statusAuto: false, playtimeMinutes: 10, updated: 1 })];
+  assert.equal(entries[0].status, 'completed');
+  const { meta } = planSync(entries, owned.slice(0, 1), {}, NOW);
+  assert.equal(meta[0]?.patch.status, undefined);
+});
