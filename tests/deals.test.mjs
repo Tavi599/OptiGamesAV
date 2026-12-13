@@ -125,14 +125,14 @@ test('deal picks: one taste pick with a wishlist part; gems; reasons', async () 
   const rows = [row(10, 'Close to wishlist', [1662, 50]), row(11, 'Close to favs', [3000, 3001]), row(12, 'Far', [9999]),
     row(13, 'Other', [8888]), row(14, 'Other2', [7777])];
   // Only the wishlist part on.
-  const onlyWish = dealTaste('taste', lib, wish, { tasteOff: ['lead', 'hours', 'recent', 'share'] });
+  const onlyWish = dealTaste('taste', lib, wish, { tasteOff: ['like', 'genres', 'recent', 'reviews', 'dislike'] });
   assert.deepEqual(pickDeals(rows, 'taste', onlyWish, 0).map(r => r.title), ['Close to wishlist']);
   const why = dealReason(rows[0], 'taste', onlyWish);
   assert.ok(why.match > 0);
   assert.deepEqual(why.like, ['Wish A', 'Wish B']);
   assert.ok(why.genres.includes('survival'));
   // Wishlist part off: the library taste.
-  const noWish = dealTaste('taste', lib, wish, { tasteOff: ['wish'] });
+  const noWish = dealTaste('taste', lib, wish, { tasteOff: ['wish', 'reviews'] });
   assert.deepEqual(pickDeals(rows, 'taste', noWish, 0).map(r => r.title), ['Close to favs']);
   // Both: each lifts its own games; "show more" widens.
   const both = dealTaste('taste', lib, wish);

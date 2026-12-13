@@ -4,7 +4,7 @@
 import { STATUSES, MARKS, SHELVES, DEFAULT_SHELVES } from './schema.js';
 import { genreName } from './i18n.js';
 import { hasMark } from './logic.js';
-import { tasteParts, combineParts, partRanker, tasteSignals, TASTE_PARTS, tagMatch, becauseOf } from './recs.js';
+import { buildTaste, isLiked, CRITERIA } from './taste.js';
 import { entryGenres } from './genres.js';
 
 const byTitle = (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true });
@@ -71,15 +71,13 @@ const inRanges = (e, ranges) => Object.entries(sanitizeRanges(ranges)).every(([k
 //  - gems: well liked by few players ("hidden gems");
 //  - acclaimed: loved by very many players.
 export const PICKS = ['likeFav', 'likeScore', 'gems', 'acclaimed'];
-// Taste picks: whose games make the taste, and which games are left out as already judged.
-//  likeFav: favourites only; likeScore: scores only (8 counts, 10 counts most, low scores count against).
-// lead: the pick's own signal in the taste blend (recs.js blendTaste).
+// Taste picks: which own games count as "liked" for the taste, and which games
+// are left out as already judged. likeFav: favourites; likeScore: scored 8+.
+// Without a taste pick (the "match" sort, Deals): taste.js isLiked.
 const TASTE_PICKS = {
-  likeFav: { lead: e => (e.favorite ? 1 : 0), judged: e => e.favorite },
-  likeScore: { lead: e => (e.score ? (e.score - 6) * 0.75 : 0), judged: e => Boolean(e.score) },
+  likeFav: { liked: e => Boolean(e.favorite), judged: e => e.favorite },
+  likeScore: { liked: e => (e.score || 0) >= 8, judged: e => Boolean(e.score) },
 };
-// The "match" sort without a taste pick: score and favourite together.
-const BOTH_LEAD = e => (e.score ? (e.score - 6) * 0.75 : 0) + (e.favorite ? 2 : 0);
 // Saved views and collections from before the split ("taste" = score + favourite).
 const pickOf = v => (v.pick === 'taste' ? 'likeScore' : v.pick);
 // 70 / 80 / 90 = that share of positive Steam reviews or more; -70 = below 70% (games with reviews only).
@@ -109,21 +107,15 @@ export const MIN_TASTE_GAMES = 3;
 const reviewOf = e => ({ p: e.steam?.reviewPercent || 0, n: e.steam?.reviewCount || 0 });
 
 // What the taste pick and the "match" sort need, computed once per list.
-// Taste = own Steam games only (not family, not Epic), blended from the pick's
-// lead (favourite or score), hours, play in the last 4 weeks and tag share
-// (recs.js blendTaste). view (optional): the other filters; the taste then comes
-// from the own games that fit them (e.g. the chosen genre, any status), and the
-// top fifth is counted among the games the view shows. Fewer than 3 games that
-// say something within the filters → the whole own library's taste.
-// extra: more taste parts as weight maps (the Deals page's wishlist part).
-export function tasteContext(entries, pick = '', view = null, now = Date.now(), extra = []) {
+// Taste = own Steam games only (not family, not Epic), judged by separate
+// criteria (taste.js buildTaste). view (optional): the other filters; the taste
+// then comes from the own games that fit them (e.g. the chosen genre, any
+// status), and the top fifth is counted among the games the view shows. Fewer
+// than 3 liked games within the filters → the whole own library's taste.
+// opts: { wish, keys } for the Deals page (wishlist games; DEAL_CRITERIA).
+export function tasteContext(entries, pick = '', view = null, now = Date.now(), { wish = [], keys = CRITERIA } = {}) {
   const tp = TASTE_PICKS[pick];
-  const lead = tp ? tp.lead : BOTH_LEAD;
-  const off = TASTE_PARTS.filter(k => Array.isArray(view?.tasteOff) && view.tasteOff.includes(k));
-  // How much a game says about taste: the parts that are on, apart from tag share
-  // (every game has that). A disliked game says "not this".
-  const saidParts = tasteSignals(lead, now, off.length === TASTE_PARTS.length && !extra.length ? ['share'] : [...off, 'share']);
-  const said = saidParts.length ? (e => (lead(e) < 0 ? 0 : saidParts.reduce((s, f) => s + f(e), 0))) : (() => 1);
+  const liked = tp ? tp.liked : isLiked;
   const live = entries.filter(e => !e.deleted);
   // Taste comes from the person's own Steam library: not the family's games, not Epic.
   const own = live.filter(e => entryShelves(e).includes('steam'));
@@ -131,28 +123,18 @@ export function tasteContext(entries, pick = '', view = null, now = Date.now(), 
   if (view) {
     const srcView = { ...DEFAULT_VIEW, ...view, pick: 'all', shelves: SHELVES, status: 'all', favorite: false };
     const src = source.filter(e => matches(e, srcView, null));
-    // Too few games that say something within the filters (e.g. a rare genre): the whole library's taste is steadier.
-    if (src.filter(e => said(e) > 0).length >= MIN_TASTE_GAMES) source = src;
+    // Too few liked games within the filters (e.g. a rare genre): the whole library's taste is steadier.
+    if (src.filter(liked).length >= MIN_TASTE_GAMES) source = src;
   }
-  const parts = tasteParts(source, lead, now, off, extra);
-  const weights = combineParts(parts);
-  const memo = new Map();
-  const match = e => {
-    if (!memo.has(e.id)) memo.set(e.id, weights.size ? tagMatch(e.steam?.tagIds, weights) : 0);
-    return memo.get(e.id);
-  };
+  const taste = buildTaste(source, { liked, off: view?.tasteOff || [], keys, wish, now });
+  const match = taste.match;
   // The fifth is counted among the candidates: games already judged make the taste, they are not picked.
   const judged = tp?.judged || (() => false);
   const candView = view ? { ...DEFAULT_VIEW, ...view, pick: 'all' } : null;
-  const cands = live.filter(e => e.steam?.tagIds?.length && !judged(e) && (!candView || matches(e, candView, null)));
-  const scores = cands.map(match).filter(x => x > 0).sort((a, b) => b - a);
+  const scores = live.filter(e => e.steam?.tagIds?.length && !judged(e) && (!candView || matches(e, candView, null)))
+    .map(match).filter(x => x > 0).sort((a, b) => b - a);
   const cut = scores.length ? scores[Math.max(0, Math.ceil(scores.length * shareOf(view)) - 1)] : Infinity;
-  // Each part of the taste against the other candidates: [{ key, pct }], strongest first.
-  // ranker(ref): the same against other games (the Deals page's deals).
-  let rank = null;
-  const shares = e => (rank ||= partRanker(parts, cands.map(c => c.steam.tagIds)))(e.steam?.tagIds);
-  const ranker = ref => partRanker(parts, ref);
-  return { match, cut, source, weightOf: said, shares, ranker };
+  return { match, cut, explain: taste.explain };
 }
 const needsTaste = v => Boolean(TASTE_PICKS[pickOf(v)]) || SORTS.find(s => s.id === v.sort)?.taste;
 const contextFor = (entries, v) => (needsTaste(v) ? tasteContext(entries, pickOf(v), v) : null);
@@ -178,9 +160,10 @@ export function pickReason(entry, view, ctx = null, taste = false) {
   const out = { pick, p, n };
   // ctx (any taste) gives "similar to …" and shared genres, for every pick.
   if (ctx) {
-    if (TASTE_PICKS[pick] || taste) { out.match = Math.round(ctx.match(entry) * 100); out.shares = ctx.shares(entry); }
-    const like = entry.steam?.tagIds?.length
-      ? becauseOf(entry.steam, ctx.source.filter(e => e.id !== entry.id), 2, ctx.weightOf) : [];
+    const x = ctx.explain(entry);
+    if (TASTE_PICKS[pick] || taste) { out.match = Math.round(x.match * 100); out.parts = x.parts; }
+    // "Similar to": the closest liked games (else the closest wishlist games).
+    const like = (x.parts.find(p => p.key === 'like' && p.games?.length) || x.parts.find(p => p.key === 'wish' && p.games?.length))?.games || [];
     out.like = like.map(e => e.title);
     const mine = entryGenres(entry);
     out.genres = [...new Set(like.flatMap(e => [...entryGenres(e)]))].filter(g => mine.has(g)).slice(0, 3);

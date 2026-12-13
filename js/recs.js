@@ -100,84 +100,25 @@ export function reviewQuality(item) {
   return p * confidence;
 }
 
-// Library taste as Tavi asked (2026-12-13): four signals, each scaled to 0..1
-// over the tags and then averaged, so none dominates and each only lifts a tag:
-// the pick's lead (score or favourite; a low score pulls down), hours played,
-// games played in the last 4 weeks, and how common the tag is in the library.
-export const RECENT_DAYS = 28;
-const DAY_MS = 24 * 3600 * 1000;
-export const hoursSignal = e => { const h = (e.playtimeMinutes || 0) / 60; return h >= 1 ? Math.log2(1 + h) : 0; };
-export const recentSignal = (e, now) => (e.lastPlayed > 0 && now - e.lastPlayed <= RECENT_DAYS * DAY_MS ? 1 : 0);
-// The person can switch parts off (view.tasteOff); the rest share the weight. All off = all on.
-// The Deals page has a fifth part: like the Steam wishlist (DEAL_TASTE_PARTS).
-export const TASTE_PARTS = ['lead', 'hours', 'recent', 'share'];
-export const DEAL_TASTE_PARTS = [...TASTE_PARTS, 'wish'];
-export const sanitizeTasteOff = (off, parts = TASTE_PARTS) => {
-  const list = parts.filter(k => Array.isArray(off) && off.includes(k));
-  return list.length < parts.length ? list : [];
-};
-// off: parts switched off (raw: may be all of them when `extra` parts are on).
-export function tasteSignals(lead, now, off = []) {
-  const all = { lead, hours: hoursSignal, recent: e => recentSignal(e, now), share: () => 1 };
-  return TASTE_PARTS.filter(k => !off.includes(k)).map(k => all[k]);
-}
-// The taste's parts, each a weight map: [{ key, weights }].
-// extra: more parts, { key, weights } (the wishlist's tags on the Deals page).
-export function tasteParts(entries, lead, now = Date.now(), off = [], extra = []) {
-  const all = { lead, hours: hoursSignal, recent: e => recentSignal(e, now), share: () => 1 };
-  let keys = TASTE_PARTS.filter(k => !off.includes(k));
-  if (!keys.length && !extra.length) keys = [...TASTE_PARTS];
-  return [...keys.map(key => ({ key, weights: tasteWeights(entries, all[key]) })),
-    ...extra.map(x => (x instanceof Map ? { key: 'extra', weights: x } : x))];
-}
-// How much each part gave to one game's match, strongest first: [{ key, pct }]
-// (pct of all the parts' pull together; negative = it pulled down).
-export function partShares(tagIds, parts) {
-  const cs = parts.map(p => ({ key: p.key, c: tagScore(tagIds, p.weights) }));
-  const total = cs.reduce((s, x) => s + Math.abs(x.c), 0);
-  if (!total) return [];
-  return cs.filter(x => x.c).sort((a, b) => b.c - a.c).map(x => ({ key: x.key, pct: Math.round(x.c / total * 100) }));
-}
-// Each part ranked against the other games of the list: pct = share of those
-// games whose pull from this part is lower (92 = stronger than for 92% of them).
-// All parts come from the same library, so their raw shares of one game's match
-// are always alike; this shows what really sets the game apart. → tagIds →
-// [{ key, pct }], strongest first.
-export function partRanker(parts, refTagLists) {
-  const sorted = parts.map(p => refTagLists.map(tags => tagScore(tags, p.weights)).sort((a, b) => a - b));
-  return tagIds => parts.map((p, k) => {
-    const s = tagScore(tagIds, p.weights);
-    const arr = sorted[k];
-    let lo = 0, hi = arr.length;
-    while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] < s) lo = m + 1; else hi = m; }
-    return { key: p.key, pct: arr.length ? Math.round(lo / arr.length * 100) : 0, s };
-  }).filter(x => x.s > 0).sort((a, b) => b.pct - a.pct || b.s - a.s).map(({ key, pct }) => ({ key, pct }));
-}
-export function blendTaste(entries, lead, now = Date.now(), off = [], extra = []) {
-  return combineParts(tasteParts(entries, lead, now, off, extra));
-}
-export function combineParts(list) {
-  const parts = list.map(p => p.weights);
-  const sum = new Map();
-  for (const part of parts) for (const [tag, w] of part) sum.set(tag, (sum.get(tag) || 0) + w / parts.length);
-  const max = Math.max(0, ...sum.values());
-  const out = new Map();
-  if (!max) return out;
-  for (const [tag, v] of sum) out.set(tag, Math.round(v / max * 1000) / 1000);
-  return out;
-}
-
 // Up to `n` games of the list that are most like the candidate: "similar to …".
 // Closeness = cosine of the two games' tag vectors (strong tags count more,
 // generic ones less), so one loved game with many broad tags cannot be "like"
 // everything. How much a game is loved only breaks ties; it must be > 0.
 const MIN_LIKE = 0.3;
-const tagVector = tagIds => {
+export const tagVector = tagIds => {
   const v = new Map();
   (tagIds || []).slice(0, TAGS_PER_GAME).forEach((tag, i) => v.set(tag, decay(i) * (GENERIC_TAGS.has(tag) ? GENERIC_FACTOR : 1)));
   return v;
 };
 const norm = v => Math.sqrt([...v.values()].reduce((s, x) => s + x * x, 0));
+// Cosine of two tag vectors (0..1).
+export function cosine(a, b) {
+  const na = norm(a), nb = norm(b);
+  if (!na || !nb) return 0;
+  let dot = 0;
+  for (const [tag, x] of b) if (a.has(tag)) dot += x * a.get(tag);
+  return dot / (na * nb);
+}
 export function becauseOf(item, entries, n = 2, weightOf = gameWeight) {
   const a = tagVector(item.tagIds);
   const na = norm(a);
