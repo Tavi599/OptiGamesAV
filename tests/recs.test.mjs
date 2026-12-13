@@ -88,3 +88,13 @@ test('entryFromRec makes a valid "considering" Steam entry', () => {
   assert.equal(e.steam.deck, 3);
   assert.equal(e.steam.cover, 'steam/apps/1091500/a/library_capsule.jpg');
 });
+
+test('becauseOf: one top-rated game with broad tags is not "like" everything', () => {
+  // 1716 roguelike, 1695 open world, 122 RPG, 4182/492 generic.
+  const lib = [
+    game(1, 'Broad Ten', [4182, 492, 1716, 19, 21], { score: 10 }),
+    game(2, 'Open RPG', [1695, 122, 4182], { score: 8 }),
+  ];
+  assert.deepEqual(becauseOf(item(30, [1695, 122, 4182, 492]), lib).map(e => e.title), ['Open RPG']);
+  assert.deepEqual(becauseOf(item(31, [1716, 4182]), lib).map(e => e.title), ['Broad Ten']);
+});
