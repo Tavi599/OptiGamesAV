@@ -484,7 +484,24 @@ export const GENRE_NAMES = {
   story: ['Story rich', 'Сюжетна'], visualNovel: ['Visual novel', 'Візуальна новела'], cardGame: ['Card game', 'Карткова'],
   cityBuilder: ['City builder', 'Містобудування'], tactics: ['Tactics', 'Тактика'], coop: ['Co-op', 'Кооператив'],
   multiplayer: ['Multiplayer', 'Мультиплеєр'], casual: ['Casual', 'Казуальна'], indie: ['Indie', 'Інді'],
+  arcade: ['Arcade', 'Аркада'], soulslike: ['Souls-like', 'Соулслайк'], hackSlash: ['Hack and slash', 'Слешер'],
+  turnBased: ['Turn-based', 'Покрокова'], management: ['Management', 'Менеджмент'], towerDefense: ['Tower defense', 'Захист веж'],
+  boardGame: ['Board game', 'Настільна'], rhythm: ['Rhythm', 'Ритм-гра'], exploration: ['Exploration', 'Дослідження'],
+  crafting: ['Crafting', 'Крафт'], baseBuilding: ['Base building', 'Будівництво бази'], choices: ['Choices matter', 'Вибір має значення'],
+  pointClick: ['Point & click', 'Point & click'], mystery: ['Mystery / detective', 'Детектив'], walkingSim: ['Walking simulator', 'Симулятор ходьби'],
+  fantasy: ['Fantasy', 'Фентезі'], sciFi: ['Sci-fi', 'Наукова фантастика'], space: ['Space', 'Космос'],
+  postApocalyptic: ['Post-apocalyptic', 'Постапокаліпсис'], cyberpunk: ['Cyberpunk', 'Кіберпанк'], historical: ['Historical', 'Історична'],
+  war: ['War', 'Війна'], zombies: ['Zombies', 'Зомбі'], anime: ['Anime', 'Аніме'],
+  singleplayer: ['Singleplayer', 'Одиночна гра'], online: ['Online', 'Онлайн'], localCoop: ['Local co-op / split screen', 'Локальний кооператив'],
+  pvp: ['PvP', 'PvP'], cozy: ['Cozy / relaxing', 'Затишна'], funny: ['Funny', 'Смішна'], atmospheric: ['Atmospheric', 'Атмосферна'],
+  difficult: ['Difficult', 'Складна'], pixel: ['Pixel graphics', 'Піксельна графіка'], retro: ['Retro', 'Ретро'], freeToPlay: ['Free to play', 'Безкоштовна'],
 };
+
+export const GENRE_GROUP_NAMES = {
+  main: ['Genres', 'Жанри'], kind: ['Subgenres', 'Піджанри'], world: ['World & story', 'Світ і сюжет'],
+  setting: ['Setting', 'Сеттинг'], players: ['Players', 'Гравці'], mood: ['Style & mood', 'Стиль і настрій'],
+};
+export const genreGroupName = key => (GENRE_GROUP_NAMES[key] ? GENRE_GROUP_NAMES[key][current] : String(key));
 
 export const genreName = key => (GENRE_NAMES[key] ? GENRE_NAMES[key][current] : String(key));
 

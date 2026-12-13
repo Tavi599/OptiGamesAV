@@ -5,6 +5,7 @@ import { STATUSES, MARKS, SHELVES, DEFAULT_SHELVES } from './schema.js';
 import { genreName } from './i18n.js';
 import { hasMark } from './logic.js';
 import { tasteWeights, tagMatch } from './recs.js';
+import { entryGenres } from './genres.js';
 
 const byTitle = (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true });
 // Empty values (no score, never played) always go last, whatever the direction.
@@ -171,7 +172,8 @@ export function matches(entry, view, ctx = null) {
   if (DECK_KEYS.includes(v.deck) && deckKey(entry) !== v.deck) return false;
   if (UA_KEYS.includes(v.ua) && !uaMatches(entry, v.ua)) return false;
   // All chosen genres / marks must be present (narrowing, like the examples).
-  if (v.genres.some(g => !entry.genres.includes(g))) return false;
+  // A genre counts when the person picked it or the game's Steam tags say so (genres.js).
+  if (v.genres.length) { const has = entryGenres(entry); if (v.genres.some(g => !has.has(g))) return false; }
   if (v.marks.some(m => MARKS.includes(m) && !hasMark(entry, m))) return false;
   const q = v.q.trim().toLowerCase();
   if (q && !q.split(/\s+/).every(word => haystack(entry).includes(word))) return false;

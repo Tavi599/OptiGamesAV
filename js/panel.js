@@ -1,7 +1,8 @@
 // Game card: a side panel to add or edit one game. An existing game is saved
 // on every change (nothing to lose by closing); a new one is saved by "Done".
-import { t, genreName, getLang } from './i18n.js';
-import { STATUSES, MARKS, SOURCES, GENRES, SCORE_MAX } from './schema.js';
+import { t, genreName, genreGroupName, getLang } from './i18n.js';
+import { genreGroups } from './genres.js';
+import { STATUSES, MARKS, SOURCES, SCORE_MAX } from './schema.js';
 import { epicStoreUrl } from './epic.js';
 import { esc, fmtScore, toggleHalf, steamAppIdFrom, steamStoreUrl, LBK_CATALOG_URL, safeUrl, coverUrls, entryId, sanitize } from './logic.js';
 import { icon, openPanel, closePanel, coverImg, toast } from './ui.js';
@@ -188,7 +189,8 @@ export function openGame(id) {
         <input class="inp" id="f-fan" value="${esc(draft.uaFanTranslationUrl)}" placeholder="https://…" inputmode="url">` : ''}
 
       <span class="lbl">${esc(t('card.genres'))}</span>
-      <div class="chips wrapchips">${GENRES.map(g => `<button type="button" class="chip sm${draft.genres.includes(g) ? ' on' : ''}" data-genre="${g}" aria-pressed="${draft.genres.includes(g)}">${esc(genreName(g))}</button>`).join('')}</div>
+      ${genreGroups().map(gr => `<div class="genre-group"><span class="genre-group-name">${esc(genreGroupName(gr.id))}</span>
+        <div class="chips wrapchips">${gr.keys.map(g => `<button type="button" class="chip sm${draft.genres.includes(g) ? ' on' : ''}" data-genre="${g}" aria-pressed="${draft.genres.includes(g)}">${esc(genreName(g))}</button>`).join('')}</div></div>`).join('')}
 
       <label class="lbl" for="f-hours">${esc(t('card.hours'))}</label>
       <input class="inp short" id="f-hours" type="number" min="0" step="0.5" value="${draft.playtimeMinutes ? Math.round(draft.playtimeMinutes / 6) / 10 : ''}">

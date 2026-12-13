@@ -1,7 +1,8 @@
 // Library screen: toolbar (search, status, filters, sort) and the cover grid.
-import { t, genreName } from './i18n.js';
+import { t, genreName, genreGroupName } from './i18n.js';
 import { isEpicExclusive } from './epic.js';
-import { STATUSES, MARKS, GENRES, SHELVES, DEFAULT_SHELVES } from './schema.js';
+import { genreGroups } from './genres.js';
+import { STATUSES, MARKS, SHELVES, DEFAULT_SHELVES } from './schema.js';
 import { esc, fmtScore, fmtHours, coverUrls, hasMark, uaFileId } from './logic.js';
 import { SORTS, visibleGames, statusCounts, favoriteCount, PICKS, MIN_REVIEWS, RANGES, sanitizeRanges, shelfCounts, viewShelves, toggleShelf, entryShelves, showStoreBadges, isFiltered, DEFAULT_VIEW, DECK_KEYS, deckKey, UA_KEYS, UA_MARKS } from './filters.js';
 import { icon, coverImg, toast } from './ui.js';
@@ -157,7 +158,8 @@ export function renderLibrary(root) {
       ${[...DECK_KEYS].reverse().map(k => `<option value="${k}"${view.deck === k ? ' selected' : ''}>${esc(t('deck.cat.' + k))}</option>`).join('')}
     </select></label>
     <details class="dd genres-dd"><summary class="field">${esc(view.genres.length ? `${t('filter.genres')}: ${view.genres.map(genreName).join(', ')}` : t('filter.genres.any'))}</summary>
-      <div class="pop chips wrapchips">${GENRES.map(g => chip(view.genres.includes(g), `data-genre="${g}"`, genreName(g))).join('')}</div>
+      <div class="pop genre-pop">${genreGroups().map(gr => `<div class="genre-group"><span class="genre-group-name">${esc(genreGroupName(gr.id))}</span>
+        <div class="chips wrapchips">${gr.keys.map(g => chip(view.genres.includes(g), `data-genre="${g}"`, genreName(g))).join('')}</div></div>`).join('')}</div>
     </details>
     ${isFiltered(view) && !active ? `<button type="button" class="linkbtn" id="reset">${esc(t('lib.reset'))}</button>` : ''}
     ${canSave ? `<button type="button" class="btn sm" id="col-save">${esc(t('col.save'))}</button>
