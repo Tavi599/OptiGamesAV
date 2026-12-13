@@ -1,8 +1,9 @@
 // Library screen: toolbar (search, status, filters, sort) and the cover grid.
 import { t, genreName } from './i18n.js';
+import { isEpicExclusive } from './epic.js';
 import { STATUSES, MARKS, SOURCES, GENRES, SHELVES, DEFAULT_SHELVES } from './schema.js';
 import { esc, fmtScore, fmtHours, coverUrls, hasMark, uaFileId } from './logic.js';
-import { SORTS, visibleGames, statusCounts, favoriteCount, shelfCounts, viewShelves, toggleShelf, entryShelves, showStoreBadges, isFiltered, DEFAULT_VIEW, DECK_KEYS, deckKey, UA_KEYS, UA_MARKS } from './filters.js';
+import { SORTS, visibleGames, statusCounts, favoriteCount, PICKS, MIN_REVIEWS, shelfCounts, viewShelves, toggleShelf, entryShelves, showStoreBadges, isFiltered, DEFAULT_VIEW, DECK_KEYS, deckKey, UA_KEYS, UA_MARKS } from './filters.js';
 import { icon, coverImg, toast } from './ui.js';
 import { store } from './store.js';
 import { openGame } from './panel.js';
@@ -73,7 +74,8 @@ function card(e, stores = false) {
     <div class="cover">${coverImg(coverUrls(e), e.title)}
       ${e.score ? `<span class="score">${icon('star')}${esc(fmtScore(e.score))}</span>` : ''}
       <span class="badges">${stores ? storeBadges(e) : ''}${e.family ? `<span class="badge fam" title="${esc(t('family.badge.title'))}">${icon('family')}</span>` : ''}${e.favorite ? `<span class="badge fav" title="${esc(t('favorite'))}">${icon('bookmark')}</span>` : ''}${store.isRuDev(e.steamAppId, e) ? `<span class="badge ru" title="${esc(t('ru.title'))}">RU</span>` : ''}${deckBadge(e)}${markBadges(e)}</span>
-      ${e.steam?.reviewPercent ? `<span class="review rv-${reviewTone(e.steam.reviewPercent)}" title="${esc(t('review.' + e.steam.reviewScore))}">${e.steam.reviewPercent}%</span>` : ''}
+      ${e.steam?.reviewPercent ? `<span class="review rv-${reviewTone(e.steam.reviewPercent)}" title="${esc(t('review.' + e.steam.reviewScore))}">${e.steam.reviewPercent}%</span>`
+        : isEpicExclusive(e) ? `<span class="review rv-epic" title="${esc(t('epic.exclusive.hint'))}">${esc(t('epic.exclusive'))}</span>` : ''}
       ${hours ? `<span class="hours">${icon('clock')}${esc(hours)} ${esc(t('h'))}</span>` : ''}
     </div>
     <span class="tile-name"><i class="dot st-${e.status}"></i><span>${esc(e.title)}</span></span>
@@ -107,7 +109,7 @@ export function renderLibrary(root) {
   const active = store.settings.collections.find(c => sameView(c.view, view));
   const canSave = !active && isFiltered(view);
   const clean = store.settings.cleanCovers === true;
-  const extraFilters = view.marks.length + view.genres.length + (view.source !== 'all' ? 1 : 0) + (DECK_KEYS.includes(view.deck) ? 1 : 0) + (UA_KEYS.includes(view.ua) ? 1 : 0) + (shown.join() !== DEFAULT_SHELVES.join() ? 1 : 0);
+  const extraFilters = view.marks.length + view.genres.length + (view.source !== 'all' ? 1 : 0) + (DECK_KEYS.includes(view.deck) ? 1 : 0) + (UA_KEYS.includes(view.ua) ? 1 : 0) + (shown.join() !== DEFAULT_SHELVES.join() ? 1 : 0) + (PICKS.includes(view.pick) ? 1 : 0) + (MIN_REVIEWS.includes(view.minReview) ? 1 : 0);
   root.innerHTML = `
   ${active ? `<div class="colbar"><b>${esc(t('col.active', { name: active.name }))}</b><button type="button" class="linkbtn" id="col-close">${esc(t('col.close'))}</button></div>` : ''}
   <section class="toolbar">
@@ -125,6 +127,13 @@ export function renderLibrary(root) {
   </section>
   <section class="toolbar second${filtersOpen ? ' open' : ''}">
     ${familyChips}
+    <div class="chips pick-chips" role="group" aria-label="${esc(t('pick.title'))}">
+      ${PICKS.map(k => `<button type="button" class="chip${view.pick === k ? ' on' : ''}" data-pick="${k}" aria-pressed="${view.pick === k}" title="${esc(t('pick.' + k + '.hint'))}">${esc(t('pick.' + k))}</button>`).join('')}
+    </div>
+    <label class="field">${icon('star')}<select id="minrev" data-clear="${esc(t('filter.clear'))}" aria-label="${esc(t('filter.review'))}">
+      <option value="0">${esc(t('filter.review.any'))}</option>
+      ${MIN_REVIEWS.map(n => `<option value="${n}"${view.minReview === n ? ' selected' : ''}>${esc(t('filter.review.min', { n }))}</option>`).join('')}
+    </select></label>
     <div class="chips" role="group" aria-label="${esc(t('filter.marks'))}">
       ${MARKS.filter(m => !UA_MARKS.includes(m) || view.marks.includes(m)).map(m => chip(view.marks.includes(m), `data-mark="${m}"`, t('mark.' + m))).join('')}
     </div>
@@ -180,6 +189,11 @@ export function renderLibrary(root) {
   root.querySelector('#dir').onclick = () => store.setView({ dir: -view.dir });
   root.querySelector('#source').onchange = e => store.setView({ source: e.target.value });
   root.querySelector('#deck').onchange = e => store.setView({ deck: e.target.value });
+  root.querySelector('#minrev').onchange = e => store.setView({ minReview: Number(e.target.value) || 0 });
+  root.querySelectorAll('[data-pick]').forEach(b => {
+    // "Like my favourites" reads best closest-first.
+    b.onclick = () => store.setView(view.pick === b.dataset.pick ? { pick: 'all' } : { pick: b.dataset.pick, ...(b.dataset.pick === 'taste' ? { sort: 'match', dir: -1 } : {}) });
+  });
   root.querySelector('#ua').onchange = e => store.setView({ ua: e.target.value });
   const reset = root.querySelector('#reset');
   const colClose = root.querySelector('#col-close');

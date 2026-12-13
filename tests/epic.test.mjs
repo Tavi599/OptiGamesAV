@@ -145,3 +145,60 @@ test('Epic covers load a resized copy first, the original as fallback', async ()
   assert.equal(epicThumb(`${url}?x=1`), '');
   assert.deepEqual(coverUrls({ coverUrl: 'https://example.com/a.jpg' }), ['https://example.com/a.jpg']);
 });
+
+test('Steam lookup: queue, exact-title match, exclusives, twins folded', async () => {
+  const { steamLookupQueue, planSteamLookup, pickSteamMatch, isEpicExclusive, epicItemIds } = await import('../js/epic.js');
+  const NOW = Date.UTC(2026, 11, 13);
+  const list = [
+    sanitize({ id: 'custom:epickinglet', epicApp: 'Kinglet', title: 'Hades', source: 'epic' }),
+    sanitize({ id: 'custom:epicaw2', epicApp: 'aw2', title: 'Alan Wake 2', source: 'epic' }),
+    sanitize({ id: 'custom:epiccontrol', epicApp: 'control', title: 'Control Ultimate Edition', source: 'epic' }),
+    sanitize({ id: 'custom:epicdone', epicApp: 'done', title: 'Done', source: 'epic', steamAppId: 5 }),
+    sanitize({ id: 'steam:870780', title: 'CONTROL', source: 'steam' }),
+  ];
+  const queue = steamLookupQueue(list, NOW);
+  assert.deepEqual(queue.map(e => e.title), ['Hades', 'Alan Wake 2', 'Control Ultimate Edition']);
+  assert.equal(pickSteamMatch('Hades', [{ appId: 9, name: 'Hades II' }, { appId: 1145360, name: 'Hades' }]), 1145360);
+  const plan = planSteamLookup(list, queue, {
+    Hades: [{ appId: 1145360, name: 'Hades' }],
+    'Alan Wake 2': [{ appId: 108710, name: 'Alan Wake' }],
+    'Control Ultimate Edition': [{ appId: 870780, name: 'Control Ultimate Edition' }],
+  }, NOW);
+  assert.deepEqual(plan.meta, [
+    { id: 'custom:epickinglet', patch: { steamAppId: 1145360, steamLookupAt: NOW } },
+    { id: 'custom:epicaw2', patch: { steamLookupAt: NOW } },
+    { id: 'steam:870780', patch: { epicApp: 'control' } },
+  ]);
+  assert.deepEqual(plan.remove, ['custom:epiccontrol']);
+  // Steam did not answer: nothing decided.
+  assert.deepEqual(planSteamLookup(list, queue, { Hades: null }, NOW).meta, []);
+  const aw2 = sanitize({ ...list[1], steamLookupAt: NOW });
+  assert.equal(isEpicExclusive(aw2), true);
+  assert.equal(isEpicExclusive(list[0]), false);
+  assert.deepEqual(steamLookupQueue([aw2], NOW + 1), []);
+  assert.equal(steamLookupQueue([aw2], NOW + 31 * 864e5).length, 1);
+  assert.deepEqual(epicItemIds(list, NOW), [5]);
+  // An Epic game found on Steam stays on the Epic shelf only.
+  assert.deepEqual(entryShelves(sanitize({ ...list[0], steamAppId: 1145360 })), ['epic']);
+});
+
+test('picks: hidden gems, masterpieces, taste, minimum review', async () => {
+  const { visibleGames: vg, tasteContext } = await import('../js/filters.js');
+  const g = (id, title, steam, extra = {}) => sanitize({ id: `steam:${id}`, title, source: 'steam', steam, ...extra });
+  const list = [
+    g(1, 'Gem', { reviewPercent: 92, reviewCount: 800, tagIds: [1, 2] }),
+    g(2, 'Big', { reviewPercent: 95, reviewCount: 50000, tagIds: [3] }),
+    g(3, 'Meh', { reviewPercent: 60, reviewCount: 900, tagIds: [9] }),
+    g(4, 'Loved', { reviewPercent: 80, reviewCount: 100, tagIds: [1, 2] }, { score: 10 }),
+    g(5, 'Close', { reviewPercent: 75, reviewCount: 100, tagIds: [1, 2, 9] }),
+  ];
+  const names = view => vg(list, { ...view, sort: 'title', dir: 1 }).map(e => e.title);
+  assert.deepEqual(names({ pick: 'gems' }), ['Gem']);
+  assert.deepEqual(names({ pick: 'acclaimed' }), ['Big']);
+  assert.deepEqual(names({ minReview: 90 }), ['Big', 'Gem']);
+  // Taste comes from "Loved" (score 10): tags 1, 2. Loved itself is left out.
+  assert.deepEqual(names({ pick: 'taste' }), ['Gem']);
+  const ctx = tasteContext(list);
+  assert.ok(ctx.match(list[0]) > ctx.match(list[4]));
+  assert.deepEqual(vg(list, { sort: 'match', dir: -1 }).map(e => e.title).slice(0, 3), ['Gem', 'Loved', 'Close']);
+});

@@ -37,7 +37,7 @@ export function priorityPatches(entries, id, action) {
 // "Co-op to finish" = favourite + planned + genre co-op. It holds no games:
 // new games that fit appear in it by themselves.
 
-export const COLLECTION_KEYS = ['q', 'status', 'favorite', 'genres', 'marks', 'source', 'deck', 'ua', 'family', 'shelves', 'sort', 'dir'];
+export const COLLECTION_KEYS = ['q', 'status', 'favorite', 'genres', 'marks', 'source', 'deck', 'ua', 'family', 'shelves', 'pick', 'minReview', 'sort', 'dir'];
 const NAME_MAX = 60;
 export const MAX_COLLECTIONS = 50;
 
@@ -67,6 +67,8 @@ export function sanitizeCollection(raw) {
     deck: typeof v.deck === 'string' ? v.deck : 'all',
     ua: typeof v.ua === 'string' ? v.ua : 'all',
     family: typeof v.family === 'string' ? v.family : 'hide',
+    pick: typeof v.pick === 'string' ? v.pick : 'all',
+    minReview: Number.isInteger(v.minReview) ? v.minReview : 0,
     shelves: Array.isArray(v.shelves) ? v.shelves.filter(x => typeof x === 'string').slice(0, 10) : undefined,
     sort: typeof v.sort === 'string' ? v.sort : DEFAULT_VIEW.sort,
     dir: v.dir === 1 ? 1 : -1,

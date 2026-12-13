@@ -122,6 +122,8 @@ export function sanitize(raw) {
     family: raw.family === true,
     // Epic Games app name when the game is in the person's Epic library (epic.js); '' = not known there.
     epicApp: EPIC_APP_RE.test(raw.epicApp) ? raw.epicApp : '',
+    // Epic games: when the Steam store was searched for it (0 = never). Found → steamAppId.
+    steamLookupAt: time(raw.steamLookupAt),
     // "Game by Russian developers": '' = as the trusted Steam curators say (ru.js), 'yes' / 'no' = the person's word.
     ruMark: RU_MARKS.includes(raw.ruMark) ? raw.ruMark : '',
     score: clampScore(raw.score),

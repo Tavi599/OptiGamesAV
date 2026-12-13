@@ -12,7 +12,7 @@ import { renderDeals } from './dealsview.js';
 const ROUTES = { priority: renderPriority, collections: renderCollections, stats: renderStats, recs: renderRecs, deals: renderDeals };
 const route = () => (location.hash.replace(/^#\/?/, '') in ROUTES ? location.hash.replace(/^#\/?/, '') : 'library');
 const renderPage = () => (ROUTES[route()] || renderLibrary)(app);
-import { syncNow, startAutoSync, onSyncState, syncState, proxyReady, familyState, familyToken } from './steam.js';
+import { syncNow, startAutoSync, onSyncState, syncState, proxyReady, familyState, familyToken, epicSteamSync, epicSteamState } from './steam.js';
 import { tokenFromInput, tokenInfo } from './steamsync.js';
 import { parseEpicFiles, planEpicImport } from './epic.js';
 import { driveReady, driveState, onDriveState, driveAccount, driveSignedIn, signIn, signOut, syncDrive, startDriveSync } from './gdrive.js';
@@ -297,6 +297,7 @@ function renderEpicBox() {
   let status = '';
   if (r?.bad) status = `<p class="err">${esc(t('epic.bad'))}</p>`;
   else if (r) status = `<p class="small muted">${esc(t('epic.done', { n: r.added, d: r.dupes, k: r.known, time: fmtTime(r.at) }))}</p>`;
+  if (epicSteamState.busy) status += `<p class="small muted">${esc(t('epic.steamLookup', { n: epicSteamState.done, total: epicSteamState.total }))}</p>`;
   box.innerHTML = `<b>${esc(t('epic.title'))}</b>
     <span class="small"><b>${esc(t('epic.inHeroic'))}</b></span>
     <ol class="small">
@@ -339,6 +340,7 @@ function renderEpicBox() {
       epicResult = { added: plan.add.length, dupes: plan.dupes, known: plan.known, at: Date.now() };
       renderEpicBox();
       toast(t('epic.added', { n: plan.add.length }));
+      epicSteamSync();
     };
     input.click();
   };
@@ -373,6 +375,7 @@ onSyncState(st => {
   // The welcome card on an empty library shows the import progress.
   if (!store.list().length && route() === 'library') renderPage();
   renderFamilyBox();
+  renderEpicBox();
   // Only new games are worth a message; hour updates happen every sync.
   if (!st.busy && !st.error && st.result?.added) {
     toast(t('steam.result', st.result));

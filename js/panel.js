@@ -152,7 +152,7 @@ export function openGame(id) {
           <div class="seg">${SOURCES.map(s => `<button type="button" class="${draft.source === s ? 'on' : ''}" data-source="${s}">${esc(t('source.' + s))}</button>`).join('')}</div>
         </div>
       </div>
-      ${draft.source === 'steam' ? `
+      ${draft.source === 'steam' || (draft.source === 'epic' && existing) ? `
         <label class="lbl" for="f-steam">${esc(t('card.steam'))}</label>
         <input class="inp" id="f-steam" value="${draft.steamAppId || ''}" placeholder="${esc(t('card.steam.ph'))}" inputmode="url" ${existing && existing.id.startsWith('steam:') ? 'readonly' : ''}>` : ''}
       <label class="lbl" for="f-cover">${esc(t('card.cover'))}</label>
@@ -214,7 +214,8 @@ export function openGame(id) {
       const v = e.target.value.trim();
       const appId = steamAppIdFrom(v);
       if (v && !appId) { toast(t('card.steam.bad')); return; }
-      commit({ steamAppId: appId });
+      // A different Steam game: its store data is fetched again.
+      commit(appId === draft.steamAppId ? { steamAppId: appId } : { steamAppId: appId, steam: null, metaAt: 0, steamLookupAt: draft.steamLookupAt || Date.now() });
       render();
     };
     const lbk = $('#f-lbk');
