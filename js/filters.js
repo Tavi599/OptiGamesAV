@@ -4,7 +4,7 @@
 import { STATUSES, MARKS, SHELVES, DEFAULT_SHELVES } from './schema.js';
 import { genreName } from './i18n.js';
 import { hasMark } from './logic.js';
-import { tasteParts, combineParts, partShares, tasteSignals, TASTE_PARTS, tagMatch, becauseOf } from './recs.js';
+import { tasteParts, combineParts, partRanker, tasteSignals, TASTE_PARTS, tagMatch, becauseOf } from './recs.js';
 import { entryGenres } from './genres.js';
 
 const byTitle = (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true });
@@ -144,12 +144,15 @@ export function tasteContext(entries, pick = '', view = null, now = Date.now(), 
   // The fifth is counted among the candidates: games already judged make the taste, they are not picked.
   const judged = tp?.judged || (() => false);
   const candView = view ? { ...DEFAULT_VIEW, ...view, pick: 'all' } : null;
-  const scores = live.filter(e => e.steam?.tagIds?.length && !judged(e) && (!candView || matches(e, candView, null)))
-    .map(match).filter(x => x > 0).sort((a, b) => b - a);
+  const cands = live.filter(e => e.steam?.tagIds?.length && !judged(e) && (!candView || matches(e, candView, null)));
+  const scores = cands.map(match).filter(x => x > 0).sort((a, b) => b - a);
   const cut = scores.length ? scores[Math.max(0, Math.ceil(scores.length * shareOf(view)) - 1)] : Infinity;
-  // What each part of the taste gave to a game's match: [{ key, pct }], strongest first.
-  const shares = e => partShares(e.steam?.tagIds, parts);
-  return { match, cut, source, weightOf: said, shares };
+  // Each part of the taste against the other candidates: [{ key, pct }], strongest first.
+  // ranker(ref): the same against other games (the Deals page's deals).
+  let rank = null;
+  const shares = e => (rank ||= partRanker(parts, cands.map(c => c.steam.tagIds)))(e.steam?.tagIds);
+  const ranker = ref => partRanker(parts, ref);
+  return { match, cut, source, weightOf: said, shares, ranker };
 }
 const needsTaste = v => Boolean(TASTE_PICKS[pickOf(v)]) || SORTS.find(s => s.id === v.sort)?.taste;
 const contextFor = (entries, v) => (needsTaste(v) ? tasteContext(entries, pickOf(v), v) : null);

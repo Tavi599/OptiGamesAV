@@ -138,6 +138,21 @@ export function partShares(tagIds, parts) {
   if (!total) return [];
   return cs.filter(x => x.c).sort((a, b) => b.c - a.c).map(x => ({ key: x.key, pct: Math.round(x.c / total * 100) }));
 }
+// Each part ranked against the other games of the list: pct = share of those
+// games whose pull from this part is lower (92 = stronger than for 92% of them).
+// All parts come from the same library, so their raw shares of one game's match
+// are always alike; this shows what really sets the game apart. → tagIds →
+// [{ key, pct }], strongest first.
+export function partRanker(parts, refTagLists) {
+  const sorted = parts.map(p => refTagLists.map(tags => tagScore(tags, p.weights)).sort((a, b) => a - b));
+  return tagIds => parts.map((p, k) => {
+    const s = tagScore(tagIds, p.weights);
+    const arr = sorted[k];
+    let lo = 0, hi = arr.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] < s) lo = m + 1; else hi = m; }
+    return { key: p.key, pct: arr.length ? Math.round(lo / arr.length * 100) : 0, s };
+  }).filter(x => x.s > 0).sort((a, b) => b.pct - a.pct || b.s - a.s).map(({ key, pct }) => ({ key, pct }));
+}
 export function blendTaste(entries, lead, now = Date.now(), off = [], extra = []) {
   return combineParts(tasteParts(entries, lead, now, off, extra));
 }

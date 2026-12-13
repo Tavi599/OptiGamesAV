@@ -149,7 +149,7 @@ export function renderDeals(root) {
   const filtered = filterDeals(every, ui);
   // Picks: each chip's count follows the other filters.
   const wish = wishGames();
-  const opts = { genre: ui.genre, tasteOff: store.settings.view?.tasteOff || [] };
+  const opts = { genre: ui.genre, tasteOff: store.settings.view?.tasteOff || [], rows: filtered };
   const tastes = {};
   const tasteOf = p => (tastes[p] ||= dealTaste(p, store.list(), wish, opts));
   const base = () => filtered;

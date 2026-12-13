@@ -88,7 +88,7 @@ function card(e, stores = false, why = null) {
 // Taste parts, strongest first: "  • My scores — 46%". lead: the label of the lead part.
 export function partLines(shares, lead = 'lead') {
   if (!shares?.length) return [];
-  return [t('why.parts'), ...shares.map(x => `  • ${t('taste.' + (x.key === 'lead' ? lead : x.key))} — ${x.pct}%`)];
+  return [t('why.parts'), ...shares.map(x => `  • ${t('taste.' + (x.key === 'lead' ? lead : x.key))} — ${t('why.partPct', { p: x.pct })}`)];
 }
 
 // Under a pick, every tile says why it is there: a short line (seen on phones too)
