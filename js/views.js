@@ -312,6 +312,7 @@ function filterPanel(all, nv, shown, extra) {
 }
 
 export function renderLibrary(root) {
+  if (libMode() === 'overview' && store.list().length) { renderOverview(root); return; }
   const view = store.settings.view;
   const nv = normalizeView(view);
   const all = store.list();
@@ -333,6 +334,7 @@ export function renderLibrary(root) {
   root.innerHTML = `
   ${active ? `<div class="colbar"><b>${esc(t('col.active', { name: active.name }))}</b><button type="button" class="linkbtn" id="col-close">${esc(t('col.close'))}</button></div>` : ''}
   <section class="toolbar">
+    ${all.length ? modeSwitch('all') : ''}
     <label class="field search">${icon('search')}<input id="q" type="search" value="${esc(view.q)}" placeholder="${esc(t('search'))}" aria-label="${esc(t('search'))}"></label>
     <label class="field sortsel">${icon('sort')}<span class="sr">${esc(t('sort'))}</span><select id="sort">${sortOptions}</select></label>
     <button type="button" class="rb" id="dir" title="${esc(t('sort.dir'))}" aria-label="${esc(t('sort.dir'))}">${view.dir > 0 ? '↑' : '↓'}</button>
@@ -425,6 +427,7 @@ export function renderLibrary(root) {
     };
   }
   for (const id of ['#add', '#add2']) { const b = $(id); if (b) b.onclick = () => openGame(null); }
+  bindModes(root);
   bindTiles(root);
   // Esc closes the panel (only while the library is on screen and no game card is open).
   if (!keysBound) {
@@ -436,6 +439,84 @@ export function renderLibrary(root) {
       document.querySelector('#filt')?.focus();
     });
   }
+}
+
+// ---- Overview: the library as shelves of rows -----------------------------
+// Each row is a ready view; "All ›" opens the full grid with that view.
+// Rows follow the shown stores (shelves) and the taste settings; empty rows step aside.
+const OVERVIEW_ROWS = [
+  { id: 'playing', view: { status: 'playing', sort: 'lastPlayed', dir: -1 } },
+  { id: 'next', view: { pick: 'likeAny', sort: 'match', dir: -1 } },
+  { id: 'waiting', view: { status: 'planned', hours: ['never'], sort: 'added', dir: 1 } },
+  { id: 'gems', view: { pick: 'gems', sort: 'review', dir: -1 } },
+  { id: 'best', view: { scores: ['high'], sort: 'score', dir: -1 } },
+];
+const ROW_MAX = 12;
+export const libMode = () => (store.settings.libMode === 'all' ? 'all' : 'overview');
+const modeSwitch = mode => `<div class="modesw" role="group" aria-label="${esc(t('lib.mode'))}">
+  <button type="button" data-mode="overview" aria-pressed="${mode === 'overview'}"${mode === 'overview' ? ' class="on"' : ''}>${esc(t('lib.mode.overview'))}</button>
+  <button type="button" data-mode="all" aria-pressed="${mode === 'all'}"${mode === 'all' ? ' class="on"' : ''}>${esc(t('lib.mode.all'))}</button>
+</div>`;
+function bindModes(root) {
+  root.querySelectorAll('[data-mode]').forEach(b => { b.onclick = () => { store.setSetting('libMode', b.dataset.mode); renderLibrary(root); window.scrollTo(0, 0); }; });
+}
+
+function renderOverview(root) {
+  const view = store.settings.view;
+  const all = store.list();
+  const shelves = viewShelves(view);
+  const base = { ...DEFAULT_VIEW, shelves, tasteOff: view.tasteOff };
+  const own = visibleGames(all, { ...base, sort: 'title', dir: 1 });
+  const scored = own.filter(e => e.score);
+  const avg = scored.length ? scored.reduce((s, e) => s + e.score, 0) / scored.length : 0;
+  const nf = n => Number(n).toLocaleString(getLang() === 'uk' ? 'uk-UA' : 'en-GB');
+  const stat = (n, key, cls = '') => `<span class="ostat${cls ? ' ' + cls : ''}"><b>${esc(n)}</b> ${esc(t(key))}</span>`;
+  const rows = OVERVIEW_ROWS.map(r => {
+    const v = { ...base, ...r.view };
+    const games = visibleGames(all, v);
+    if (!games.length) return '';
+    const why = pickWhy(all, v);
+    return `<section class="orow">
+      <div class="orow-head"><h2>${esc(t('ov.' + r.id))}</h2><span class="muted">${esc(t('ov.' + r.id + '.sub'))}</span>
+        <button type="button" class="linkbtn" data-row="${r.id}">${esc(t('ov.all', { n: nf(games.length) }))}</button></div>
+      <div class="orow-list">${games.slice(0, ROW_MAX).map((e, i) => card(e, showStoreBadges(v), why(e, i))).join('')}</div>
+    </section>`;
+  }).join('');
+  root.innerHTML = `
+  <section class="toolbar ovbar">
+    ${modeSwitch('overview')}
+    <label class="field search">${icon('search')}<input id="q" type="search" value="" placeholder="${esc(t('search'))}" aria-label="${esc(t('search'))}"></label>
+    <button type="button" class="btn primary" id="add">${icon('plus')}<span class="add-label">${esc(t('add'))}</span></button>
+  </section>
+  <div class="ostats">
+    ${stat(nf(own.length), 'ov.games')}
+    ${stat(nf(own.filter(e => e.status === 'playing').length), 'ov.n.playing', 'st-playing')}
+    ${stat(nf(own.filter(e => e.status === 'planned').length), 'ov.n.planned', 'st-planned')}
+    ${stat(nf(own.filter(e => e.favorite).length), 'ov.favorites', 'fav')}
+    ${avg ? stat(fmtScore(Math.round(avg * 10) / 10), 'ov.avg') : ''}
+  </div>
+  ${rows || `<div class="empty"><p>${esc(t('lib.nothing'))}</p></div>`}`;
+  bindModes(root);
+  // Typing a search opens the full list with it.
+  const q = root.querySelector('#q');
+  q.oninput = () => {
+    store.setSetting('libMode', 'all');
+    store.settings.view.q = q.value;
+    store.setSetting('view', store.settings.view);
+    renderLibrary(root);
+    const n = root.querySelector('#q');
+    n.focus(); n.setSelectionRange(n.value.length, n.value.length);
+  };
+  root.querySelector('#add').onclick = () => openGame(null);
+  root.querySelectorAll('[data-row]').forEach(b => {
+    b.onclick = () => {
+      const r = OVERVIEW_ROWS.find(x => x.id === b.dataset.row);
+      store.setSetting('libMode', 'all');
+      store.setView({ ...DEFAULT_VIEW, shelves, tasteOff: view.tasteOff, ...r.view });
+      window.scrollTo(0, 0);
+    };
+  });
+  bindTiles(root);
 }
 
 // "Show more" under a pick: the next fifth of the closest games (taste picks) or looser
