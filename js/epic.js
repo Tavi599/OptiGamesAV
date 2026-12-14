@@ -23,6 +23,15 @@ const pickImage = (images, types) => {
 };
 const cleanUrl = url => (url && url !== 'fallback' ? safeUrl(url) : '');
 
+// Release date in Epic's catalog data: the earliest `releaseInfo[].dateAdded`,
+// else the catalog item's `creationDate`. ms, 0 = unknown.
+const MIN_DATE = Date.UTC(1975, 0, 1);
+function epicDate(meta) {
+  const ok = s => { const ms = typeof s === 'string' ? Date.parse(s) : NaN; return ms > MIN_DATE && ms < 4e12 ? ms : 0; };
+  const rel = (Array.isArray(meta?.releaseInfo) ? meta.releaseInfo : []).map(r => ok(r?.dateAdded)).filter(Boolean);
+  return rel.length ? Math.min(...rel) : ok(meta?.creationDate);
+}
+
 // One game record (Heroic or Legendary) → { appName, title, cover } or null
 // (DLC, add-ons, apps that are not games, broken records).
 function readGame(g) {
@@ -44,7 +53,7 @@ function readGame(g) {
     || cleanUrl(pickImage(images, ['DieselGameBoxTall', 'OfferImageTall', 'DieselStoreFrontTall']))
     || cleanUrl(g.art_cover)
     || cleanUrl(pickImage(images, ['DieselGameBox', 'OfferImageWide']));
-  return { appName, title, cover };
+  return { appName, title, cover, released: epicDate(meta) };
 }
 
 // Parsed JSON of one file → list of game records, or null if the file is not
@@ -125,19 +134,20 @@ export function planEpicImport(entries, games) {
       const patch = {};
       if (!cur.epicApp) patch.epicApp = g.appName;
       if (!cur.coverUrl && g.cover) patch.coverUrl = g.cover;
+      if (g.released && cur.epicReleased !== g.released) patch.epicReleased = g.released;
       if (Object.keys(patch).length) meta.push({ id, patch });
       continue;
     }
     if (free(twin)) {
       dupes++;
       marking.add(twin.id);
-      meta.push({ id: twin.id, patch: { epicApp: g.appName } });
+      meta.push({ id: twin.id, patch: { epicApp: g.appName, ...(g.released ? { epicReleased: g.released } : {}) } });
       continue;
     }
     // The title is on a card already (two Epic records with one title): one card.
     if (key && taken.has(key)) { dupes++; continue; }
     if (key) taken.add(key);
-    add.push({ id, source: 'epic', epicApp: g.appName, title: g.title, coverUrl: g.cover, status: 'planned', statusAuto: false });
+    add.push({ id, source: 'epic', epicApp: g.appName, title: g.title, coverUrl: g.cover, epicReleased: g.released || 0, status: 'planned', statusAuto: false });
   }
   return { add, meta, remove, dupes, known };
 }

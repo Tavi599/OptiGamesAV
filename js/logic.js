@@ -128,6 +128,8 @@ export function sanitize(raw) {
     epicApp: EPIC_APP_RE.test(raw.epicApp) ? raw.epicApp : '',
     // Epic games: when the Steam store was searched for it (0 = never). Found → steamAppId.
     steamLookupAt: time(raw.steamLookupAt),
+    // Epic games: release date from the Epic library file (ms; 0 = unknown). Steam's date wins when there is one.
+    epicReleased: Number.isFinite(raw.epicReleased) && raw.epicReleased > 0 && raw.epicReleased < 4e12 ? Math.round(raw.epicReleased) : 0,
     // "Game by Russian developers": '' = as the trusted Steam curators say (ru.js), 'yes' / 'no' = the person's word.
     ruMark: RU_MARKS.includes(raw.ruMark) ? raw.ruMark : '',
     score: clampScore(raw.score),
@@ -215,7 +217,7 @@ export function hasMark(entry, mark) {
 // copy wins. Deleted marks take part like any other edit.
 // Data from Steam (hours, store data) is dated by `metaAt`, not `updated`, so
 // the copy that lost on `updated` still gives its fresher Steam data.
-const STEAM_FIELDS = ['steam', 'playtimeMinutes', 'lastPlayed', 'metaAt'];
+const STEAM_FIELDS = ['steam', 'playtimeMinutes', 'lastPlayed', 'metaAt', 'epicReleased'];
 export function mergeEntry(local, incoming) {
   if (!local) return incoming;
   if (!incoming) return local;

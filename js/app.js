@@ -289,6 +289,8 @@ function renderFamilyBox() {
 // person set, and a game already in the list under the same title is skipped.
 const HEROIC_URL = 'https://heroicgameslauncher.com/';
 const HEROIC_DIR = '%APPDATA%\\heroic\\store_cache';
+// Legendary's per-game files: they carry release dates (Heroic's list file does not).
+const EPIC_META_DIR = '%APPDATA%\\heroic\\legendaryConfig\\legendary\\metadata';
 let epicResult = null; // null | { bad } | { added, dupes, known, at }
 function renderEpicBox() {
   const box = top.querySelector('#epic-box');
@@ -316,10 +318,18 @@ function renderEpicBox() {
       <button type="button" class="btn sm primary" id="epic-file">${icon('upload')}${esc(t('epic.choose'))}</button></div>
     <span class="small muted">${esc(HEROIC_DIR)}</span>
     ${status}
+    <span class="small"><b>${esc(t('epic.dates'))}</b></span>
+    <p class="small">${esc(t('epic.dates.how'))}</p>
+    <div class="row"><button type="button" class="btn sm" id="epic-copy-meta">${esc(t('epic.copyPath'))}</button></div>
+    <span class="small muted">${esc(EPIC_META_DIR)}</span>
     <p class="small muted">${esc(t('epic.hint'))}</p>`;
   box.querySelector('#epic-copy').onclick = () => {
     if (navigator.clipboard) navigator.clipboard.writeText(HEROIC_DIR).then(() => toast(t('epic.copied')), () => toast(HEROIC_DIR));
     else toast(HEROIC_DIR);
+  };
+  box.querySelector('#epic-copy-meta').onclick = () => {
+    if (navigator.clipboard) navigator.clipboard.writeText(EPIC_META_DIR).then(() => toast(t('epic.copied')), () => toast(EPIC_META_DIR));
+    else toast(EPIC_META_DIR);
   };
   box.querySelector('#epic-file').onclick = () => {
     const input = document.createElement('input');
