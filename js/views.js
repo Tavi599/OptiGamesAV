@@ -1,4 +1,5 @@
 // Library screen: toolbar (search, status, filters, sort) and the cover grid.
+import { chip, frow } from './fpanel.js';
 import { t, genreName, genreGroupName, getLang } from './i18n.js';
 import { isEpicExclusive } from './epic.js';
 import { CRITERIA, DEAL_CRITERIA, sanitizeTasteOff } from './taste.js';
@@ -193,8 +194,7 @@ function shelfSynced(x) {
   return ` title="${esc(at ? t('shelf.synced.' + x, { time: fmtDate(at) }) : t('shelf.never.' + x))}"`;
 }
 
-const chip = (on, attrs, label, count, cls = '') =>
-  `<button type="button" class="chip${on ? ' on' : ''}${!on && count === 0 ? ' zero' : ''}${cls ? ' ' + cls : ''}" ${attrs} aria-pressed="${on}">${esc(label)}${count !== undefined ? ` <small>${count}</small>` : ''}</button>`;
+// chip() comes from fpanel.js (shared with Recommendations and Deals).
 
 // The filter panel: a side panel on computers, a sheet from below on phones.
 // Kept open across redraws (every filter applies at once); its scroll survives them.
@@ -209,7 +209,7 @@ const reviewLabel = n => (n > 0 ? t('opt.review.min', { n }) : t('opt.review.bel
 const fmtRange = ([a, b]) => (a !== null && b !== null ? `${a}–${b}` : a !== null ? `≥ ${a}` : `≤ ${b}`);
 
 // Every active filter as a removable chip: { label, patch } (patch turns it off).
-function activeFilters(nv) {
+export function activeFilters(nv) {
   const out = [];
   const pick = nv.pick === 'taste' ? 'likeScore' : nv.pick;
   if (PICKS.includes(pick)) out.push({ label: `${t('grp.hints')}: ${t(isTastePick(pick) ? 'pick.taste.chip' : 'pick.' + pick)}`, patch: { pick: 'all', pickMore: 0 } });
@@ -230,6 +230,17 @@ function activeFilters(nv) {
   for (const m of nv.marks) out.push({ label: t('mark.' + m), patch: { marks: nv.marks.filter(x => x !== m) } });
   if (nv.source !== 'all') out.push({ label: t('source.' + nv.source), patch: { source: 'all' } });
   return out;
+}
+
+// Short text for a saved view (the "Collections" cards).
+export function describeView(view) {
+  const nv = normalizeView(view);
+  const parts = [];
+  if (nv.q) parts.push(`“${nv.q}”`);
+  if (nv.status && nv.status !== 'all') parts.push(t('status.' + nv.status));
+  if (nv.favorite) parts.push(t('favorite'));
+  parts.push(...activeFilters(nv).map(f => f.label));
+  return parts.length ? parts.join(' · ') : t('col.all');
 }
 
 // Genres most common among the games on the shown shelves (first row of the genre filter).
@@ -253,7 +264,7 @@ function shelfChips(all, nv, shelfN, both) {
     + (present.epic && present.steam ? chip(nv.both, 'data-both', t('opt.both'), both) : '');
 }
 
-const row = (label, body) => body ? `<div class="frow"><span class="frow-label">${esc(label)}</span><div class="chips">${body}</div></div>` : '';
+const row = frow;
 const group = (n, key, body) => `<section class="fgroup"><h3><span>${n}</span> · ${esc(t(key))}</h3>${body}</section>`;
 
 function filterPanel(all, nv, shown, extra) {
@@ -587,7 +598,7 @@ function bindKeys() {
   keysBound = true;
   document.addEventListener('keydown', e => {
     const app = document.querySelector('#app');
-    if (!app?.querySelector('.stabs, .ostats') || document.querySelector('#layer .panel') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (location.hash.replace(/^#\/?/, '').split('?')[0] || !app?.querySelector('.stabs, .ostats') || document.querySelector('#layer .panel') || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'Escape' && panelOpen) {
       panelOpen = false;
       renderLibrary(app);

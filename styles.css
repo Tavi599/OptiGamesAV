@@ -572,3 +572,9 @@ body.gated .tabs{display:none}
 @media (max-width:1099px){ .toolbar .add-label{display:none} }
 .yrange{display:flex; align-items:center; gap:8px; font-size:13px; font-weight:700; color:#C9CFD9}
 .yrange .inp{width:96px; height:38px}
+/* Recommendations and Deals share the library's look: one control row, tabs, filter panel */
+.wrap:has(> .grid),.wrap:has(> .grid.deals){max-width:2400px}
+.deal-taste{margin-top:10px}
+.deal-status{margin-top:10px}
+.tile-meta .mcut{color:var(--accent)}
+.toolbar .seg{flex:none}

@@ -8,7 +8,8 @@ import { priorityList, priorityPatches, collectionView } from './lists.js';
 import { icon, coverImg, toast } from './ui.js';
 import { store } from './store.js';
 import { openGame } from './panel.js';
-import { reviewTone } from './views.js';
+import { reviewTone, describeView } from './views.js';
+import { chip, fgroup, filterButton, activeRow, filterPanel, bindFilters, keepPanelScroll, registerPanelKeys } from './fpanel.js';
 import { DECK_KEYS } from './filters.js';
 import { SHELVES } from './schema.js';
 import { tasteWeights, seedSets, setsParam, rankRecs, sanitizeRecsView, entryFromRec, RECS_DECK, RECS_REVIEWS, RECS_SORTS, MIN_REVIEW_COUNT } from './recs.js';
@@ -64,7 +65,7 @@ export function renderCollections(root) {
       <button type="button" class="colopen" data-col="${esc(c.id)}">
         <span class="colcovers">${covers}</span>
         <b>${esc(c.name)}</b>
-        <span class="small muted">${esc(t('lib.count', { n: games.length }))} · ${esc(describe(c.view))}</span>
+        <span class="small muted">${esc(t('lib.count', { n: games.length }))} · ${esc(describeView(c.view))}</span>
       </button>
       <button type="button" class="rb sm coldel" data-del="${esc(c.id)}" title="${esc(t('col.delete'))}" aria-label="${esc(t('col.delete'))}">${icon('trash')}</button>
     </div>`;
@@ -88,19 +89,6 @@ export function renderCollections(root) {
       toast(t('col.deleted', { name: c.name }), { action: t('undo'), onAction: () => store.setCollections(before) });
     };
   });
-}
-
-// Short human description of a collection's filters.
-function describe(v) {
-  const parts = [];
-  if (v.favorite) parts.push(t('favorite'));
-  if (v.status !== 'all') parts.push(t('status.' + v.status));
-  parts.push(...v.genres.map(genreName));
-  parts.push(...v.marks.map(m => t('mark.' + m)));
-  if (v.source !== 'all') parts.push(t('source.' + v.source));
-  if (v.ua && v.ua !== 'all') parts.push(t('ua.' + v.ua));
-  if (v.q) parts.push(`“${v.q}”`);
-  return parts.length ? parts.join(', ') : t('col.all');
 }
 
 // "Statistics": numbers about the list. Bars lead to the library with that filter.
@@ -231,6 +219,25 @@ function recWhy({ item: it, because, match }, i, view) {
   return [...lines, '', t('recs.open')].join('\n');
 }
 
+// Line under the name, like library cards: reviews · price.
+function recMeta(it, price) {
+  const parts = [];
+  if (it.reviewPercent) parts.push(`<span class="rv-${reviewTone(it.reviewPercent)}" title="${esc(t('review.' + it.reviewScore) + ' · ' + t('recs.reviews', { n: it.reviewCount.toLocaleString(getLang() === 'uk' ? 'uk-UA' : 'en-GB') }))}">${it.reviewPercent}%</span>`);
+  if (price) parts.push(`<span>${it.discount ? `<b class="mcut">−${it.discount}%</b> ` : ''}${esc(price)}</span>`);
+  return parts.length ? `<span class="tile-meta">${parts.join('<i aria-hidden="true">·</i>')}</span>` : '';
+}
+
+let recPanel = false;
+registerPanelKeys('#recs', { isOpen: () => recPanel, setOpen: on => { recPanel = on; }, redraw: () => recRoot && renderRecs(recRoot) });
+
+function recActive(view, setView) {
+  const out = [];
+  if (view.deck !== 'all') out.push({ label: t('recs.deck.' + view.deck), unset: () => setView({ deck: 'all' }) });
+  if (view.minReview) out.push({ label: t('recs.minReview.n', { n: view.minReview }), unset: () => setView({ minReview: 0 }) });
+  if (view.ua) out.push({ label: t('mark.uaOfficial'), unset: () => setView({ ua: false }) });
+  return out;
+}
+
 function recCard(r, i, view) {
   const { item: it, because } = r;
   const deck = DECK_KEYS[it.deck] || 'unknown';
@@ -238,10 +245,9 @@ function recCard(r, i, view) {
   return `<div class="tile rec">
     <a class="cover" href="${esc(steamStoreUrl(it.appId))}" target="_blank" rel="noopener noreferrer" title="${esc(recWhy(r, i, view))}">${coverImg(recCovers(it), it.name)}
       <span class="badges">${deck !== 'unknown' ? `<span class="badge deck dk-${deck}" title="${esc('Steam Deck: ' + t('deck.cat.' + deck))}">${icon('deck')}</span>` : ''}${it.uaOfficial ? `<span class="badge mark-uaOfficial" title="${esc(t('mark.uaOfficial'))}">${esc(t('mark.uaOfficial.short'))}</span>` : ''}</span>
-      ${it.reviewPercent ? `<span class="review rv-${reviewTone(it.reviewPercent)}" title="${esc(t('review.' + it.reviewScore) + ' · ' + t('recs.reviews', { n: it.reviewCount.toLocaleString(getLang() === 'uk' ? 'uk-UA' : 'en-GB') }))}">${it.reviewPercent}%</span>` : ''}
-      ${price ? `<span class="hours price">${it.discount ? `<b>−${it.discount}%</b> ` : ''}${esc(price)}</span>` : ''}
     </a>
     <span class="tile-name"><span>${esc(it.name)}</span></span>
+    ${recMeta(it, price)}
     ${because.length ? `<span class="small muted rec-why">${esc(t('recs.because', { games: because.map(e => e.title).join(', ') }))}</span>` : ''}
     <span class="rec-btns">
       <button type="button" class="btn sm" data-add="${it.appId}" title="${esc(t('recs.add.title'))}">${icon('plus')}${esc(t('status.considering'))}</button>
@@ -260,9 +266,11 @@ export function renderRecs(root) {
   const cache = store.recsCache();
   const items = cache?.items || {};
   const list = sets.length ? rankRecs(items, all, view, { hidden: hiddenFromOffers }) : [];
-  const sel = (id, label, options) => `<label class="field"><span class="sr">${esc(label)}</span><select id="${id}" aria-label="${esc(label)}">${options}</select></label>`;
   const opt = (value, label, on) => `<option value="${esc(value)}"${on ? ' selected' : ''}>${esc(label)}</option>`;
 
+  const setView = patch => { store.setSetting('recsView', sanitizeRecsView({ ...view, ...patch })); renderRecs(root); };
+  const items0 = recActive(view, patch => store.setSetting('recsView', sanitizeRecsView({ ...view, ...patch })));
+  const restore = keepPanelScroll(root);
   let body;
   if (!proxyReady()) body = `<div class="empty"><p>${esc(t('steam.noProxy'))}</p></div>`;
   else if (!sets.length) body = `<div class="empty"><p>${esc(t('recs.noTaste'))}</p><a class="btn primary" href="#">${esc(t('nav.library'))}</a></div>`;
@@ -277,19 +285,25 @@ export function renderRecs(root) {
     <p class="muted small">${esc(t('recs.hint'))}</p>
   </section>
   ${sets.length && proxyReady() ? `<section class="toolbar">
-    ${sel('recs-deck', t('filter.deck'), RECS_DECK.map(k => opt(k, t('recs.deck.' + k), view.deck === k)).join(''))}
-    ${sel('recs-review', t('recs.minReview'), RECS_REVIEWS.map(n => opt(n, n ? t('recs.minReview.n', { n }) : t('recs.minReview.any'), view.minReview === n)).join(''))}
-    ${sel('recs-sort', t('sort'), RECS_SORTS.map(k => opt(k, t('recs.sort.' + k), view.sort === k)).join(''))}
-    <button type="button" class="chip${view.ua ? ' on' : ''}" id="recs-ua" aria-pressed="${view.ua}">${esc(t('mark.uaOfficial'))}</button>
-  </section>` : ''}
-  ${body}`;
+    <label class="field sortsel">${icon('sort')}<span class="sr">${esc(t('sort'))}</span><select id="recs-sort">${RECS_SORTS.map(k => opt(k, t('recs.sort.' + k), view.sort === k)).join('')}</select></label>
+    ${filterButton(recPanel, items0.length)}
+  </section>
+  ${activeRow(items0)}` : ''}
+  ${body}
+  ${recPanel && sets.length && proxyReady() ? filterPanel({ shown: list.length, canReset: items0.length > 0, body:
+    fgroup(1, t('filter.deck'), `<div class="chips">${RECS_DECK.map(k => chip(view.deck === k, `data-rdeck="${k}"`, t('recs.deck.' + k))).join('')}</div>`)
+    + fgroup(2, t('recs.minReview'), `<div class="chips">${RECS_REVIEWS.map(n => chip(view.minReview === n, `data-rrev="${n}"`, n ? t('recs.minReview.n', { n }) : t('recs.minReview.any'))).join('')}</div>`)
+    + fgroup(3, t('opt.uas'), `<div class="chips">${chip(view.ua, 'data-rua', t('mark.uaOfficial'))}</div>`) }) : ''}`;
+  restore();
 
-  const setView = patch => { store.setSetting('recsView', sanitizeRecsView({ ...view, ...patch })); renderRecs(root); };
   const q = s => root.querySelector(s);
-  if (q('#recs-deck')) q('#recs-deck').onchange = e => setView({ deck: e.target.value });
-  if (q('#recs-review')) q('#recs-review').onchange = e => setView({ minReview: Number(e.target.value) });
+  const redraw = () => renderRecs(root);
+  bindFilters(root, { open: recPanel, setOpen: on => { recPanel = on; }, items: items0, redraw,
+    reset: () => store.setSetting('recsView', sanitizeRecsView({ ...view, deck: 'all', minReview: 0, ua: false })) });
   if (q('#recs-sort')) q('#recs-sort').onchange = e => setView({ sort: e.target.value });
-  if (q('#recs-ua')) q('#recs-ua').onclick = () => setView({ ua: !view.ua });
+  root.querySelectorAll('[data-rdeck]').forEach(b => { b.onclick = () => setView({ deck: b.dataset.rdeck }); });
+  root.querySelectorAll('[data-rrev]').forEach(b => { b.onclick = () => setView({ minReview: Number(b.dataset.rrev) }); });
+  if (q('[data-rua]')) q('[data-rua]').onclick = () => setView({ ua: !view.ua });
   if (q('#recs-retry')) q('#recs-retry').onclick = () => { loadRecs(param, true); renderRecs(root); };
   root.querySelectorAll('[data-add]').forEach(b => {
     b.onclick = () => {
