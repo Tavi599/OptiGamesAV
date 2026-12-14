@@ -489,8 +489,7 @@ body.gated .tabs{display:none}
 /* the panel itself */
 .fpanel{position:fixed; z-index:40; right:0; top:var(--top-h); bottom:0; width:400px; max-width:100vw; display:flex; flex-direction:column; background:var(--bg2); border-left:1px solid var(--line2); box-shadow:var(--shadow)}
 .fscrim{display:none}
-@media (min-width:1100px){ .wrap:has(.fpanel){padding-right:432px} }
-@media (max-width:1099px){ .fscrim{display:block; position:fixed; inset:0; z-index:39; background:var(--scrim)} }
+@media (max-width:1359px){ .fscrim{display:block; position:fixed; inset:0; z-index:39; background:var(--scrim)} }
 .fhead{display:flex; align-items:center; gap:12px; padding:18px 20px 10px}
 .fhead h2{margin:0; flex:1; font-size:20px; font-weight:800}
 .fbody{flex:1; overflow-y:auto; overscroll-behavior:contain; padding:4px 20px 20px; display:flex; flex-direction:column; gap:16px}
@@ -563,3 +562,11 @@ body.gated .tabs{display:none}
   *,*::before,*::after{transition:none !important; animation:none !important; scroll-behavior:auto !important}
   .tile:hover .cover{transform:none}
 }
+/* Library on wide screens: the grid uses the width, the filter panel takes its own strip */
+.wrap:has(> .stabs),.wrap:has(> .ostats){max-width:2400px}
+.toolbar .field.search{flex:1 1 220px; min-width:160px; max-width:520px}
+@media (min-width:1360px){
+  .wrap:has(.fpanel){max-width:none; margin-right:400px; padding-right:32px}
+}
+@media (min-width:1360px) and (max-width:1700px){ .wrap:has(.fpanel) .add-label,.wrap:has(.fpanel) .ftoggle span{display:none} }
+@media (max-width:1099px){ .toolbar .add-label{display:none} }
