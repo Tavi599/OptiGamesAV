@@ -175,6 +175,8 @@ export const DICT = {
   'col.saved': ['Collection “{name}” saved', 'Добірку «{name}» збережено'],
   'col.filters': ['Filters', 'Фільтри'],
   'col.all': ['All games', 'Усі ігри'],
+  'col.new': ['New collection', 'Нова добірка'],
+  'col.new.hint': ['Pick filters in the library and press “+ Save current” in the filter panel.', 'Вибери фільтри в бібліотеці й натисни «+ Зберегти поточні» в панелі фільтрів.'],
   'filter.genres': ['Genres', 'Жанри'],
   'filter.genres.any': ['Any genre', 'Будь-який жанр'],
   'filter.marks': ['Marks', 'Позначки'],

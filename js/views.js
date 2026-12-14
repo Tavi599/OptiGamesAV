@@ -84,7 +84,7 @@ function tileMeta(e) {
 // Cover: my score on the left; on the right only what matters at a glance
 // (stores when both are shown, favourite, Russian developers, Ukrainian).
 // The status is the coloured strip at the bottom of the cover.
-function card(e, stores = false, why = null) {
+export function card(e, stores = false, why = null) {
   return `<button class="tile" type="button" data-open="${esc(e.id)}"${why ? ` title="${esc(why.full)}"` : ''}>
     <div class="cover">${coverImg(coverUrls(e), e.title)}
       ${e.score ? `<span class="score">${icon('star')}${esc(fmtScore(e.score))}</span>` : ''}
@@ -199,6 +199,8 @@ function shelfSynced(x) {
 // The filter panel: a side panel on computers, a sheet from below on phones.
 // Kept open across redraws (every filter applies at once); its scroll survives them.
 let panelOpen = false;
+// "New collection" on the Collections tab opens the library with the filter panel.
+export function openFiltersNext() { panelOpen = true; }
 let keysBound = false;
 
 // Views from before the panel carry the old Deck / UA menus and marks: the panel
@@ -233,15 +235,16 @@ export function activeFilters(nv) {
 }
 
 // Short text for a saved view (the "Collections" cards).
-export function describeView(view) {
+export function viewLabels(view) {
   const nv = normalizeView(view);
   const parts = [];
-  if (nv.q) parts.push(`“${nv.q}”`);
+  if (nv.q) parts.push(`«${nv.q}»`);
   if (nv.status && nv.status !== 'all') parts.push(t('status.' + nv.status));
   if (nv.favorite) parts.push(t('favorite'));
   parts.push(...activeFilters(nv).map(f => f.label));
-  return parts.length ? parts.join(' · ') : t('col.all');
+  return parts;
 }
+export const describeView = view => viewLabels(view).join(' · ') || t('col.all');
 
 // Genres most common among the games on the shown shelves (first row of the genre filter).
 function topGenres(all, view, n = 8) {

@@ -8,7 +8,7 @@ import { priorityList, priorityPatches, collectionView } from './lists.js';
 import { icon, coverImg, toast } from './ui.js';
 import { store } from './store.js';
 import { openGame } from './panel.js';
-import { reviewTone, describeView } from './views.js';
+import { reviewTone, viewLabels, card as gameCard, openFiltersNext } from './views.js';
 import { chip, fgroup, filterButton, activeRow, filterPanel, bindFilters, keepPanelScroll, registerPanelKeys } from './fpanel.js';
 import { DECK_KEYS } from './filters.js';
 import { SHELVES } from './schema.js';
@@ -17,39 +17,41 @@ import { entryGenres } from './genres.js';
 import { discover, proxyReady } from './steam.js';
 import { entryId, steamStoreUrl } from './logic.js';
 
+// "Priority": the play-next queue as covers, like the library; the place
+// number sits on the cover, moving buttons under it.
 export function renderPriority(root) {
   const list = priorityList(store.list());
+  const btn = (act, e, i, label, sym, off) => `<button type="button" class="rb sm" data-act="${act}" data-id="${esc(e.id)}" title="${esc(label)}" aria-label="${esc(label + ': ' + e.title)}"${off ? ' disabled' : ''}>${sym}</button>`;
   root.innerHTML = `
   <section class="page-head">
     <h1>${esc(t('prio.title'))} <small class="muted">${list.length}</small></h1>
     <p class="muted small">${esc(t('prio.hint'))}</p>
   </section>
-  ${list.length ? `<ol class="queue">${list.map((e, i) => {
-    const hours = fmtHours(e.playtimeMinutes);
-    return `<li class="qrow">
-      <span class="qnum">${i + 1}</span>
-      <button type="button" class="qopen" data-open="${esc(e.id)}">
-        <span class="qcover">${coverImg(coverUrls(e), e.title)}</span>
-        <span class="qtext"><b>${esc(e.title)}</b>
-          <span class="small muted"><i class="dot st-${e.status}"></i>${esc(t('status.' + e.status))}${hours ? ` · ${esc(hours)} ${esc(t('h'))}` : ''}${e.genres.length ? ` · ${esc(e.genres.slice(0, 3).map(genreName).join(', '))}` : ''}</span>
-        </span>
-      </button>
-      <span class="qbtns">
-        <button type="button" class="rb sm" data-act="top" data-id="${esc(e.id)}" title="${esc(t('prio.top'))}" aria-label="${esc(t('prio.top'))}" ${i === 0 ? 'disabled' : ''}>⤒</button>
-        <button type="button" class="rb sm" data-act="up" data-id="${esc(e.id)}" title="${esc(t('prio.up'))}" aria-label="${esc(t('prio.up'))}" ${i === 0 ? 'disabled' : ''}>↑</button>
-        <button type="button" class="rb sm" data-act="down" data-id="${esc(e.id)}" title="${esc(t('prio.down'))}" aria-label="${esc(t('prio.down'))}" ${i === list.length - 1 ? 'disabled' : ''}>↓</button>
-        <button type="button" class="rb sm" data-act="remove" data-id="${esc(e.id)}" title="${esc(t('prio.remove'))}" aria-label="${esc(t('prio.remove'))}">${icon('close')}</button>
+  ${list.length ? `<ol class="grid pgrid">${list.map((e, i) => `<li class="ptile${i === 0 ? ' next' : ''}">
+      <span class="prank" aria-hidden="true">${i + 1}</span>
+      ${gameCard(e)}
+      <span class="pbtns">
+        ${btn('top', e, i, t('prio.top'), '⤒', i === 0)}
+        ${btn('up', e, i, t('prio.up'), '↑', i === 0)}
+        ${btn('down', e, i, t('prio.down'), '↓', i === list.length - 1)}
+        ${btn('remove', e, i, t('prio.remove'), icon('close'), false)}
       </span>
-    </li>`;
-  }).join('')}</ol>`
-    : `<div class="empty"><p>${esc(t('prio.empty'))}</p></div>`}`;
+    </li>`).join('')}</ol>`
+    : `<div class="empty"><p>${esc(t('prio.empty'))}</p><a class="btn primary" href="#">${esc(t('nav.library'))}</a></div>`}`;
 
   root.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => openGame(b.dataset.open); });
   root.querySelectorAll('[data-act]').forEach(b => {
-    b.onclick = () => store.saveMany(priorityPatches(store.list(), b.dataset.id, b.dataset.act));
+    b.onclick = () => {
+      const { id, act } = b.dataset;
+      store.saveMany(priorityPatches(store.list(), id, act));
+      // Keep the keyboard on the same game after the redraw.
+      const again = root.querySelector(`[data-act="${act}"][data-id="${CSS.escape(id)}"]:not([disabled])`) || root.querySelector(`[data-open="${CSS.escape(id)}"]`);
+      again?.focus();
+    };
   });
 }
 
+// "Collections": saved filter sets as shelves of covers with their filters as tags.
 export function renderCollections(root) {
   const all = store.list();
   const cols = store.settings.collections;
@@ -58,24 +60,28 @@ export function renderCollections(root) {
     <h1>${esc(t('col.title'))} <small class="muted">${cols.length}</small></h1>
     <p class="muted small">${esc(t('col.hint'))}</p>
   </section>
-  ${cols.length ? `<div class="colgrid">${cols.map(c => {
+  <div class="colgrid">${cols.map(c => {
     const games = visibleGames(all, c.view);
-    const covers = games.slice(0, 4).map(e => `<span>${coverImg(coverUrls(e), e.title)}</span>`).join('');
+    const covers = games.slice(0, 4).map(e => `<span>${coverImg(coverUrls(e), e.title)}</span>`).join('') + '<span></span>'.repeat(Math.max(0, 4 - games.length));
+    const tags = viewLabels(c.view);
     return `<div class="colcard">
       <button type="button" class="colopen" data-col="${esc(c.id)}">
         <span class="colcovers">${covers}</span>
-        <b>${esc(c.name)}</b>
-        <span class="small muted">${esc(t('lib.count', { n: games.length }))} · ${esc(describeView(c.view))}</span>
+        <span class="colname"><b>${esc(c.name)}</b><small>${esc(t('lib.count', { n: games.length }))}</small></span>
+        <span class="coltags">${(tags.length ? tags : [t('col.all')]).slice(0, 6).map(x => `<i>${esc(x)}</i>`).join('')}${tags.length > 6 ? `<i>+${tags.length - 6}</i>` : ''}</span>
       </button>
-      <button type="button" class="rb sm coldel" data-del="${esc(c.id)}" title="${esc(t('col.delete'))}" aria-label="${esc(t('col.delete'))}">${icon('trash')}</button>
+      <button type="button" class="rb sm coldel" data-del="${esc(c.id)}" title="${esc(t('col.delete'))}" aria-label="${esc(t('col.delete') + ': ' + c.name)}">${icon('trash')}</button>
     </div>`;
-  }).join('')}</div>`
-    : `<div class="empty"><p>${esc(t('col.empty'))}</p><a class="btn primary" href="#">${esc(t('nav.library'))}</a></div>`}`;
+  }).join('')}
+    <a class="colnew" href="#" id="col-new">${icon('plus')}<b>${esc(t('col.new'))}</b><span class="small muted">${esc(t('col.new.hint'))}</span></a>
+  </div>`;
 
+  root.querySelector('#col-new').onclick = e => { e.preventDefault(); store.setSetting('libMode', 'all'); openFiltersNext(); location.hash = ''; };
   root.querySelectorAll('[data-col]').forEach(b => {
     b.onclick = () => {
       const c = store.settings.collections.find(x => x.id === b.dataset.col);
       if (!c) return;
+      store.setSetting('libMode', 'all');
       store.setView(collectionView(c.view));
       location.hash = '';
     };
@@ -115,6 +121,11 @@ export function renderStats(root) {
       <span class="srow-t">${esc(e.title)}</span><b>${esc(right)}</b></button></li>`;
   const card = (title, body, wide = false) => `<section class="scard${wide ? ' wide' : ''}"><h2>${esc(title)}</h2>${body}</section>`;
   const none = `<p class="muted small">${esc(t('stats.none'))}</p>`;
+  // Top games as a row of covers, like the library's overview.
+  const shelf = (key, games) => games.length ? `<section class="orow">
+      <div class="orow-head"><h2>${esc(t(key))}</h2></div>
+      <div class="orow-list">${games.map(e => gameCard(e)).join('')}</div>
+    </section>` : '';
   const genres = s.genres.slice(0, 12);
   const deckRows = [['verified', 3], ['playable', 2], ['unsupported', 1], ['unknown', 0]];
 
@@ -151,14 +162,14 @@ export function renderStats(root) {
     ${tile(t('favorite'), s.favorites)}
     ${tile(t('nav.priority'), s.queued)}
   </div>
+  ${recentCard()}
+  ${shelf('stats.topHours', s.topHours)}
+  ${shelf('stats.topScore', s.topScore)}
   <div class="sgrid">
-    ${recentCard()}
     ${card(t('card.status'), s.byStatus.map(r => bar(t('status.' + r.key), r.count, maxOf(s.byStatus),
       r.minutes ? `${hours(r.minutes)} ${t('h')}` : '', { status: r.key }, `<i class="dot st-${r.key}"></i>`)).join(''))}
     ${card(t('stats.scores'), s.scored ? `<div class="scols">${s.scores.slice().reverse().map(r =>
       bar(String(r.key), r.count, maxOf(s.scores), '', null)).join('')}</div>` : none)}
-    ${card(t('stats.topHours'), s.topHours.length ? `<ol class="slist">${s.topHours.map(e => gameRow(e, `${hours(e.playtimeMinutes)} ${t('h')}`)).join('')}</ol>` : none)}
-    ${card(t('stats.topScore'), s.topScore.length ? `<ol class="slist">${s.topScore.map(e => gameRow(e, fmtScore(e.score))).join('')}</ol>` : none)}
     ${card(t('stats.genres'), genres.length ? genres.map(r => bar(genreName(r.key), r.count, maxOf(genres),
       r.avgScore === null ? '' : `★ ${fmtScore(r.avgScore) || r.avgScore}`, { genres: [r.key] })).join('') : none)}
     ${card(t('stats.marks'), '<div class="swide">' +  s.marks.map(r => bar(t('mark.' + r.key), r.count, s.total, '', r.key === 'uaOfficial' ? { ua: 'official' } : r.key === 'uaFanTranslation' ? { ua: 'fan' } : { marks: [r.key] })).join('')
