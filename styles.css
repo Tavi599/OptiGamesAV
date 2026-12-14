@@ -607,3 +607,25 @@ body.gated .tabs{display:none}
 @media (max-width:640px){
   .pgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+/* Picker: tap covers to add or remove */
+.page-head .back{display:inline-flex; align-items:center; gap:4px; margin-bottom:6px; font-weight:700}
+.page-head .back .ic{width:16px; height:16px}
+.pickbar{position:sticky; top:var(--top-h); z-index:5; padding:10px 0; background:var(--bg); margin-top:0}
+.pickbar .field.search{flex:1 1 220px; max-width:520px}
+.pickn{color:var(--muted); font-weight:700; font-variant-numeric:tabular-nums}
+.pickbar #pick-done{margin-left:auto}
+.pickhint{margin:0 0 14px}
+.pickgrid{list-style:none; margin:0; padding:0}
+.pick{position:relative; min-width:0; display:flex; flex-direction:column}
+.pick > .tile{width:100%; flex:1}
+.pcheck{position:absolute; z-index:2; right:8px; top:8px; width:34px; height:34px; display:grid; place-items:center; border-radius:50%; background:rgba(6,8,12,.82); border:1.5px solid var(--line); color:var(--text); pointer-events:none}
+.pcheck .ic{width:18px; height:18px}
+.pick.on .pcheck{background:var(--accent); border-color:var(--accent); color:#06110e}
+.pick.on .cover{box-shadow:0 0 0 3px var(--accent)}
+.pick:not(.on) .cover img{opacity:.78}
+.pick .badges{display:none}
+.colrename{flex:0 1 240px}
+.colrename input{width:100%}
+.colnew input{width:100%; max-width:260px}
+.coltags.hand i{background:var(--surface2); color:var(--text)}
+@media (prefers-reduced-motion:no-preference){ .pick .cover{transition:box-shadow .12s} }

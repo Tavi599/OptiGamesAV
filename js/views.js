@@ -282,8 +282,8 @@ function filterPanel(all, nv, shown, extra) {
   const genreChips = [...new Set([...top, ...nv.genres])].map(g => chip(nv.genres.includes(g), `data-genre="${g}"`, genreName(g))).join('');
   const ranges = sanitizeRanges(nv.ranges);
   const nRanges = Object.keys(ranges).length;
-  const sets = store.settings.collections;
-  const active = sets.find(c => sameView(c.view, nv));
+  const sets = store.settings.collections.filter(c => !c.ids);
+  const active = sets.find(c => !c.ids && sameView(c.view, nv));
   const canSave = !active && isFiltered(nv);
   return `<div class="fscrim" data-fclose></div>
   <aside class="fpanel" id="fpanel" role="dialog" aria-modal="false" aria-labelledby="fpanel-h">
@@ -340,7 +340,7 @@ export function renderLibrary(root) {
   const why = pickWhy(all, view);
   const stores = showStoreBadges(view);
   const sortOptions = SORTS.map(s => `<option value="${s.id}"${s.id === view.sort ? ' selected' : ''}>${esc(t('sort.' + s.id))}</option>`).join('');
-  const active = store.settings.collections.find(c => sameView(c.view, view));
+  const active = store.settings.collections.find(c => !c.ids && sameView(c.view, view));
   const clean = store.settings.cleanCovers === true;
   const chipsOn = activeFilters(nv);
   const favN = favoriteCount(all, view);

@@ -4,7 +4,8 @@ import { esc, fmtHours, fmtScore, coverUrls } from './logic.js';
 import { computeStats, statGames } from './stats.js';
 import { playedIn } from './playlog.js';
 import { visibleGames } from './filters.js';
-import { priorityList, priorityPatches, collectionView } from './lists.js';
+import { priorityList, priorityPatches, collectionView, collectionGames, isHandList, toggleInList, newCollectionId } from './lists.js';
+import { pickerHtml, bindPicker, resetPicker } from './picker.js';
 import { icon, coverImg, toast } from './ui.js';
 import { store } from './store.js';
 import { openGame } from './panel.js';
@@ -18,27 +19,45 @@ import { discover, proxyReady } from './steam.js';
 import { entryId, steamStoreUrl } from './logic.js';
 
 // "Priority": the play-next queue as covers, like the library; the place
-// number sits on the cover, moving buttons under it.
+// number sits on the cover, moving buttons under it. "Add games" opens the
+// picker: a tap on a cover puts the game in the queue or takes it out.
+let prioPicking = false;
 export function renderPriority(root) {
-  const list = priorityList(store.list());
-  const btn = (act, e, i, label, sym, off) => `<button type="button" class="rb sm" data-act="${act}" data-id="${esc(e.id)}" title="${esc(label)}" aria-label="${esc(label + ': ' + e.title)}"${off ? ' disabled' : ''}>${sym}</button>`;
+  const all = store.list();
+  const list = priorityList(all);
+  if (prioPicking) {
+    root.innerHTML = `
+    <section class="page-head">
+      <button type="button" class="linkbtn back" id="pick-back">${icon('back')}${esc(t('prio.title'))}</button>
+      <h1>${esc(t('prio.add'))}</h1>
+    </section>
+    ${pickerHtml(all, e => e.priority > 0, list.length)}`;
+    const leave = () => { prioPicking = false; resetPicker(); renderPriority(root); };
+    root.querySelector('#pick-back').onclick = leave;
+    bindPicker(root, { all, isOn: e => e.priority > 0, done: leave,
+      toggle: id => { const e = store.get(id); store.saveMany(priorityPatches(store.list(), id, e?.priority > 0 ? 'remove' : 'add')); } });
+    return;
+  }
+  const btn = (act, e, label, sym, off) => `<button type="button" class="rb sm" data-act="${act}" data-id="${esc(e.id)}" title="${esc(label)}" aria-label="${esc(label + ': ' + e.title)}"${off ? ' disabled' : ''}>${sym}</button>`;
   root.innerHTML = `
   <section class="page-head">
     <h1>${esc(t('prio.title'))} <small class="muted">${list.length}</small></h1>
     <p class="muted small">${esc(t('prio.hint'))}</p>
   </section>
+  <section class="toolbar"><button type="button" class="btn primary" id="prio-add">${icon('plus')}${esc(t('prio.add'))}</button></section>
   ${list.length ? `<ol class="grid pgrid">${list.map((e, i) => `<li class="ptile${i === 0 ? ' next' : ''}">
       <span class="prank" aria-hidden="true">${i + 1}</span>
       ${gameCard(e)}
       <span class="pbtns">
-        ${btn('top', e, i, t('prio.top'), '⤒', i === 0)}
-        ${btn('up', e, i, t('prio.up'), '↑', i === 0)}
-        ${btn('down', e, i, t('prio.down'), '↓', i === list.length - 1)}
-        ${btn('remove', e, i, t('prio.remove'), icon('close'), false)}
+        ${btn('top', e, t('prio.top'), '⤒', i === 0)}
+        ${btn('up', e, t('prio.up'), '↑', i === 0)}
+        ${btn('down', e, t('prio.down'), '↓', i === list.length - 1)}
+        ${btn('remove', e, t('prio.remove'), icon('close'), false)}
       </span>
     </li>`).join('')}</ol>`
-    : `<div class="empty"><p>${esc(t('prio.empty'))}</p><a class="btn primary" href="#">${esc(t('nav.library'))}</a></div>`}`;
+    : `<div class="empty"><p>${esc(t('prio.empty'))}</p></div>`}`;
 
+  root.querySelector('#prio-add').onclick = () => { prioPicking = true; renderPriority(root); scrollTo(0, 0); };
   root.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => openGame(b.dataset.open); });
   root.querySelectorAll('[data-act]').forEach(b => {
     b.onclick = () => {
@@ -51,50 +70,99 @@ export function renderPriority(root) {
   });
 }
 
-// "Collections": saved filter sets as shelves of covers with their filters as tags.
+// "Collections": saved filter sets and hand-made lists, as shelves of covers.
+let colOpen = ''; // id of the hand-made list shown
+let colPicking = false;
 export function renderCollections(root) {
   const all = store.list();
   const cols = store.settings.collections;
+  const open = cols.find(c => c.id === colOpen && isHandList(c));
+  if (open) { renderHandList(root, all, open); return; }
+  colOpen = ''; colPicking = false;
   root.innerHTML = `
   <section class="page-head">
     <h1>${esc(t('col.title'))} <small class="muted">${cols.length}</small></h1>
-    <p class="muted small">${esc(t('col.hint'))}</p>
+    <p class="muted small">${esc(t('col.hint2'))}</p>
   </section>
   <div class="colgrid">${cols.map(c => {
-    const games = visibleGames(all, c.view);
+    const games = collectionGames(all, c);
     const covers = games.slice(0, 4).map(e => `<span>${coverImg(coverUrls(e), e.title)}</span>`).join('') + '<span></span>'.repeat(Math.max(0, 4 - games.length));
-    const tags = viewLabels(c.view);
+    const tags = isHandList(c) ? [t('col.handmade')] : viewLabels(c.view);
     return `<div class="colcard">
       <button type="button" class="colopen" data-col="${esc(c.id)}">
         <span class="colcovers">${covers}</span>
         <span class="colname"><b>${esc(c.name)}</b><small>${esc(t('lib.count', { n: games.length }))}</small></span>
-        <span class="coltags">${(tags.length ? tags : [t('col.all')]).slice(0, 6).map(x => `<i>${esc(x)}</i>`).join('')}${tags.length > 6 ? `<i>+${tags.length - 6}</i>` : ''}</span>
+        <span class="coltags${isHandList(c) ? ' hand' : ''}">${(tags.length ? tags : [t('col.all')]).slice(0, 6).map(x => `<i>${esc(x)}</i>`).join('')}${tags.length > 6 ? `<i>+${tags.length - 6}</i>` : ''}</span>
       </button>
       <button type="button" class="rb sm coldel" data-del="${esc(c.id)}" title="${esc(t('col.delete'))}" aria-label="${esc(t('col.delete') + ': ' + c.name)}">${icon('trash')}</button>
     </div>`;
   }).join('')}
-    <a class="colnew" href="#" id="col-new">${icon('plus')}<b>${esc(t('col.new'))}</b><span class="small muted">${esc(t('col.new.hint'))}</span></a>
+    <form class="colnew" id="col-new">
+      ${icon('plus')}<b>${esc(t('col.new'))}</b>
+      <input class="inp" id="col-new-name" maxlength="60" required placeholder="${esc(t('col.name.ph'))}" aria-label="${esc(t('col.name'))}">
+      <button type="submit" class="btn primary">${esc(t('col.pickGames'))}</button>
+      <a href="#" class="linkbtn small" id="col-new-filters">${esc(t('col.fromFilters'))}</a>
+    </form>
   </div>`;
 
-  root.querySelector('#col-new').onclick = e => { e.preventDefault(); store.setSetting('libMode', 'all'); openFiltersNext(); location.hash = ''; };
+  root.querySelector('#col-new').onsubmit = e => {
+    e.preventDefault();
+    const name = root.querySelector('#col-new-name').value.trim();
+    if (!name) return;
+    const c = { id: newCollectionId(), name, view: {}, ids: [] };
+    colOpen = c.id; colPicking = true;
+    store.setCollections([...store.settings.collections, c]);
+    scrollTo(0, 0);
+  };
+  root.querySelector('#col-new-filters').onclick = e => { e.preventDefault(); store.setSetting('libMode', 'all'); openFiltersNext(); location.hash = ''; };
   root.querySelectorAll('[data-col]').forEach(b => {
     b.onclick = () => {
       const c = store.settings.collections.find(x => x.id === b.dataset.col);
       if (!c) return;
+      if (isHandList(c)) { colOpen = c.id; colPicking = false; renderCollections(root); scrollTo(0, 0); return; }
       store.setSetting('libMode', 'all');
       store.setView(collectionView(c.view));
       location.hash = '';
     };
   });
-  root.querySelectorAll('[data-del]').forEach(b => {
-    b.onclick = () => {
-      const before = store.settings.collections;
-      const c = before.find(x => x.id === b.dataset.del);
-      if (!c) return;
-      store.setCollections(before.filter(x => x.id !== c.id));
-      toast(t('col.deleted', { name: c.name }), { action: t('undo'), onAction: () => store.setCollections(before) });
-    };
-  });
+  root.querySelectorAll('[data-del]').forEach(b => { b.onclick = () => deleteCollection(b.dataset.del); });
+}
+
+function deleteCollection(id) {
+  const before = store.settings.collections;
+  const c = before.find(x => x.id === id);
+  if (!c) return;
+  store.setCollections(before.filter(x => x.id !== c.id));
+  toast(t('col.deleted', { name: c.name }), { action: t('undo'), onAction: () => store.setCollections(before) });
+}
+
+// A hand-made list: its covers, or the picker to add and remove games.
+function renderHandList(root, all, c) {
+  const games = collectionGames(all, c);
+  const save = next => store.setCollections(store.settings.collections.map(x => (x.id === c.id ? next : x)));
+  const head = `<section class="page-head">
+      <button type="button" class="linkbtn back" id="col-back">${icon('back')}${esc(t('col.title'))}</button>
+      <h1>${esc(c.name)} <small class="muted">${games.length}</small></h1>
+    </section>`;
+  if (colPicking) {
+    const inList = new Set(c.ids);
+    root.innerHTML = head + pickerHtml(all, e => inList.has(e.id), games.length,
+      `<label class="field colrename"><span class="sr">${esc(t('col.name'))}</span><input id="col-name" maxlength="60" value="${esc(c.name)}" aria-label="${esc(t('col.name'))}"></label>`);
+    bindPicker(root, { all, isOn: e => inList.has(e.id), toggle: id => save(toggleInList(c, id)), done: () => { colPicking = false; renderCollections(root); } });
+    root.querySelector('#col-name').onchange = e => { const name = e.target.value.trim(); if (name) save({ ...c, name }); };
+  } else {
+    root.innerHTML = head + `
+    <section class="toolbar">
+      <button type="button" class="btn primary" id="col-edit">${icon('plus')}${esc(t('col.editGames'))}</button>
+      <button type="button" class="btn ghost" id="col-del">${icon('trash')}${esc(t('col.delete'))}</button>
+    </section>
+    ${games.length ? `<div class="grid">${games.map(e => gameCard(e)).join('')}</div>`
+      : `<div class="empty"><p>${esc(t('col.handEmpty'))}</p></div>`}`;
+    root.querySelector('#col-edit').onclick = () => { colPicking = true; renderCollections(root); };
+    root.querySelector('#col-del').onclick = () => { colOpen = ''; deleteCollection(c.id); };
+    root.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => openGame(b.dataset.open); });
+  }
+  root.querySelector('#col-back').onclick = () => { colOpen = ''; colPicking = false; resetPicker(); renderCollections(root); scrollTo(0, 0); };
 }
 
 // "Statistics": numbers about the list. Bars lead to the library with that filter.
