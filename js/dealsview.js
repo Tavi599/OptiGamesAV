@@ -8,6 +8,7 @@ import { icon, coverImg, toast } from './ui.js';
 import { store } from './store.js';
 import { openGame } from './panel.js';
 import { reviewTone, tasteTuner, bindTasteTuner, partLines } from './views.js';
+import { chip, frow, fgroup, filterButton, activeRow, filterPanel, bindFilters, keepPanelScroll, registerPanelKeys } from './fpanel.js';
 
 // Filters live for the session only.
 const ui = { show: 'all', from: 'all', sort: 'record', minCut: 0, genre: '', minReview: 0, ua: '', pick: 'all', pickMore: 0 };
@@ -89,7 +90,6 @@ function tile(r, w = null) {
     <a class="deal-link" href="${esc(safeUrl(steamStoreUrl(r.appId)))}" target="_blank" rel="noopener noreferrer" title="${esc(w ? w.full : t('deals.openSteam'))}">
       <div class="cover">${coverImg(covers, r.title)}
         <span class="cut">−${r.pct}%</span>
-        ${r.reviewPercent ? `<span class="review rv-${reviewTone(r.reviewPercent)}">${r.reviewPercent}%</span>` : ''}
         ${r.record || r.uaOfficial ? `<span class="badges">${r.record ? `<span class="badge rec-badge">${esc(t('deals.recordShort.' + r.record))}</span>` : ''}${r.uaOfficial ? `<span class="badge mark-uaOfficial" title="${esc(t(r.uaAudio ? 'card.uaAudio' : 'mark.uaOfficial'))}">UA</span>` : ''}</span>` : ''}
       </div>
       <span class="tile-name"><span>${esc(r.title)}</span></span>
@@ -126,11 +126,39 @@ function status(all) {
   return parts.join(' · ');
 }
 
-function moreBtn() {
+// One "Show more" button: first the next share of deals already found
+// (wider pick), then, once those run out, a search of further Steam sale pages.
+function moreBtn(canWiden) {
   const sale = store.dealsCache().sale;
-  if (!sale) return '';
-  if (sale.end || sale.pages >= SALE_MAX_PAGES) return `<p class="muted small deal-more">${esc(t('deals.noMore'))}</p>`;
-  return `<div class="deal-more"><button type="button" class="btn" id="deal-more" ${dealsState.busy ? 'disabled' : ''}>${esc(t(dealsState.busy ? 'deals.searching' : 'deals.more'))}</button></div>`;
+  const canSearch = sale && !sale.end && sale.pages < SALE_MAX_PAGES;
+  if (!canWiden && !canSearch) return sale ? `<p class="muted small deal-more">${esc(t('deals.noMore'))}</p>` : '';
+  const busy = !canWiden && dealsState.busy;
+  return `<div class="deal-more"><button type="button" class="btn" id="deal-more" ${busy ? 'disabled' : ''}>${esc(t(busy ? 'deals.searching' : 'deals.more'))}</button></div>`;
+}
+
+let panelOpen = false;
+registerPanelKeys('#deals', { isOpen: () => panelOpen, setOpen: on => { panelOpen = on; }, redraw: () => mountedRoot && renderDeals(mountedRoot) });
+
+function resetDealFilters() { Object.assign(ui, { from: 'all', minCut: 0, minReview: 0, ua: '', genre: '' }); }
+
+// Filters that narrow the list, as removable chips.
+function dealActive() {
+  const out = [];
+  if (ui.from !== 'all') out.push({ label: `${t('deals.fromLabel')}: ${t('deals.from.' + ui.from)}`, unset: () => { ui.from = 'all'; } });
+  if (ui.minCut) out.push({ label: t('deals.cutFrom', { n: ui.minCut }), unset: () => { ui.minCut = 0; } });
+  if (ui.minReview) out.push({ label: t('deals.reviewFrom', { n: ui.minReview }), unset: () => { ui.minReview = 0; } });
+  if (ui.ua) out.push({ label: t('deals.ua.' + ui.ua), unset: () => { ui.ua = ''; } });
+  if (ui.genre) out.push({ label: genreName(ui.genre), unset: () => { ui.genre = ''; } });
+  return out;
+}
+
+function dealPanelBody(genres) {
+  const opt = (key, value, label) => chip(ui[key] === value, `data-dset="${key}" data-val="${esc(String(value))}"`, label);
+  return fgroup(1, t('deals.fromLabel'), `<div class="chips">${DEAL_FROM.map(v => opt('from', v, t('deals.from.' + v))).join('')}</div>`)
+    + fgroup(2, t('deals.cutLabel'), `<div class="chips">${DEAL_CUTS.map(c => opt('minCut', c, c ? t('deals.cutFrom', { n: c }) : t('deals.cutAny'))).join('')}</div>`)
+    + fgroup(3, t('deals.gameLabel'), frow(t('deals.reviewLabel'), DEAL_REVIEWS.map(v => opt('minReview', v, v ? t('deals.reviewFrom', { n: v }) : t('deals.reviewAny'))).join(''))
+      + frow(t('deals.uaLabel'), DEAL_UA.map(v => opt('ua', v, t('deals.ua.' + (v || 'any')))).join(''))
+      + frow(t('deals.genreLabel'), [opt('genre', '', t('deals.genreAny')), ...genres.map(g => chip(ui.genre === g.genre, `data-dset="genre" data-val="${esc(g.genre)}"`, genreName(g.genre), g.count))].join('')));
 }
 
 export function renderDeals(root) {
@@ -159,66 +187,64 @@ export function renderDeals(root) {
   if (ui.sort === 'match') { const m = TASTE_PICKS.includes(ui.pick) ? taste : tasteOf('taste'); for (const r of picked) r.match = m.match(r); }
   const list = sortDeals(picked, ui.sort);
   const moreMax = dealPickMoreMax(ui.pick);
-  const morePick = moreMax && ui.pickMore < moreMax && pickDeals(base(ui.pick), ui.pick, taste, moreMax).length > list.length
-    ? `<div class="more-row"><button type="button" class="btn" id="deal-pick-more">${esc(t('pick.more'))}</button></div>` : '';
+  const canWiden = Boolean(moreMax && ui.pickMore < moreMax && pickDeals(base(ui.pick), ui.pick, taste, moreMax).length > list.length);
   const seg = (key, values, label) => `<div class="seg" role="group" aria-label="${esc(t(label))}">${values.map(v =>
     `<button type="button" data-${key}="${v}" class="${ui[key] === v ? 'on' : ''}" aria-pressed="${ui[key] === v}">${esc(t(`deals.${key}.${v}`))}</button>`).join('')}</div>`;
+  const items = dealActive();
+  const restore = keepPanelScroll(root);
   root.innerHTML = `
   <section class="page-head">
     <h1>${esc(t('nav.deals'))} <small class="muted">${list.length === every.length ? every.length : `${list.length} / ${every.length}`}</small></h1>
     <p class="muted small">${esc(t('deals.hint'))}</p>
   </section>
-  <div class="deal-bar">
+  <section class="toolbar">
     ${seg('show', DEAL_SHOW, 'deals.show')}
-    ${seg('from', DEAL_FROM, 'deals.fromLabel')}
-    <label class="field">${icon('sort')}<select id="deal-sort" aria-label="${esc(t('deals.sortLabel'))}">
+    <label class="field sortsel">${icon('sort')}<select id="deal-sort" aria-label="${esc(t('deals.sortLabel'))}">
       ${DEAL_SORTS.map(s => `<option value="${s}"${s === ui.sort ? ' selected' : ''}>${esc(t('deals.sort.' + s))}</option>`).join('')}
     </select></label>
-    <label class="field">${icon('filter')}<select id="deal-cut" aria-label="${esc(t('deals.cutLabel'))}">
-      ${DEAL_CUTS.map(c => `<option value="${c}"${c === ui.minCut ? ' selected' : ''}>${esc(c ? t('deals.cutFrom', { n: c }) : t('deals.cutAny'))}</option>`).join('')}
-    </select></label>
-    <label class="field"><select id="deal-review" aria-label="${esc(t('deals.reviewLabel'))}">
-      ${DEAL_REVIEWS.map(v => `<option value="${v}"${v === ui.minReview ? ' selected' : ''}>${esc(v ? t('deals.reviewFrom', { n: v }) : t('deals.reviewAny'))}</option>`).join('')}
-    </select></label>
-    <label class="field"><select id="deal-ua" aria-label="${esc(t('deals.uaLabel'))}">
-      ${DEAL_UA.map(v => `<option value="${v}"${v === ui.ua ? ' selected' : ''}>${esc(t('deals.ua.' + (v || 'any')))}</option>`).join('')}
-    </select></label>
-    <label class="field"><select id="deal-genre" aria-label="${esc(t('deals.genreLabel'))}">
-      <option value="">${esc(t('deals.genreAny'))}</option>
-      ${genres.map(g => `<option value="${esc(g.genre)}"${g.genre === ui.genre ? ' selected' : ''}>${esc(genreName(g.genre))} (${g.count})</option>`).join('')}
-    </select></label>
-    <div class="chips pick-chips" role="group" aria-label="${esc(t('pick.title'))}">
-      ${DEAL_PICKS.map(k => `<button type="button" class="chip${ui.pick === k ? ' on' : ''}" data-dpick="${k}" aria-pressed="${ui.pick === k}" title="${esc(t((k === 'taste' ? 'deals.pick.taste' : 'pick.' + k) + '.hint'))}">${esc(t(k === 'taste' ? 'deals.pick.taste' : 'pick.' + k))} <small>${pickN[k]}</small></button>`).join('')}
-    </div>
-    ${ui.pick === 'taste' || ui.sort === 'match' ? tasteTuner({ tasteOff: opts.tasteOff }, true) : ''}
-    <button type="button" class="btn sm ghost" id="deal-refresh" ${dealsState.busy ? 'disabled' : ''}>${esc(t('deals.refresh'))}</button>
+    ${filterButton(panelOpen, items.length)}
+    <button type="button" class="btn ghost" id="deal-refresh" ${dealsState.busy ? 'disabled' : ''}>${esc(t('deals.refresh'))}</button>
+  </section>
+  <div class="stabs" role="group" aria-label="${esc(t('pick.title'))}">
+    ${chip(ui.pick === 'all', 'data-dpick="all"', t('deals.from.all'), filtered.length, 'stab')}
+    ${DEAL_PICKS.map(k => chip(ui.pick === k, `data-dpick="${k}" title="${esc(t((k === 'taste' ? 'deals.pick.taste' : 'pick.' + k) + '.hint'))}"`, t(k === 'taste' ? 'deals.pick.taste' : 'pick.' + k), pickN[k], 'stab')).join('')}
   </div>
+  ${ui.pick === 'taste' || ui.sort === 'match' ? `<div class="deal-taste">${tasteTuner({ tasteOff: opts.tasteOff }, true)}</div>` : ''}
+  ${activeRow(items)}
   <p class="muted small deal-status" aria-live="polite">${esc(status({ watched }))}</p>
-  ${list.length ? `<div class="grid deals">${list.map((r, i) => tile(r, why(r, i, taste, tasteOf('taste')))).join('')}</div>${morePick}`
+  ${list.length ? `<div class="grid deals">${list.map((r, i) => tile(r, why(r, i, taste, tasteOf('taste')))).join('')}</div>`
     : `<div class="empty"><p>${esc(t(dealsState.busy ? 'deals.loading' : every.length ? 'deals.noneFiltered' : 'deals.none'))}</p></div>`}
-  ${moreBtn()}`;
+  ${moreBtn(canWiden)}
+  ${panelOpen ? filterPanel({ body: dealPanelBody(genres), shown: list.length, canReset: items.length > 0 }) : ''}`;
 
   root.querySelectorAll('[data-show]').forEach(b => { b.onclick = () => { ui.show = b.dataset.show; renderDeals(root); }; });
-  root.querySelectorAll('[data-from]').forEach(b => { b.onclick = () => { ui.from = b.dataset.from; renderDeals(root); }; });
-  root.querySelector('#deal-sort').onchange = e => { ui.sort = e.target.value; renderDeals(root); };
-  root.querySelector('#deal-cut').onchange = e => { ui.minCut = Number(e.target.value) || 0; renderDeals(root); };
-  root.querySelector('#deal-review').onchange = e => { ui.minReview = Number(e.target.value) || 0; renderDeals(root); };
-  root.querySelector('#deal-ua').onchange = e => { ui.ua = e.target.value; renderDeals(root); };
-  root.querySelector('#deal-genre').onchange = e => { ui.genre = e.target.value; renderDeals(root); };
+  restore();
+  const redraw = () => renderDeals(root);
+  bindFilters(root, { open: panelOpen, setOpen: on => { panelOpen = on; }, items, reset: resetDealFilters, redraw });
+  root.querySelector('#deal-sort').onchange = e => { ui.sort = e.target.value; redraw(); };
+  root.querySelectorAll('[data-dset]').forEach(b => {
+    b.onclick = () => {
+      const k = b.dataset.dset, raw = b.dataset.val;
+      const v = typeof ui[k] === 'number' ? Number(raw) || 0 : raw;
+      ui[k] = ui[k] === v ? (typeof ui[k] === 'number' ? 0 : k === 'from' ? 'all' : '') : v;
+      redraw();
+    };
+  });
   root.querySelectorAll('[data-dpick]').forEach(b => {
     b.onclick = () => {
       const k = b.dataset.dpick;
       ui.pickMore = 0;
-      if (ui.pick === k) ui.pick = 'all';
+      if (ui.pick === k || k === 'all') ui.pick = 'all';
       else { ui.pick = k; if (TASTE_PICKS.includes(k)) ui.sort = 'match'; }
       renderDeals(root);
     };
   });
-  const pickMore = root.querySelector('#deal-pick-more');
-  if (pickMore) pickMore.onclick = () => { ui.pickMore++; renderDeals(root); };
   bindTasteTuner(root);
   const more = root.querySelector('#deal-more');
-  if (more) more.onclick = () => moreDeals().then(n => { if (n === 0) toast(t('deals.noMore')); });
+  if (more) more.onclick = () => {
+    if (canWiden) { ui.pickMore++; renderDeals(root); return; }
+    moreDeals().then(n => { if (n === 0) toast(t('deals.noMore')); });
+  };
   root.querySelector('#deal-refresh').onclick = () => refreshDeals({ force: true });
   root.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => openGame(b.dataset.open); });
   root.querySelectorAll('[data-ignore]').forEach(b => {
