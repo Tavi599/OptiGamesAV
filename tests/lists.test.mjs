@@ -70,3 +70,16 @@ test('backup carries collections and old backups still load', () => {
   assert.equal(readBackup(JSON.parse(JSON.stringify(b))).length, 4);
   assert.equal(readBackup({ app: 'optigames-auto-vault', version: 2, entries: [{ id: 'steam:5', title: 'Old' }] })[0].priority, 0);
 });
+
+test('hand-made lists: picked games in order, toggled by tap, kept through sanitize', async () => {
+  const { sanitizeCollection, collectionGames, toggleInList, isHandList } = await import('../js/lists.js');
+  const c = sanitizeCollection({ id: 'cabcd1', name: 'Мій', ids: ['steam:2', 'steam:1', 'steam:2', 5] });
+  assert.deepEqual(c.ids, ['steam:2', 'steam:1']);
+  assert.equal(isHandList(c), true);
+  assert.equal(isHandList(sanitizeCollection({ id: 'cabcd2', name: 'Фільтри', view: {} })), false);
+  const entries = [{ id: 'steam:1', title: 'A' }, { id: 'steam:2', title: 'B' }, { id: 'steam:3', deleted: true }];
+  assert.deepEqual(collectionGames(entries, c).map(e => e.title), ['B', 'A']);
+  const more = toggleInList(toggleInList(c, 'steam:3'), 'steam:2');
+  assert.deepEqual(more.ids, ['steam:1', 'steam:3']);
+  assert.deepEqual(collectionGames(entries, more).map(e => e.title), ['A']);
+});

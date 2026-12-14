@@ -1,7 +1,7 @@
 // Personal lists on top of the library: the priority queue ("what to play
 // next", ordered by hand) and collections (saved sets of filters). Pure: no
 // DOM, no storage. Covered by tests/lists.test.mjs.
-import { DEFAULT_VIEW, viewShelves, sanitizeRanges, OPTION_GROUPS, ADDED_DAYS } from './filters.js';
+import { DEFAULT_VIEW, viewShelves, sanitizeRanges, OPTION_GROUPS, ADDED_DAYS, visibleGames } from './filters.js';
 
 // ---- Priority queue -------------------------------------------------------
 // An entry is in the queue when `priority` > 0; smaller number = play sooner.
@@ -78,7 +78,29 @@ export function sanitizeCollection(raw) {
     added: ADDED_DAYS.includes(v.added) ? v.added : 0,
     both: v.both === true,
   });
+  // A hand-made list: the games picked one by one (in the order added); its view is not used.
+  if (Array.isArray(raw.ids)) {
+    const ids = [...new Set(raw.ids.filter(x => typeof x === 'string' && x.length < 200))].slice(0, LIST_MAX);
+    return { id, name, view, ids };
+  }
   return { id, name, view };
+}
+
+export const LIST_MAX = 2000;
+export const isHandList = c => Array.isArray(c?.ids);
+
+// Games of a collection: a hand-made list in its order, else its saved filters.
+export function collectionGames(entries, c) {
+  if (!isHandList(c)) return visibleGames(entries, c.view);
+  const byId = new Map(entries.filter(e => !e.deleted).map(e => [e.id, e]));
+  return c.ids.map(id => byId.get(id)).filter(Boolean);
+}
+
+// Adds the game to a hand-made list, or takes it out when it is there.
+export function toggleInList(c, gameId) {
+  if (!isHandList(c)) return c;
+  const ids = c.ids.includes(gameId) ? c.ids.filter(x => x !== gameId) : [...c.ids, gameId].slice(0, LIST_MAX);
+  return { ...c, ids };
 }
 
 export const sanitizeCollections = list =>

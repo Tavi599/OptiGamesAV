@@ -14,7 +14,8 @@ import { GENRE_NAMES } from './i18n.js';
 // v9: status "completed" (set only by the person, never by Steam auto-status).
 // v10: uaFanYes (several found fan translations can be marked, not only one).
 // v11: epicReleased (release date from the Epic library file, for games Steam has no date for).
-export const SCHEMA_VERSION = 11;
+// v12: collections can be hand-made lists (`ids`: games picked one by one).
+export const SCHEMA_VERSION = 12;
 
 // Order = order of the chips in the game card and in the status filter.
 export const STATUSES = ['playing', 'planned', 'considering', 'completed', 'dropped'];
