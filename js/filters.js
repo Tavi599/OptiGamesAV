@@ -17,6 +17,10 @@ const numeric = (field, get = (e, f) => e[f]) => (a, b, dir, ctx) => {
   return (x - y) * dir || byTitle(a, b);
 };
 
+// Release date (ms, 0 = unknown): Steam's, else the one from the Epic library file.
+export const releasedAt = e => (e.steam?.released > 0 ? e.steam.released : e.epicReleased > 0 ? e.epicReleased : 0);
+const yearOf = e => (releasedAt(e) ? new Date(releasedAt(e)).getUTCFullYear() : null);
+
 export const SORTS = [
   { id: 'score', defaultDir: -1, cmp: numeric('score') },
   { id: 'title', defaultDir: 1, cmp: (a, b, dir) => byTitle(a, b) * dir },
@@ -26,7 +30,7 @@ export const SORTS = [
   { id: 'updated', defaultDir: -1, cmp: numeric('updated') },
   { id: 'review', defaultDir: -1, cmp: numeric('reviewPercent', (e, f) => e.steam?.[f]) },
   { id: 'reviewCount', defaultDir: -1, cmp: numeric('reviewCount', (e, f) => e.steam?.[f]) },
-  { id: 'released', defaultDir: -1, cmp: numeric('released', (e, f) => e.steam?.[f]) },
+  { id: 'released', defaultDir: -1, cmp: numeric('released', releasedAt) },
   // How close the game's Steam tags are to the person's taste (as on the Recommendations tab).
   { id: 'match', defaultDir: -1, taste: true, cmp: numeric('match', (e, f, ctx) => ctx?.match(e)) },
   // Verified → playable → unsupported; not checked by Steam goes last.
@@ -41,7 +45,7 @@ export const DEFAULT_VIEW = { q: '', status: 'all', favorite: false, genres: [],
 // "From – to" filters. A game with no such value (no Steam data, no score)
 // is left out while the range is set. Hours: 0 is a value (never played).
 export const RANGES = {
-  year: { get: e => (e.steam?.released > 0 ? new Date(e.steam.released).getUTCFullYear() : null), min: 1970, max: 2100, step: 1 },
+  year: { get: e => yearOf(e), min: 1970, max: 2100, step: 1 },
   review: { get: e => (e.steam?.reviewCount ? e.steam.reviewPercent : null), min: 0, max: 100, step: 1 },
   reviews: { get: e => (e.steam ? e.steam.reviewCount || 0 : null), min: 0, max: 1e9, step: 1 },
   hours: { get: e => (e.playtimeMinutes || 0) / 60, min: 0, max: 1e6, step: 1 },
@@ -202,7 +206,6 @@ export const deckKey = e => DECK_KEYS[e.steam?.deck || 0] || 'unknown';
 // Each group is a list of options; within a group the chosen options add up
 // ("RPG or roguelike" style: any of them), between groups they narrow.
 // Keys are data (saved views, collections): labels may change, keys may not.
-const yearOf = e => (e.steam?.released > 0 ? new Date(e.steam.released).getUTCFullYear() : null);
 const DAY = 864e5;
 export const OPTION_GROUPS = {
   scores: {
@@ -230,7 +233,7 @@ export const OPTION_GROUPS = {
     none: e => uaMatches(e, 'none'),
   },
   years: {
-    new: (e, now) => e.steam?.released > 0 && e.steam.released >= now - 730 * DAY,
+    new: (e, now) => releasedAt(e) >= now - 730 * DAY && releasedAt(e) > 0,
     since2015: e => yearOf(e) >= 2015,
     before2010: e => yearOf(e) !== null && yearOf(e) < 2010,
     // No release date: Epic-only games, games without a Steam page, or store data not fetched yet.

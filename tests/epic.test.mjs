@@ -354,3 +354,26 @@ test('taste criteria can be switched off; the explanation lists them strongest f
   assert.deepEqual(sanitizeTasteOff(['like', 'genres', 'recent', 'reviews', 'dislike']), []);
   assert.deepEqual(sanitizeTasteOff(['x', 'recent']), ['recent']);
 });
+
+const titles = list => list.map(e => e.title);
+test('Epic release date: earliest releaseInfo date, else creationDate; kept for filters and re-import', () => {
+  const file = JSON.stringify([
+    { app_name: 'Fortnite1', app_title: 'Epic Only', metadata: { categories: [{ path: 'games' }], creationDate: '2017-01-01T00:00:00.000Z',
+      releaseInfo: [{ dateAdded: '2019-08-20T15:00:00.000Z' }, { dateAdded: '2018-03-01T00:00:00.000Z' }] } },
+    { app_name: 'Other2', app_title: 'Second', metadata: { categories: [{ path: 'games' }], creationDate: '2021-05-05T00:00:00.000Z' } },
+    { app_name: 'Bad3', app_title: 'Third', metadata: { categories: [{ path: 'games' }], creationDate: 'nonsense' } },
+  ]);
+  const { games } = parseEpicFiles([file]);
+  assert.deepEqual(games.map(g => g.released), [Date.UTC(2018, 2, 1), Date.UTC(2021, 4, 5), 0]);
+  const plan = planEpicImport([], games);
+  const e = sanitize(plan.add[0]);
+  assert.equal(e.epicReleased, Date.UTC(2018, 2, 1));
+  assert.deepEqual(titles(visibleGames(plan.add.map(sanitize), { shelves: ['epic'], years: ['unknown'], sort: 'title', dir: 1 })), ['Third']);
+  assert.deepEqual(titles(visibleGames(plan.add.map(sanitize), { shelves: ['epic'], ranges: { year: [2018, 2018] }, sort: 'title', dir: 1 })), ['Epic Only']);
+  // A card imported before dates existed gets its date on the next import.
+  const old = sanitize({ ...plan.add[0], epicReleased: 0, updated: 5 });
+  assert.deepEqual(planEpicImport([old], games.slice(0, 1)).meta, [{ id: old.id, patch: { epicReleased: Date.UTC(2018, 2, 1) } }]);
+  // Steam's date wins over Epic's.
+  const both = sanitize({ ...plan.add[0], steam: { released: Date.UTC(2015, 0, 1) } });
+  assert.deepEqual(titles(visibleGames([both], { shelves: ['epic'], ranges: { year: [2015, 2015] } })), ['Epic Only']);
+});
