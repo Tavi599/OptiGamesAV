@@ -233,6 +233,8 @@ export const OPTION_GROUPS = {
     new: (e, now) => e.steam?.released > 0 && e.steam.released >= now - 730 * DAY,
     since2015: e => yearOf(e) >= 2015,
     before2010: e => yearOf(e) !== null && yearOf(e) < 2010,
+    // No release date: Epic-only games, games without a Steam page, or store data not fetched yet.
+    unknown: e => yearOf(e) === null,
   },
   pop: {
     niche: e => e.steam?.reviewCount > 0 && e.steam.reviewCount < 3000,

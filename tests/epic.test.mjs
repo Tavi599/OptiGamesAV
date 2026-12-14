@@ -178,6 +178,14 @@ test('Steam lookup: queue, exact-title match, exclusives, twins folded', async (
   assert.deepEqual(steamLookupQueue([aw2], NOW + 1), []);
   assert.equal(steamLookupQueue([aw2], NOW + 31 * 864e5).length, 1);
   assert.deepEqual(epicItemIds(list, NOW), [5]);
+  const { extraItemIds } = await import('../js/epic.js');
+  const fam = [
+    { id: 'steam:7', steamAppId: 7, family: true, source: 'steam', metaAt: NOW, steam: { reviewPercent: 90 } },
+    { id: 'steam:8', steamAppId: 8, family: true, source: 'steam', metaAt: NOW, steam: { released: 1 } },
+    { id: 'steam:9', steamAppId: 9, source: 'steam', metaAt: 0 },
+    { id: 'custom:x', steamAppId: 10, source: 'other', metaAt: 0 },
+  ];
+  assert.deepEqual(extraItemIds(fam, NOW), [7, 10]);
   // An Epic game found on Steam stays on the Epic shelf only.
   assert.deepEqual(entryShelves(sanitize({ ...list[0], steamAppId: 1145360 })), ['epic']);
 });

@@ -494,6 +494,8 @@ export const DICT = {
   'opt.years.new': ['New (last 2 years)', 'Нові (за 2 роки)'],
   'opt.years.since2015': ['2015 and later', '2015 і новіші'],
   'opt.years.before2010': ['Before 2010', 'До 2010'],
+  'opt.years.range': ['Years', 'Роки'],
+  'opt.years.unknown': ['Date unknown', 'Дата невідома'],
   'opt.review.min': ['{n}%+', '{n}%+'],
   'opt.review.below': ['up to {n}%', 'до {n}%'],
   'opt.pop': ['Popularity', 'Популярність'],

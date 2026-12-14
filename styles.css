@@ -570,3 +570,5 @@ body.gated .tabs{display:none}
 }
 @media (min-width:1360px) and (max-width:1700px){ .wrap:has(.fpanel) .add-label,.wrap:has(.fpanel) .ftoggle span{display:none} }
 @media (max-width:1099px){ .toolbar .add-label{display:none} }
+.yrange{display:flex; align-items:center; gap:8px; font-size:13px; font-weight:700; color:#C9CFD9}
+.yrange .inp{width:96px; height:38px}

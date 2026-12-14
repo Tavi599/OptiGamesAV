@@ -3,7 +3,7 @@
 // SYNC_EVERY while the app is open, and when the tab comes back after a while.
 import { PROXY_URL, SYNC_EVERY } from './config.js';
 import { planSync, planFamilySync, idsNeedingItems, tokenInfo, uaCheckQueue, uaCheckPatch, kuliPatches, itemPatches } from './steamsync.js';
-import { steamLookupQueue, planSteamLookup, epicItemIds } from './epic.js';
+import { steamLookupQueue, planSteamLookup, epicItemIds, extraItemIds } from './epic.js';
 import { store } from './store.js';
 import { RU_CURATORS, buildRuIndex } from './ru.js';
 
@@ -169,7 +169,7 @@ export async function epicSteamSync() {
       notify();
       if (i + SEARCH_BATCH < queue.length) await new Promise(r => setTimeout(r, SEARCH_PAUSE));
     }
-    const ids = epicItemIds(store.all(), Date.now());
+    const ids = [...new Set([...epicItemIds(store.all(), Date.now()), ...extraItemIds(store.all(), Date.now())])];
     for (let i = 0; i < ids.length; i += BATCH) {
       const part = await getJson(`/items?ids=${ids.slice(i, i + BATCH).join(',')}`);
       store.applySteam({ meta: itemPatches(store.all(), part.items || {}) });

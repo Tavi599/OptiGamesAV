@@ -195,5 +195,14 @@ export function epicItemIds(entries, now) {
   return [...new Set(entries.filter(e => isEpicOnly(e) && e.steamAppId && (!e.steam || !e.metaAt || e.steam.released === undefined || now - e.metaAt > ITEMS_AGAIN)).map(e => e.steamAppId))];
 }
 
+// App ids of the other games with a Steam page whose store data is missing or a
+// week old: family games (their list needs a day-long token, their store data
+// does not) and games added by hand with a Steam link. Own Steam games are
+// refreshed by the Steam sync, Epic games by epicItemIds.
+export function extraItemIds(entries, now) {
+  return [...new Set(entries.filter(e => e && !e.deleted && e.steamAppId && (e.family || (e.source !== 'steam' && !isEpicOnly(e)))
+    && (!e.steam || !e.metaAt || e.steam.released === undefined || now - e.metaAt > ITEMS_AGAIN)).map(e => e.steamAppId))];
+}
+
 // Epic store search for a game (the export has no reliable store page link).
 export const epicStoreUrl = title => (title ? `https://store.epicgames.com/browse?q=${encodeURIComponent(title)}&sortBy=relevancy&sortDir=DESC&count=40` : '');
