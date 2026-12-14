@@ -297,11 +297,15 @@ function filterPanel(all, nv, shown, extra) {
           <div class="chips">${gr.keys.map(g => chip(nv.genres.includes(g), `data-genre="${g}"`, genreName(g))).join('')}</div></div>`).join('')}
           <p class="small muted">${esc(t('opt.genres.hint'))}</p></details>
         ${row(t('opt.years'), opts('years'))}
+        <div class="yrange"><span>${esc(t('opt.years.range'))}</span>
+          <input class="inp" type="number" inputmode="numeric" data-range="year" data-end="0" min="1970" max="2100" step="1" placeholder="${esc(t('range.from'))}" value="${ranges.year?.[0] ?? ''}" aria-label="${esc(t('range.year') + ' ' + t('range.from'))}">
+          <span class="muted">–</span>
+          <input class="inp" type="number" inputmode="numeric" data-range="year" data-end="1" min="1970" max="2100" step="1" placeholder="${esc(t('range.to'))}" value="${ranges.year?.[1] ?? ''}" aria-label="${esc(t('range.year') + ' ' + t('range.to'))}"></div>
         ${row(t('filter.review'), MIN_REVIEWS.map(n => chip(nv.minReview === n, `data-minrev="${n}"`, reviewLabel(n), cnt.minReview[n])).join(''))}
         ${row(t('opt.pop'), opts('pop'))}`)}
       <details class="fmore"${nRanges ? ' open' : ''}><summary>${esc(t('range.custom'))}${nRanges ? ` <small>${nRanges}</small>` : ''}</summary>
         <div class="ranges">
-        ${Object.entries(RANGES).map(([k, r]) => `<div class="range-row"><span>${esc(t('range.' + k))}</span>
+        ${Object.entries(RANGES).filter(([k]) => k !== 'year').map(([k, r]) => `<div class="range-row"><span>${esc(t('range.' + k))}</span>
           <input class="inp" type="number" inputmode="decimal" data-range="${k}" data-end="0" min="${r.min}" step="${r.step}" placeholder="${esc(t('range.from'))}" value="${ranges[k]?.[0] ?? ''}" aria-label="${esc(t('range.' + k) + ' ' + t('range.from'))}">
           <span class="muted">–</span>
           <input class="inp" type="number" inputmode="decimal" data-range="${k}" data-end="1" min="${r.min}" step="${r.step}" placeholder="${esc(t('range.to'))}" value="${ranges[k]?.[1] ?? ''}" aria-label="${esc(t('range.' + k) + ' ' + t('range.to'))}"></div>`).join('')}

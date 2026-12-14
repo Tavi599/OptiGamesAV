@@ -113,6 +113,7 @@ test('filter panel groups: options add up within a group, groups narrow', async 
   assert.deepEqual(show({ pop: ['popular'] }), ['B']);
   assert.deepEqual(show({ years: ['before2010'] }), ['B']);
   assert.deepEqual(show({ years: ['since2015'] }), ['A', 'C']);
+  assert.deepEqual(show({ years: ['unknown'] }), []);
   assert.equal(isFiltered({ hours: ['never'] }), true);
   assert.equal(isFiltered({ hours: ['bogus'] }), false);
   // Old single menus and marks turn into options of the groups.
