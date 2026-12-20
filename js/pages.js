@@ -17,6 +17,7 @@ import { tasteWeights, seedSets, setsParam, rankRecs, sanitizeRecsView, entryFro
 import { entryGenres } from './genres.js';
 import { discover, proxyReady } from './steam.js';
 import { entryId, steamStoreUrl } from './logic.js';
+import { ignoredLink } from './ignoredview.js';
 
 // "Priority": the play-next queue as covers, like the library; the place
 // number sits on the cover, moving buttons under it. "Add games" opens the
@@ -361,7 +362,7 @@ export function renderRecs(root) {
   root.innerHTML = `
   <section class="page-head">
     <h1>${esc(t('recs.title'))}</h1>
-    <p class="muted small">${esc(t('recs.hint'))}</p>
+    <p class="muted small">${esc(t('recs.hint'))}${ignoredLink()}</p>
   </section>
   ${sets.length && proxyReady() ? `<section class="toolbar">
     <label class="field sortsel">${icon('sort')}<span class="sr">${esc(t('sort'))}</span><select id="recs-sort">${RECS_SORTS.map(k => opt(k, t('recs.sort.' + k), view.sort === k)).join('')}</select></label>
