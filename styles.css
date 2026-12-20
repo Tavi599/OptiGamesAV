@@ -415,8 +415,6 @@ button.sbar:hover{background:var(--surface2)}
 .ru-act{display:inline-block; justify-self:start; align-self:start; margin:12px 0 2px; color:#ff6b62}
 .favbtn.ign.on{border-color:var(--muted); color:var(--text); background:rgba(255,255,255,.06)}
 label.check{display:flex; align-items:center; gap:8px; font-size:14px; cursor:pointer}
-.ign-list{list-style:none; margin:6px 0 0; padding:0; display:grid; gap:6px; max-height:220px; overflow:auto; font-size:13px}
-.ign-list li{display:flex; justify-content:space-between; gap:8px}
 
 /* recommendations */
 .rec .cover{display:block; color:inherit; text-decoration:none}

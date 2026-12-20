@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { RU_CURATORS, buildRuIndex, sanitizeRuIndex, ruSources, isRuDev, isIgnored, setIgnored, mergeIgnored, sanitizeIgnored, ignoredList, hiddenFromOffers } from '../js/ru.js';
+import { RU_CURATORS, buildRuIndex, sanitizeRuIndex, ruSources, isRuDev, isIgnored, setIgnored, mergeIgnored, sanitizeIgnored, ignoredList, filterIgnored, hiddenFromOffers } from '../js/ru.js';
 import { RU_CURATORS as WORKER_CURATORS, ruMap, parseCuratorPage, curatorPageUrl } from '../worker/steam-core.mjs';
 import { sanitize, readBackup, makeBackup } from '../js/logic.js';
 import { makeCloud, readCloud, ignoredNeedsUpload } from '../js/cloud.js';
@@ -114,4 +114,12 @@ test('proxy /ru: trusted curators only, one curator per request under 50 subrequ
   calls.length = 0;
   await get('/ru?curator=45525669');
   assert.deepEqual(calls, ['cache']);
+});
+
+test('filterIgnored: by title in any case or by exact app id', () => {
+  const list = [{ appId: 10, title: 'Half-Life' }, { appId: 220, title: 'Portal' }, { appId: 400, title: '' }];
+  assert.equal(filterIgnored(list, '').length, 3);
+  assert.deepEqual(filterIgnored(list, ' half ').map(g => g.appId), [10]);
+  assert.deepEqual(filterIgnored(list, '220').map(g => g.appId), [220]);
+  assert.deepEqual(filterIgnored(list, '22').map(g => g.appId), []);
 });

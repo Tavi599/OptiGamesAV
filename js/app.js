@@ -7,9 +7,10 @@ import { startSelects } from './select.js';
 import { renderLibrary, applyViewFromAddress } from './views.js';
 import { renderPriority, renderCollections, renderStats, renderRecs } from './pages.js';
 import { renderDeals } from './dealsview.js';
+import { renderIgnored } from './ignoredview.js';
 
-// Screens by address: #priority, #collections, #stats, #recs, #deals, anything else = library.
-const ROUTES = { priority: renderPriority, collections: renderCollections, stats: renderStats, recs: renderRecs, deals: renderDeals };
+// Screens by address: #priority, #collections, #stats, #recs, #deals, #ignored, anything else = library.
+const ROUTES = { priority: renderPriority, collections: renderCollections, stats: renderStats, recs: renderRecs, deals: renderDeals, ignored: renderIgnored };
 const route = () => (location.hash.replace(/^#\/?/, '') in ROUTES ? location.hash.replace(/^#\/?/, '') : 'library');
 const renderPage = () => (ROUTES[route()] || renderLibrary)(app);
 import { syncNow, startAutoSync, onSyncState, syncState, proxyReady, familyState, familyToken, epicSteamSync, epicSteamState } from './steam.js';
@@ -27,10 +28,12 @@ const top = document.getElementById('top');
 const tabs = document.createElement('nav');
 tabs.className = 'tabs';
 document.body.append(tabs);
-const SECTIONS = [['library', '#', 'nav.library', 'grid'], ['priority', '#priority', 'nav.priority', 'queue'], ['collections', '#collections', 'nav.collections', 'bookmark'], ['stats', '#stats', 'nav.stats', 'chart'], ['recs', '#recs', 'nav.recommendations', 'spark'], ['deals', '#deals', 'nav.deals', 'tag']];
+// The last item stays off the phone tab bar (it does not fit): Recommendations,
+// Deals and the menu link to it.
+const SECTIONS = [['library', '#', 'nav.library', 'grid'], ['priority', '#priority', 'nav.priority', 'queue'], ['collections', '#collections', 'nav.collections', 'bookmark'], ['stats', '#stats', 'nav.stats', 'chart'], ['recs', '#recs', 'nav.recommendations', 'spark'], ['deals', '#deals', 'nav.deals', 'tag'], ['ignored', '#ignored', 'nav.ignored', 'hide']];
 function renderTabs() {
   tabs.setAttribute('aria-label', t('nav.tabs'));
-  tabs.innerHTML = SECTIONS.map(([r, href, key, ic]) =>
+  tabs.innerHTML = SECTIONS.filter(([r]) => r !== 'ignored').map(([r, href, key, ic]) =>
     `<a href="${href}"${route() === r ? ' class="on" aria-current="page"' : ''}>${icon(ic)}<span>${esc(t(key))}</span></a>`).join('');
 }
 const app = document.getElementById('app');
@@ -366,19 +369,9 @@ function renderOffersBox() {
   box.innerHTML = `<b>${esc(t('offers.title'))}</b>
     <label class="check"><input type="checkbox" id="hide-ru"${store.settings.hideRu ? ' checked' : ''}> ${esc(t('offers.hideRu'))}</label>
     <p class="small muted">${esc(t('offers.ruHint', { names: RU_CURATORS.map(c => c.name).join(', ') }))}${n ? ` ${esc(t('offers.ruCount', { n }))}.` : ''}</p>
-    <details class="ign-dd"><summary class="small">${esc(t('offers.ignored', { n: ign.length }))}</summary>
-      ${ign.length ? `<ul class="ign-list">${ign.map(g => `<li><span>${esc(g.title || 'App ' + g.appId)}</span><button type="button" class="linkbtn" data-unign="${g.appId}">${esc(t('offers.unignore'))}</button></li>`).join('')}</ul>`
-        : `<p class="small muted">${esc(t('offers.ignoredEmpty'))}</p>`}
-    </details>`;
+    <a class="small" href="#ignored">${esc(t('offers.ignored', { n: ign.length }))}</a>`;
   box.querySelector('#hide-ru').onchange = e => { store.setSetting('hideRu', e.target.checked); renderPage(); };
-  box.querySelectorAll('[data-unign]').forEach(b => {
-    b.onclick = () => {
-      const g = ign.find(x => x.appId === Number(b.dataset.unign));
-      store.setIgnored(g.appId, g.title, false);
-      renderOffersBox();
-      box.querySelector('.ign-dd').open = true;
-    };
-  });
+  box.querySelector('a[href="#ignored"]').onclick = () => { top.querySelector('.menu-dd')?.removeAttribute('open'); };
 }
 store.onChange(() => { if (!top.querySelector('.menu-dd')?.open) renderOffersBox(); });
 

@@ -99,6 +99,13 @@ export const ignoredList = ignored => Object.entries(ignored || {})
   .map(([id, v]) => ({ appId: Number(id), title: v.title, at: v.at }))
   .sort((a, b) => b.at - a.at);
 
+// The ignore screen's search: by title (any letter case) or by exact Steam App ID.
+export function filterIgnored(list, query) {
+  const q = String(query || '').trim().toLocaleLowerCase();
+  if (!q) return list;
+  return list.filter(g => String(g.title || '').toLocaleLowerCase().includes(q) || String(g.appId) === q);
+}
+
 // Recommendations and deals skip ignored games and, when the setting is on
 // (hideRu, default on), games by Russian developers.
 export function hiddenFromOffers(appId, { entry = null, ruIndex = null, ignored = null, hideRu = true } = {}) {

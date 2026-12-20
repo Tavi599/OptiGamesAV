@@ -2,6 +2,7 @@
 // person wants, with how today's discount compares to the last 6 months and 2 years.
 import { t, getLang, genreName } from './i18n.js';
 import { esc, safeUrl, coverUrls, steamStoreUrl } from './logic.js';
+import { ignoredLink } from './ignoredview.js';
 import { dealRow, sortDeals, filterDeals, dealGenres, fmtUah, DEAL_SORTS, DEAL_SHOW, DEAL_FROM, DEAL_CUTS, DEAL_REVIEWS, DEAL_UA, DEAL_PICKS, dealTaste, pickDeals, dealReason, dealPickMoreMax } from './deals.js';
 import { candidates, refreshDeals, moreDeals, dealsState, onDeals, SALE_MAX_PAGES } from './dealsync.js';
 import { icon, coverImg, toast } from './ui.js';
@@ -195,7 +196,7 @@ export function renderDeals(root) {
   root.innerHTML = `
   <section class="page-head">
     <h1>${esc(t('nav.deals'))} <small class="muted">${list.length === every.length ? every.length : `${list.length} / ${every.length}`}</small></h1>
-    <p class="muted small">${esc(t('deals.hint'))}</p>
+    <p class="muted small">${esc(t('deals.hint'))}${ignoredLink()}</p>
   </section>
   <section class="toolbar">
     ${seg('show', DEAL_SHOW, 'deals.show')}
